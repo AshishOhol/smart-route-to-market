@@ -38,7 +38,8 @@ def scope(viewer_code: str) -> list:
 
 
 def chat_contacts(viewer_code: str) -> list:
-    """Manager, direct reports and everyone below in the viewer's own scope (no peers)."""
+    """Manager, direct reports, everyone below in the viewer's scope, peers (same reports_to; proposed, please
+    confirm) and anyone who sent the viewer a nudge."""
     me = fetch_one("SELECT reports_to FROM CORE.HIERARCHY_MASTER WHERE persona_code = ?", [viewer_code])
     if me is None:
         raise NotFound(f"Unknown person {viewer_code}")
@@ -53,4 +54,16 @@ def chat_contacts(viewer_code: str) -> list:
         rel = "direct_report" if r["reports_to"] == viewer_code else "team_member"
         out.append({"persona_code": r["persona_code"], "persona_name": r["persona_name"], "role": r["role"],
                     "relation": rel})
+    known = {c["persona_code"] for c in out} | {viewer_code}
+    if me["reports_to"]:                      # peers (proposed, please confirm): same manager as the viewer
+        for r in fetch("SELECT persona_code, persona_name, role FROM CORE.HIERARCHY_MASTER WHERE reports_to = ? "
+                       "AND persona_code <> ? ORDER BY persona_code", [me["reports_to"], viewer_code]):
+            if r["persona_code"] not in known:
+                out.append({**r, "relation": "peer"})
+        known |= {c["persona_code"] for c in out}
+    for r in fetch("SELECT DISTINCT m.sender AS persona_code, h.persona_name, h.role FROM APP.MESSAGES m "
+                   "JOIN CORE.HIERARCHY_MASTER h ON h.persona_code = m.sender "
+                   "WHERE m.msg_type = 'Nudge' AND m.recipient = ? ORDER BY m.sender", [viewer_code]):
+        if r["persona_code"] not in known:
+            out.append({**r, "relation": "nudge_sender"})
     return out

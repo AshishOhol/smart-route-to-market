@@ -77,6 +77,35 @@ def _progress(persona_code: str, role: str, day: str):
     return None
 
 
+# ---------------------------------------------------------------- day state
+def open_visit_id(persona_code, date=None):
+    """visit_id of the person's visit that is checked in but not checked out on that day (default today), else None."""
+    row = fetch_one("SELECT visit_id FROM CORE.VISIT_LOG WHERE persona_code = ? AND visit_date = ? "
+                    "AND check_out IS NULL ORDER BY check_in DESC, visit_id DESC LIMIT 1",
+                    [persona_code, date or clock.today()])
+    return row["visit_id"] if row else None
+
+
+def day_closed(persona_code, date=None) -> bool:
+    """True once close_day has set ATTENDANCE_LOG.day_end for that person and day (default today)."""
+    row = fetch_one("SELECT day_end FROM CORE.ATTENDANCE_LOG WHERE persona_code = ? AND att_date = ?",
+                    [persona_code, date or clock.today()])
+    return bool(row and row["day_end"])
+
+
+def _attendance(persona_code, day):
+    """{status, day_start, day_end, hours_worked} from ATTENDANCE_LOG for that day, or None (no row)."""
+    return fetch_one("SELECT status, day_start, day_end, hours_worked FROM CORE.ATTENDANCE_LOG "
+                     "WHERE persona_code = ? AND att_date = ?", [persona_code, day])
+
+
+def no_order_reasons() -> list:
+    """The 'No order' reasons a DSR can pick, taken from the data (DSR visits only), sorted."""
+    rows = fetch("SELECT DISTINCT no_order_reason AS r FROM CORE.VISIT_LOG WHERE role = 'DSR' "
+                 "AND no_order_reason IS NOT NULL ORDER BY no_order_reason")
+    return [r["r"] for r in rows]
+
+
 # ---------------------------------------------------------------- my day
 def my_day(persona_code, date=None, viewer_code=None) -> dict:
     """Checklist and progress for one person and day; viewer_code (drill-down) must have them in scope."""
@@ -87,11 +116,12 @@ def my_day(persona_code, date=None, viewer_code=None) -> dict:
         if ok is None:
             raise NotAllowed("This person is outside your team")
     day = date or clock.today()
-    items = fetch("SELECT checklist_id, item_type, ref_id, outlet_code, title, plan_seq, is_carry_over, "
-                  "due_at, status, status_note FROM APP.DAILY_CHECKLIST "
-                  "WHERE persona_code = ? AND checklist_date = ? "
-                  "ORDER BY CASE item_type WHEN 'Visit' THEN 0 WHEN 'Approval' THEN 1 ELSE 2 END, "
-                  "CASE WHEN is_carry_over THEN 0 ELSE 1 END, plan_seq, checklist_id", [persona_code, day])
+    items = fetch("SELECT c.checklist_id, c.item_type, c.ref_id, c.outlet_code, o.outlet_class, c.title, c.plan_seq, "
+                  "c.is_carry_over, c.due_at, c.status, c.status_note FROM APP.DAILY_CHECKLIST c "
+                  "LEFT JOIN CORE.OUTLET_MASTER o ON o.outlet_code = c.outlet_code "
+                  "WHERE c.persona_code = ? AND c.checklist_date = ? "
+                  "ORDER BY CASE c.item_type WHEN 'Visit' THEN 0 WHEN 'Approval' THEN 1 ELSE 2 END, "
+                  "CASE WHEN c.is_carry_over THEN 0 ELSE 1 END, c.plan_seq, c.checklist_id", [persona_code, day])
     header = _plan_header(persona_code, day)
     plan = None
     if header:
@@ -101,7 +131,8 @@ def my_day(persona_code, date=None, viewer_code=None) -> dict:
                 "lock_message": "Waiting for TSE approval" if locked else None}
     return {"persona_code": persona_code, "date": day, "role": person["role"], "plan": plan,
             "progress": _progress(persona_code, person["role"], day), "items": items,
-            "built": bool(items)}
+            "built": bool(items), "open_visit_id": open_visit_id(persona_code, day),
+            "day_closed": day_closed(persona_code, day), "attendance": _attendance(persona_code, day)}
 
 
 # ---------------------------------------------------------------- check in
@@ -167,11 +198,29 @@ def _record_check_in(persona_code, role, header, plan_id, outlet_code, glat, glo
 
 
 # ---------------------------------------------------------------- check out
-def check_out(visit_id, outcome, no_order_reason=None, demo_minutes=None) -> dict:
-    """Close a visit: duration, validation, then VISIT_LOG + JOURNEY_PLAN + checklist (Done or Flagged)."""
+def _assert_can_close(visit: dict, caller_code) -> None:
+    """Only the visit's owner, or the owner's TSE (reports_to) for a DSR visit, may check it out."""
+    if not caller_code:
+        raise BadInput("caller_code is required")
+    if caller_code == visit["persona_code"]:
+        return
+    boss = fetch_one("SELECT reports_to FROM CORE.HIERARCHY_MASTER WHERE persona_code = ?", [visit["persona_code"]])
+    if visit["role"] == "DSR" and boss and boss["reports_to"] == caller_code:
+        return
+    raise NotAllowed("This visit is not yours")
+
+
+def check_out(visit_id, outcome, no_order_reason=None, demo_minutes=None, *, caller_code) -> dict:
+    """Close a visit: duration, validation, then VISIT_LOG + JOURNEY_PLAN + checklist (Done or Flagged).
+
+    caller_code (required) must be the visit's owner or the owner's TSE, else NotAllowed. After close_day -> InvalidState.
+    """
     visit = fetch_one("SELECT * FROM CORE.VISIT_LOG WHERE visit_id = ?", [visit_id])
     if visit is None:
         raise NotFound(f"Unknown visit {visit_id}")
+    _assert_can_close(visit, caller_code)
+    if day_closed(visit["persona_code"], visit["visit_date"]):
+        raise InvalidState("The day is closed")
     if visit["check_out"] is not None:
         raise InvalidState("Visit is already checked out")
     if outcome not in OUTCOMES:
@@ -241,8 +290,11 @@ def _maybe_suggest_move(visit):
 
 # ---------------------------------------------------------------- skip / close
 def skip_outlet(persona_code, plan_id, reason) -> dict:
-    """Checklist item -> Skipped; JOURNEY_PLAN row -> Missed with the reason."""
+    """Checklist item -> Skipped; JOURNEY_PLAN row -> Missed with the reason. PlanLocked while today's plan is Pending."""
     person = _person(persona_code)
+    header = _plan_header(persona_code, clock.today())
+    if header and header["plan_status"] == "Pending":
+        raise PlanLocked("Waiting for TSE approval")
     allowed = SKIP_REASONS + ((TSE_ONLY_SKIP,) if person["role"] == "TSE" else ())
     if reason not in allowed:
         raise BadInput(f"reason must be one of {', '.join(allowed)}")
@@ -259,9 +311,14 @@ def skip_outlet(persona_code, plan_id, reason) -> dict:
 
 
 def close_day(persona_code) -> dict:
-    """Open items -> Missed (checklist and plan rows); fill ATTENDANCE_LOG.day_end / hours_worked."""
+    """Open items -> Missed (checklist and plan rows); fill ATTENDANCE_LOG.day_end / hours_worked.
+
+    InvalidState while a visit is still open (check out first).
+    """
     person = _person(persona_code)
     day, stamp = clock.today(), clock.now()
+    if open_visit_id(persona_code, day):
+        raise InvalidState("Check out of your open visit first")
     open_items = fetch_one("SELECT COUNT(*) AS n FROM APP.DAILY_CHECKLIST WHERE persona_code = ? "
                            "AND checklist_date = ? AND status = 'Open'", [persona_code, day])["n"]
     open_rows = fetch_one("SELECT COUNT(*) AS n FROM CORE.JOURNEY_PLAN WHERE persona_code = ? "

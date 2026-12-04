@@ -56,6 +56,36 @@ def pending_plans(viewer_code: str) -> list:
     return out
 
 
+def _assert_in_scope(plan: dict, viewer_code: str, allow_self=True) -> None:
+    ok = fetch_one("SELECT is_self FROM APP.V_SCOPE WHERE viewer_code = ? AND persona_code = ?",
+                   [viewer_code, plan["persona_code"]])
+    if ok is None or (ok["is_self"] and not allow_self):
+        raise NotAllowed("This plan is outside your team")
+
+
+def plan_detail(plan_header_id: str, viewer_code: str) -> dict:
+    """Read-only view of one plan for anyone in scope (the DSR themself or a leader above): header + outlets
+    with source, carry_from_beat, priority_score and outlet_class. Out of scope -> NotAllowed."""
+    p = _header(plan_header_id)
+    _assert_in_scope(p, viewer_code)
+    return {"plan_header_id": p["plan_header_id"], "plan_date": str(p["plan_date"])[:10], "dsr_code": p["persona_code"],
+            "dsr_name": p["dsr_name"], "beat_code": p["beat_code"], "status": p["plan_status"],
+            "total_outlets": p["total_outlets"], "carry_outlets": p["carry_outlets"],
+            "needs_approval_from": p["needs_approval_from"], "escalated_to": _escalated_to(plan_header_id),
+            "outlets": _outlets(plan_header_id)}
+
+
+def addable_outlets(plan_header_id: str, viewer_code: str) -> list:
+    """Outlets an approver may add: the DSR's own outlets (OUTLET_MASTER.dsr_code), not closed for good and not
+    already in the plan. Viewer must be above the DSR (V_SCOPE, not self)."""
+    p = _header(plan_header_id)
+    _assert_in_scope(p, viewer_code, allow_self=False)
+    return fetch("SELECT o.outlet_code, o.outlet_name, o.outlet_class, o.beat_code FROM CORE.OUTLET_MASTER o "
+                 "WHERE o.dsr_code = ? AND o.permanently_closed = FALSE AND o.outlet_code NOT IN "
+                 "(SELECT j.outlet_code FROM CORE.JOURNEY_PLAN j WHERE j.plan_header_id = ? AND j.visit_status <> 'Removed') "
+                 "ORDER BY o.beat_code, o.route_seq", [p["persona_code"], plan_header_id])
+
+
 # ---------------------------------------------------------------- actions
 def _log(plan: dict, action: str, by: str, note=None) -> None:
     """One PLAN_APPROVAL_LOG row."""
@@ -113,7 +143,7 @@ def edit_plan(plan_header_id, approver_code, remove=(), add=(), order=None, note
     remove, add = list(remove or []), list(add or [])
     rows = _outlets(plan_header_id)
     current = {r["outlet_code"]: r for r in rows}
-    _validate_edit(current, remove, add, order)
+    _validate_edit(current, remove, add, order, plan["persona_code"])
     for code in remove:
         db.execute("UPDATE CORE.JOURNEY_PLAN SET visit_status = 'Removed' WHERE plan_header_id = ? "
                    "AND outlet_code = ? AND visit_status <> 'Removed'", [plan_header_id, code])
@@ -126,9 +156,7 @@ def edit_plan(plan_header_id, approver_code, remove=(), add=(), order=None, note
             "beat_code": plan["beat_code"], "outlet_code": code, "plan_seq": seq, "source": "Approver add",
             "carry_from_beat": None, "priority_score": None, "visit_status": "Open", "miss_reason": None,
             "visit_id": None, "joint_with": None}, ["plan_id"])
-    for i, code in enumerate(order or [], 1):
-        db.execute("UPDATE CORE.JOURNEY_PLAN SET plan_seq = ? WHERE plan_header_id = ? AND outlet_code = ? "
-                   "AND visit_status <> 'Removed'", [i, plan_header_id, code])
+    _renumber(plan_header_id, order)
     total = _recount(plan_header_id)
     summary = f"removed={','.join(remove)}; added={','.join(add)}" + (f"; {note}" if note else "")
     _activate(plan, approver_code, "Edited", summary)
@@ -136,17 +164,31 @@ def edit_plan(plan_header_id, approver_code, remove=(), add=(), order=None, note
     return {"plan_header_id": plan_header_id, "status": "Approved", "total_outlets": total, "action": "Edited"}
 
 
-def _validate_edit(current: dict, remove: list, add: list, order) -> None:
-    """Check an edit (cap, known outlets, no duplicates); raise BadInput if wrong."""
+def _renumber(plan_header_id: str, order) -> None:
+    """Give the live rows plan_seq 1..n: in `order` if given, else in their current sequence (closes gaps)."""
+    live = fetch("SELECT outlet_code FROM CORE.JOURNEY_PLAN WHERE plan_header_id = ? AND visit_status <> 'Removed' "
+                 "ORDER BY plan_seq, plan_id", [plan_header_id])
+    codes = [r["outlet_code"] for r in live]
+    if order:
+        codes = list(order)
+    for i, code in enumerate(codes, 1):
+        db.execute("UPDATE CORE.JOURNEY_PLAN SET plan_seq = ? WHERE plan_header_id = ? AND outlet_code = ? "
+                   "AND visit_status <> 'Removed'", [i, plan_header_id, code])
+
+
+def _validate_edit(current: dict, remove: list, add: list, order, dsr_code: str) -> None:
+    """Check an edit (cap, own outlets only, no duplicates); raise BadInput if wrong."""
     for code in remove:
         if code not in current:
             raise BadInput(f"{code} is not in this plan")
         if current[code]["visit_status"] in ("Visited", "Missed"):
             raise BadInput(f"{code} was already visited or closed and cannot be removed")
     for code in add:
-        known = fetch_one("SELECT permanently_closed FROM CORE.OUTLET_MASTER WHERE outlet_code = ?", [code])
+        known = fetch_one("SELECT permanently_closed, dsr_code FROM CORE.OUTLET_MASTER WHERE outlet_code = ?", [code])
         if known is None:
             raise BadInput(f"Unknown outlet {code}")
+        if known["dsr_code"] != dsr_code:
+            raise BadInput(f"{code} does not belong to {dsr_code}'s beats")
         if known["permanently_closed"]:
             raise BadInput(f"{code} is permanently closed")
         if code in current and code not in remove:

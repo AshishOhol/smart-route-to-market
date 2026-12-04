@@ -17,6 +17,7 @@ def _secrets(monkeypatch, **values):
     monkeypatch.setattr(db, "get_secret", lambda name, default=None: values.get(name, default))
     monkeypatch.setattr(db, "_secret", lambda name, default=None: values.get(name, default))
     monkeypatch.setattr(llm, "RETRY_PAUSE_S", 0)
+    monkeypatch.setattr(llm, "QUOTA_WAIT_S", 0)
 
 
 def test_chain_order_and_skips_unconfigured(monkeypatch):
@@ -40,7 +41,7 @@ def test_retry_once_then_next_provider(monkeypatch):
 
     def gemini(prompt, system):
         calls.append("gemini")
-        raise llm.ProviderError("gemini: HTTP 429")
+        raise llm.ProviderError("gemini: HTTP 500", status=500)
 
     def groq(prompt, system):
         calls.append("groq")
@@ -57,13 +58,92 @@ def test_all_providers_fail_and_keys_not_logged(monkeypatch, caplog):
     _secrets(monkeypatch, LLM_MODE="gemini", gemini={"api_key": "SECRET-ONE"}, DB_MODE="duckdb", groq={})
 
     def boom(prompt, system):
-        raise llm.ProviderError("gemini: HTTP 500")
+        raise llm.ProviderError("gemini: HTTP 500", status=500)
 
     monkeypatch.setitem(llm.CALLERS, "gemini", boom)
     with caplog.at_level(logging.DEBUG), pytest.raises(AIError) as err:
         llm.complete("a prompt that must not be logged")
     assert "SECRET-ONE" not in caplog.text and "SECRET-ONE" not in str(err.value)
     assert "must not be logged" not in caplog.text
+
+
+def _with_gemini(monkeypatch, fn):
+    _secrets(monkeypatch, LLM_MODE="gemini", gemini={"api_key": "KEY"}, groq={}, ollama={}, DB_MODE="duckdb")
+    monkeypatch.setitem(llm.CALLERS, "gemini", fn)
+    sleeps = []
+    monkeypatch.setattr(llm.time, "sleep", sleeps.append)
+    return sleeps
+
+
+def test_429_waits_the_retry_time_then_retries_once(monkeypatch):
+    calls = []
+
+    def fn(prompt, system):
+        calls.append(1)
+        if len(calls) == 1:
+            raise llm.ProviderError("gemini: HTTP 429", status=429, retry_after=12.5)
+        return "fine"
+
+    sleeps = _with_gemini(monkeypatch, fn)
+    assert llm.complete("q") == "fine" and sleeps == [12.5] and len(calls) == 2
+
+
+def test_429_without_retry_time_waits_20s_and_then_gives_the_quota_message(monkeypatch):
+    calls = []
+
+    def fn(prompt, system):
+        calls.append(1)
+        raise llm.ProviderError("gemini: HTTP 429", status=429)
+
+    sleeps = _with_gemini(monkeypatch, fn)
+    monkeypatch.setattr(llm, "QUOTA_WAIT_S", 20.0)
+    with pytest.raises(AIError) as err:
+        llm.complete("q")
+    assert str(err.value) == "AI quota reached, try again in a minute."
+    assert sleeps == [20.0] and len(calls) == 2
+
+
+@pytest.mark.parametrize("status", [400, 404])
+def test_400_and_404_are_not_retried(monkeypatch, status):
+    calls = []
+
+    def fn(prompt, system):
+        calls.append(1)
+        raise llm.ProviderError(f"gemini: HTTP {status}", status=status)
+
+    sleeps = _with_gemini(monkeypatch, fn)
+    with pytest.raises(AIError, match=str(status)):
+        llm.complete("q")
+    assert len(calls) == 1 and sleeps == []
+
+
+def test_retry_after_parsing():
+    class R:
+        def __init__(self, headers, text):
+            self.headers, self.text = headers, text
+
+    assert llm._retry_after(R({"Retry-After": "7"}, "")) == 7
+    assert llm._retry_after(R({}, "Please retry in 20.5s.")) == 20.5
+    assert llm._retry_after(R({}, '{"retryDelay": "31s"}')) == 31
+    assert llm._retry_after(R({}, "nothing")) is None
+
+
+def test_gemini_request_has_minimal_thinking_and_header_key(monkeypatch):
+    _secrets(monkeypatch, LLM_MODE="gemini", gemini={"api_key": "KEY", "model": "gemini-3.5-flash-lite"})
+    seen = {}
+
+    def fake_post(provider, url, headers, body):
+        seen.update(url=url, headers=headers, body=body)
+        return {"candidates": [{"content": {"parts": [{"text": "ok"}]}}]}
+
+    monkeypatch.setattr(llm, "_post", fake_post)
+    assert llm._gemini("hi", "sys") == "ok"
+    assert seen["url"].endswith("/models/gemini-3.5-flash-lite:generateContent") and "KEY" not in seen["url"]
+    assert seen["headers"] == {"x-goog-api-key": "KEY"}
+    assert seen["body"]["generationConfig"]["thinkingConfig"] == {"thinkingLevel": "minimal"}
+    _secrets(monkeypatch, LLM_MODE="gemini", gemini={"api_key": "KEY", "thinking_level": ""})
+    llm._gemini("hi", None)
+    assert "thinkingConfig" not in seen["body"]["generationConfig"]
 
 
 def test_no_provider_configured(monkeypatch):
@@ -211,9 +291,6 @@ def test_scope_sql_limits_rows_whatever_the_llm_writes(fresh_db):
 
 # ------------------------------------------------------------------ ask
 def fake_ask_llm(prompt, system=None):
-    if prompt.startswith("Answer the question in one or two"):
-        rows = json.loads(prompt.split("Rows (JSON): ", 1)[1])
-        return "DS005 did not visit " + str(rows[0]["not_visited"]) + " planned outlets."
     if "Write ONE read-only SELECT" in prompt:
         return ("```sql\nSELECT persona_code, planned - visited AS not_visited FROM V_DSR_DAY "
                 "WHERE persona_code = 'DS005' AND plan_date = DATE '2026-12-03'\n```")
@@ -237,13 +314,58 @@ def test_ask_cannot_see_outside_scope(fresh_db, monkeypatch):
     assert res["table"] == [] and "no data" in res["answer"].lower()
 
 
-def test_ask_answer_with_invented_number_is_replaced(fresh_db, monkeypatch):
-    def liar(prompt, system=None):
-        return "DS005 missed 99 outlets." if prompt.startswith("Answer the question") else fake_ask_llm(prompt)
-
-    monkeypatch.setattr(llm, "complete", liar)
+def test_answer_is_a_template_and_one_llm_call(fresh_db, monkeypatch):
+    calls = []
+    monkeypatch.setattr(llm, "complete", lambda p, s=None: calls.append(p) or fake_ask_llm(p))
     res = ask.ai_ask("AS003", "How many outlets did DS005 not visit on 3 Dec?")
-    assert "99" not in res["answer"] and "1 row(s) found" in res["answer"]
+    assert len(calls) == 1 and "Write ONE read-only SELECT" in calls[0]          # SQL only; router needed no LLM
+    assert res["answer"] == "Result: persona code DS005, not visited 13."
+
+
+def test_answer_templates():
+    assert ask.answer_from_rows([]) == "No data was found for that question."
+    rows = [{"persona_code": "DS006", "target_days": 2}, {"persona_code": "DS008", "target_days": 1}]
+    assert ask.answer_from_rows(rows) == "2 rows found: persona code DS006, target days 2; persona code DS008, target days 1."
+    many = [{"persona_code": f"DS00{i}", "n": i} for i in range(1, 9)]
+    assert ask.answer_from_rows(many).startswith("8 rows found. First: persona code DS001, n 1.")
+
+
+def test_ask_repeat_question_is_served_from_chat_log(fresh_db, monkeypatch):
+    calls = []
+    monkeypatch.setattr(llm, "complete", lambda p, s=None: calls.append(p) or fake_ask_llm(p))
+    first = ask.ai_ask("AS003", "How many outlets did DS005 not visit on 3 Dec?")
+    again = ask.ai_ask("AS003", "  how many outlets did DS005 not visit on 3 dec?  ")
+    assert len(calls) == 1 and again == first                                      # no LLM call, same table and SQL
+    ask.ai_ask("AS001", "How many outlets did DS005 not visit on 3 Dec?")          # another user is not served from it
+    assert len(calls) == 2
+    assert fetch_one("SELECT COUNT(*) AS n FROM APP.CHAT_LOG WHERE status = 'OK'")["n"] == 3   # every call is logged
+    clock.advance_day()
+    ask.ai_ask("AS003", "How many outlets did DS005 not visit on 3 Dec?")          # a new demo day asks again
+    assert len(calls) == 3
+
+
+def test_cached_rule_answer_and_errors_are_handled(fresh_db, monkeypatch):
+    monkeypatch.setattr(rag, "embeddings_available", lambda: False)
+    calls = []
+    monkeypatch.setattr(llm, "complete", lambda p, s=None: calls.append(p) or "Within 100 m [docs/policies/geofence.md]")
+    first = ask.ai_ask("GT001", "What is the geo-fence rule?")
+    assert ask.ai_ask("GT001", "What is the geo-fence rule?") == first and len(calls) == 1     # router: keywords only
+    calls.clear()
+    monkeypatch.setattr(llm, "complete", lambda p, s=None: calls.append(p) or "DROP TABLE x")
+    for _ in range(2):                                                              # failures are not cached
+        with pytest.raises(AIError):
+            ask.ai_ask("GT001", "How many visits were made on 3 Dec?")
+    assert len(calls) == 4
+
+
+def test_unwrap_sql_roundtrip():
+    for body in ("SELECT persona_code FROM V_DSR_DAY",
+                 "WITH t AS (SELECT persona_code FROM V_DSR_DAY) SELECT t.persona_code, n.persona_name FROM t "
+                 "JOIN V_SCOPE n ON n.persona_code = t.persona_code"):
+        clean = ask.validate_sql(body)
+        shown = ask.shown_sql(ask.scope_sql(clean, "AS003")[0], "AS003")
+        assert ask.unwrap_sql(shown) == clean
+    assert ask.unwrap_sql("SELECT * FROM CORE.VISIT_LOG") is None
 
 
 def test_ask_rule_question_goes_to_rag(fresh_db, monkeypatch):

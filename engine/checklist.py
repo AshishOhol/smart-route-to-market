@@ -101,7 +101,8 @@ def build(day=None) -> int:
 
 
 def sync_visits(persona_code: str, day: str) -> None:
-    """After a plan edit: drop items of Removed outlets and add items for new ones (only if the day is built)."""
+    """After a plan edit: drop items of Removed outlets, add items for new ones and copy the new plan_seq onto the
+    items (only if the day is built)."""
     if not _count(day, persona_code):
         return
     db.execute("DELETE FROM APP.DAILY_CHECKLIST WHERE checklist_date = ? AND persona_code = ? "
@@ -109,6 +110,10 @@ def sync_visits(persona_code: str, day: str) -> None:
                "WHERE plan_date = ? AND persona_code = ? AND visit_status = 'Removed')",
                [day, persona_code, day, persona_code])
     _insert_visit_items(day, persona_code)
+    db.execute("UPDATE APP.DAILY_CHECKLIST SET plan_seq = (SELECT j.plan_seq FROM CORE.JOURNEY_PLAN j "
+               "WHERE j.plan_id = ref_id) WHERE checklist_date = ? AND persona_code = ? "
+               "AND item_type = 'Visit' AND ref_id IN (SELECT plan_id FROM CORE.JOURNEY_PLAN WHERE plan_date = ? "
+               "AND persona_code = ?)", [day, persona_code, day, persona_code])
 
 
 def team_completion(viewer_code: str, date=None) -> dict:

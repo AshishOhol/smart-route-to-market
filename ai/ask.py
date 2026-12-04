@@ -130,7 +130,7 @@ def shown_sql(sql: str, viewer: str) -> str:
 def _sql_prompt(question: str, viewer: str, problem=None) -> str:
     text = (f"{SCHEMA}\n\nToday is {clock.today()} (demo date). The asker is {viewer}. 'December' means "
             "2026-12-01 to today. Write ONE read-only SELECT (ANSI SQL, DuckDB compatible) that answers the question. "
-            "Do not add a schema prefix, do not filter by viewer (it is done for you), no comments. "
+            "When the question asks for a percentage, return it as a whole number: ROUND(fraction * 100). Do not add a schema prefix, do not filter by viewer (it is done for you), no comments. "
             "Return only the SQL, no explanation.\n\n"
             f"Question: {question}")
     if problem:
@@ -163,40 +163,89 @@ def _table(df) -> list:
     return [{k: int(v) if isinstance(v, float) and v.is_integer() else v for k, v in r.items()} for r in rows]
 
 
-def _answer_prompt(question: str, rows: list) -> str:
-    return ("Answer the question in one or two plain sentences using ONLY the numbers in the rows. "
-            "Do not calculate, round or add numbers. If there are no rows, say no data was found.\n\n"
-            f"Question: {question}\nRows (JSON): {json.dumps(rows[:50], default=str)}")
+def _label(column: str) -> str:
+    return column.replace("_", " ")
 
 
-def _write_answer(question: str, rows: list) -> str:
-    """LLM sentence for the result; numbers must come from the rows, else a plain row-count sentence is shown."""
+def _row_text(row: dict) -> str:
+    return ", ".join(f"{_label(k)} {v}" for k, v in row.items() if v is not None)
+
+
+def answer_from_rows(rows: list) -> str:
+    """Answer sentence from a template (no LLM call). The number guard checks it against the rows."""
+    n = len(rows)
     if not rows:
         return "No data was found for that question."
-    allowed = guard.numbers_in(rows) + guard.numbers_in_text(question) + [len(rows)]
-    for _ in range(2):
-        try:
-            text = llm.complete(_answer_prompt(question, rows), "You summarise query results for a sales leader.")
-        except AIError:
-            break
-        if not guard.unknown_numbers(text, allowed):
-            return text
-    return f"{len(rows)} row(s) found. See the table below."
+    if n == 1:
+        text = f"Result: {_row_text(rows[0])}."
+    elif n <= 5:
+        text = f"{n} rows found: " + "; ".join(_row_text(r) for r in rows) + "."
+    else:
+        text = f"{n} rows found. First: {_row_text(rows[0])}. See the table for the rest."
+    if guard.unknown_numbers(text, guard.numbers_in(rows) + [n]):
+        return f"{n} row(s) found. See the table below."
+    return text
 
 
-def _data_answer(viewer: str, question: str) -> dict:
-    clean, scoped, params = generate_sql(question, viewer)
+def _run(scoped: str, params: list) -> list:
     try:
-        rows = _table(db.query(scoped, params))
+        return _table(db.query(scoped, params))
     except Exception as err:            # engine errors (bad column, type) are logged; the user sees a clean message
         log.warning("Generated SQL failed: %s", err)
         raise AIError(f"The query could not run ({type(err).__name__}). Try rephrasing the question.") from None
-    return {"answer": _write_answer(question, rows), "table": rows, "sql": shown_sql(scoped, viewer), "source": "sql"}
+
+
+def _data_answer(viewer: str, question: str) -> dict:
+    """One LLM call writes the SQL; the answer text is a template over the result rows."""
+    clean, scoped, params = generate_sql(question, viewer)
+    rows = _run(scoped, params)
+    return {"answer": answer_from_rows(rows), "table": rows, "sql": shown_sql(scoped, viewer), "source": "sql"}
 
 
 def _rule_answer(question: str) -> dict:
     res = rag.answer(question)
     return {"answer": res["answer"], "table": [], "sql": None, "source": res["source"]}
+
+
+# ---------------------------------------------------------------- cache (CHAT_LOG)
+SHADOW = (r"V_\w+ AS \(SELECT (?:x\.\* FROM APP\.V_\w+ x JOIN APP\.V_SCOPE s ON s\.persona_code = x\.persona_code "
+          r"WHERE s\.viewer_code = '[A-Z0-9]+'|\* FROM APP\.V_SCOPE WHERE viewer_code = '[A-Z0-9]+')\)")
+WRAPPED = re.compile(rf"WITH {SHADOW}(?:, {SHADOW})*")
+
+
+def unwrap_sql(shown: str):
+    """Recover the validated query from the logged SQL (strip the V_SCOPE shadows); None if it is not in our shape."""
+    m = WRAPPED.match(shown or "")
+    if m is None:
+        return None
+    rest = shown[m.end():]
+    if rest.startswith(", "):
+        return "WITH " + rest[2:]
+    return rest[1:] if rest.startswith(" ") else None
+
+
+def _cached(viewer: str, question: str):
+    """Same user, same question, same demo day, answered OK before: return it without any LLM call, else None.
+
+    The logged SQL is unwrapped, validated and scoped again for the viewer, then re-run to get the table.
+    """
+    row = fetch_one("SELECT answer, sql_text, source FROM APP.CHAT_LOG WHERE persona_code = ? AND LOWER(question) = ? "
+                    "AND status = 'OK' AND CAST(asked_at AS DATE) = CAST(? AS DATE) "
+                    "ORDER BY asked_at DESC, chat_id DESC LIMIT 1", [viewer, question.lower(), clock.today()])
+    if row is None:
+        return None
+    if str(row["source"]).startswith("rag:"):
+        return {"answer": row["answer"], "table": [], "sql": None, "source": row["source"]}
+    inner = unwrap_sql(row["sql_text"])
+    if row["source"] != "sql" or inner is None:
+        return None
+    try:
+        scoped, params = scope_sql(validate_sql(inner), viewer)
+        rows = _run(scoped, params)
+    except (SqlRejected, AIError) as err:
+        log.warning("Cached query not reused: %s", err)
+        return None
+    return {"answer": answer_from_rows(rows), "table": rows, "sql": shown_sql(scoped, viewer), "source": "sql"}
 
 
 # ---------------------------------------------------------------- public
@@ -210,16 +259,22 @@ def _log(viewer, question, result, status, error=None) -> None:
 
 
 def ai_ask(viewer_code: str, question: str) -> dict:
-    """Route and answer one question. Returns {answer, table, sql, source}; logs to CHAT_LOG; AIError on failure."""
+    """Route and answer one question. Returns {answer, table, sql, source}; logs to CHAT_LOG; AIError on failure.
+
+    LLM calls: rule question = 1 (the answer); data question = 1 (the SQL); a repeat of an earlier question = 0.
+    The router calls the LLM only for ambiguous wording.
+    """
     if not question or not question.strip():
         raise BadInput("Type a question first")
     if fetch_one("SELECT 1 AS ok FROM CORE.HIERARCHY_MASTER WHERE persona_code = ?", [viewer_code]) is None:
         raise NotFound(f"Unknown person {viewer_code}")
     question = question.strip()[:500]
-    try:
-        result = _rule_answer(question) if classify(question) == "rule" else _data_answer(viewer_code, question)
-    except AIError as err:
-        _log(viewer_code, question, None, "Error", err.message)
-        raise
+    result = _cached(viewer_code, question)
+    if result is None:
+        try:
+            result = _rule_answer(question) if classify(question) == "rule" else _data_answer(viewer_code, question)
+        except AIError as err:
+            _log(viewer_code, question, None, "Error", err.message)
+            raise
     _log(viewer_code, question, result, "OK")
     return result

@@ -4,6 +4,7 @@ The configured LLM_MODE is tried first, then the other providers that are config
 retried once on an error, then the next one is tried. Keys and prompts are never logged.
 """
 import logging
+import re
 import time
 
 import requests
@@ -14,15 +15,27 @@ from engine.errors import AIError
 log = logging.getLogger("ai.llm")
 
 TIMEOUT_S = 60
-RETRY_PAUSE_S = 1.0
+RETRY_PAUSE_S = 1.0          # pause before the one retry after a 5xx / network error
+QUOTA_WAIT_S = 20.0          # pause before the one retry after HTTP 429 when the API gives no retry time
+QUOTA_WAIT_MAX_S = 60.0
+NO_RETRY = (400, 401, 403, 404)   # a retry cannot help: wrong model name, bad request, bad key
+QUOTA_MESSAGE = "AI quota reached, try again in a minute."
 ORDER = ["groq", "gemini", "ollama", "cortex"]
-DEFAULT_MODELS = {"groq": "llama-3.3-70b-versatile", "gemini": "gemini-2.0-flash", "ollama": "llama3.1"}
+DEFAULT_MODELS = {"groq": "llama-3.3-70b-versatile", "gemini": "gemini-3.5-flash-lite", "ollama": "llama3.1"}
+# Gemini 3.x thinking is limited with generationConfig.thinkingConfig.thinkingLevel (docs: ai.google.dev thinking).
+# 'minimal' is accepted by gemini-3.5-flash-lite, 3.6-flash, 3.1-flash-lite; NOT by gemini-3.8-flash or Gemini 4
+# (set [gemini] thinking_level = "" to omit it for those).
+DEFAULT_THINKING = "minimal"
 
 LAST_PROVIDER = {"name": None}
 
 
 class ProviderError(Exception):
-    """One provider failed; the message never contains a key."""
+    """One provider failed; the message never contains a key. `status` is the HTTP status when there was one."""
+
+    def __init__(self, message: str, status=None, retry_after=None):
+        super().__init__(message)
+        self.status, self.retry_after = status, retry_after
 
 
 def _section(name: str) -> dict:
@@ -52,19 +65,39 @@ def chain() -> list:
     return [p for p in names if configured(p)]
 
 
-def _http_error(provider: str, err: Exception) -> ProviderError:
-    """Turn a requests error into a short message without URL, headers or body."""
-    code = getattr(getattr(err, "response", None), "status_code", None)
-    return ProviderError(f"{provider}: HTTP {code}" if code else f"{provider}: {type(err).__name__}")
+def _scrub(text: str) -> str:
+    """Remove every configured API key from a text before it is shown or logged."""
+    for name in ("groq", "gemini"):
+        key = str(_section(name).get("api_key", "")).strip()
+        if key:
+            text = text.replace(key, "***")
+    return text
+
+
+def _retry_after(resp):
+    """Seconds the API asks us to wait (Retry-After header, or 'retry in 20.5s' / retryDelay in the body), else None."""
+    header = resp.headers.get("Retry-After", "")
+    if header.strip().isdigit():
+        return float(header)
+    match = re.search(r"retry in ([\d.]+)\s*s|\"retryDelay\":\s*\"([\d.]+)s\"", resp.text)
+    if match:
+        return float(match.group(1) or match.group(2))
+    return None
 
 
 def _post(provider: str, url: str, headers: dict, body: dict) -> dict:
+    """POST JSON. On failure raise ProviderError with the HTTP status and the (key-free) response body."""
     try:
         resp = requests.post(url, headers=headers, json=body, timeout=TIMEOUT_S)
-        resp.raise_for_status()
+    except requests.RequestException as err:
+        raise ProviderError(f"{provider}: {type(err).__name__}") from None
+    if not resp.ok:
+        raise ProviderError(_scrub(f"{provider}: HTTP {resp.status_code} {resp.text[:300]}"),
+                            status=resp.status_code, retry_after=_retry_after(resp))
+    try:
         return resp.json()
-    except (requests.RequestException, ValueError) as err:
-        raise _http_error(provider, err) from None
+    except ValueError:
+        raise ProviderError(f"{provider}: response was not JSON") from None
 
 
 def _groq(prompt: str, system) -> str:
@@ -81,6 +114,9 @@ def _gemini(prompt: str, system) -> str:
     model = cfg.get("model") or DEFAULT_MODELS["gemini"]
     body = {"contents": [{"role": "user", "parts": [{"text": prompt}]}],
             "generationConfig": {"temperature": 0.1}}
+    level = str(cfg.get("thinking_level", DEFAULT_THINKING)).strip()
+    if level:
+        body["generationConfig"]["thinkingConfig"] = {"thinkingLevel": level}
     if system:
         body["systemInstruction"] = {"parts": [{"text": system}]}
     data = _post("gemini", f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
@@ -113,8 +149,15 @@ def _cortex(prompt: str, system) -> str:
 CALLERS = {"groq": _groq, "gemini": _gemini, "ollama": _ollama, "cortex": _cortex}
 
 
+def _pause_for(err: ProviderError) -> float:
+    """429: the API's retry time (else ~20 s, at most 60 s). Other errors: a short pause."""
+    if err.status == 429:
+        return min(err.retry_after if err.retry_after else QUOTA_WAIT_S, QUOTA_WAIT_MAX_S)
+    return RETRY_PAUSE_S
+
+
 def _try(provider: str, prompt: str, system) -> str:
-    """Call one provider; on error wait a moment and retry once, then raise ProviderError."""
+    """Call one provider. 400/401/403/404 fail at once; 429 waits for the retry time; any other error retries once."""
     last = None
     for attempt in (1, 2):
         try:
@@ -127,8 +170,10 @@ def _try(provider: str, prompt: str, system) -> str:
         except (KeyError, IndexError, TypeError):
             last = ProviderError(f"{provider}: unexpected response")
         log.warning("LLM provider failed (attempt %s): %s", attempt, last)
+        if last.status in NO_RETRY:
+            break
         if attempt == 1:
-            time.sleep(RETRY_PAUSE_S)
+            time.sleep(_pause_for(last))
     raise last
 
 
@@ -144,8 +189,10 @@ def complete(prompt: str, system=None) -> str:
             LAST_PROVIDER["name"] = provider
             return text
         except ProviderError as err:
-            errors.append(str(err))
-    raise AIError("The AI service is unavailable (" + "; ".join(errors) + ").")
+            errors.append(err)
+    if any(e.status == 429 for e in errors):
+        raise AIError(QUOTA_MESSAGE)
+    raise AIError("The AI service is unavailable (" + "; ".join(str(e) for e in errors) + ").")
 
 
 def provider_name() -> str:

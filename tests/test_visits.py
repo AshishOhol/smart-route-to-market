@@ -54,7 +54,7 @@ def test_check_in_works_after_approval(fresh_db):
 def test_at_outlet_then_check_out_is_valid(fresh_db):
     approve_ds005_directly()
     v = visits.check_in("DS005", "OL000584", "at_outlet")
-    out = visits.check_out(v["visit_id"], "Order", demo_minutes=5)
+    out = visits.check_out(v["visit_id"], "Order", demo_minutes=5, caller_code="DS005")
     assert out["is_genuine"] is True and out["status"] == "Done" and out["duration_min"] == 5.0
     assert out["progress"]["planned"] == 29 and out["progress"]["genuine"] == 8   # 7 existing + this one
     assert out["progress"]["target"] == 20 and out["progress"]["target_met"] is False
@@ -70,7 +70,7 @@ def test_300m_away_is_flagged_outside_geofence(fresh_db):
     v = visits.check_in("DS005", "OL000584", "away_300m")
     assert v["distance_m"] == 300.0 and v["within_geofence"] is False
     assert v["status"] == "Flagged" and v["reason"] == "outside geo-fence (300 m)"
-    out = visits.check_out(v["visit_id"], "Order", demo_minutes=5)
+    out = visits.check_out(v["visit_id"], "Order", demo_minutes=5, caller_code="DS005")
     assert out["is_genuine"] is False and out["invalid_reason"] == "outside geo-fence (300 m)"
     assert out["status"] == "Flagged"
     jp = fetch_one("SELECT visit_status, miss_reason FROM CORE.JOURNEY_PLAN WHERE plan_id = 'JP0017145'")
@@ -80,7 +80,7 @@ def test_300m_away_is_flagged_outside_geofence(fresh_db):
 def test_too_short_visit_is_flagged(fresh_db):
     approve_ds005_directly()
     v = visits.check_in("DS005", "OL000584", "at_outlet")
-    out = visits.check_out(v["visit_id"], "Order", demo_minutes=2)
+    out = visits.check_out(v["visit_id"], "Order", demo_minutes=2, caller_code="DS005")
     assert out["invalid_reason"] == "too short (2.0 min)"
 
 
@@ -96,7 +96,7 @@ def test_checklist_item_follows_visit(fresh_db):
                "title, outlet_code, plan_seq, is_carry_over, status) VALUES ('CK000001', '2026-12-10', 'DS005', "
                "'Visit', 'JP0017145', 'x', 'OL000584', 9, FALSE, 'Open')")
     v = visits.check_in("DS005", "OL000584", "at_outlet")
-    visits.check_out(v["visit_id"], "No order", "Price concern", demo_minutes=4)
+    visits.check_out(v["visit_id"], "No order", "Price concern", demo_minutes=4, caller_code="DS005")
     assert fetch_one("SELECT status FROM APP.DAILY_CHECKLIST")["status"] == "Done"
 
 
@@ -107,12 +107,12 @@ def test_check_out_and_check_in_errors(fresh_db):
     with pytest.raises(InvalidState):                               # second check-in before check-out
         visits.check_in("DS005", "OL000585", "at_outlet")
     with pytest.raises(BadInput):                                   # No order needs a reason
-        visits.check_out(v["visit_id"], "No order", demo_minutes=5)
+        visits.check_out(v["visit_id"], "No order", demo_minutes=5, caller_code="DS005")
     with pytest.raises(BadInput):
-        visits.check_out(v["visit_id"], "Coffee", demo_minutes=5)
-    visits.check_out(v["visit_id"], "Order", demo_minutes=5)
+        visits.check_out(v["visit_id"], "Coffee", demo_minutes=5, caller_code="DS005")
+    visits.check_out(v["visit_id"], "Order", demo_minutes=5, caller_code="DS005")
     with pytest.raises(InvalidState):                               # already checked out
-        visits.check_out(v["visit_id"], "Order", demo_minutes=5)
+        visits.check_out(v["visit_id"], "Order", demo_minutes=5, caller_code="DS005")
     with pytest.raises(InvalidState):                               # outlet already visited
         visits.check_in("DS005", "OL000584", "at_outlet")
     with pytest.raises(NotFound):                                   # not in DS005's plan
@@ -124,14 +124,14 @@ def test_check_out_and_check_in_errors(fresh_db):
 def test_check_out_without_demo_minutes_is_too_short(fresh_db):
     approve_ds005_directly()
     v = visits.check_in("DS005", "OL000584", "at_outlet")
-    assert visits.check_out(v["visit_id"], "Order")["invalid_reason"] == "too short (0.0 min)"
+    assert visits.check_out(v["visit_id"], "Order", caller_code="DS005")["invalid_reason"] == "too short (0.0 min)"
 
 
 # ---- shop closed twice -> move-day suggestion
 def test_second_shop_closed_on_thursday_suggests_move(fresh_db):
     approve_ds005_directly()
     v = visits.check_in("DS005", "OL000586", "at_outlet")
-    visits.check_out(v["visit_id"], "Shop closed", demo_minutes=4)
+    visits.check_out(v["visit_id"], "Shop closed", demo_minutes=4, caller_code="DS005")
     rows = fetch("SELECT outlet_code, dsr_code, reason, status FROM CORE.MOVE_DAY_SUGGESTION "
                  "WHERE outlet_code = 'OL000586'")
     assert rows == [{"outlet_code": "OL000586", "dsr_code": "DS005", "reason": "Shop closed on Thursday twice",

@@ -9,6 +9,7 @@ import json
 import shutil
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 from ai import ask, llm
@@ -46,16 +47,16 @@ STUB_SQL = {
 }
 
 
+PAUSE_S = 6          # seconds between questions with a real LLM (free-tier rate limits)
+
+
 def stub_llm(prompt, system=None):
-    """Offline stand-in: picks SQL by keyword, answers with the first row, refuses rule prompts (RAG then shows the chunk)."""
+    """Offline stand-in: picks SQL by keyword, refuses rule prompts (RAG then shows the chunk)."""
     if prompt.startswith("Is this question"):
         return "rule" if "?" in prompt and not any(c.isdigit() for c in prompt.split("Question:")[1]) else "data"
     if "Write ONE read-only SELECT" in prompt:
         question = prompt.split("Question: ", 1)[1].split("\n\nYour last query")[0]
         return next(sql for key, sql in STUB_SQL.items() if key in question)
-    if prompt.startswith("Answer the question in one or two"):
-        rows = json.loads(prompt.split("Rows (JSON): ", 1)[1])
-        return "First row: " + ", ".join(f"{k} {v}" for k, v in rows[0].items() if isinstance(v, (int, float))) + "."
     raise AIError("stub has no answer for rule questions")
 
 
@@ -70,6 +71,8 @@ def main() -> int:
         llm.complete = stub_llm
     failures = 0
     for i, (viewer, question) in enumerate(QUESTIONS, 1):
+        if i > 1 and not use_stub:
+            time.sleep(PAUSE_S)
         print(f"\n=== {i}. [{viewer}] {question}")
         try:
             res = ask.ai_ask(viewer, question)

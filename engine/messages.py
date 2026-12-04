@@ -105,8 +105,18 @@ def _thread_summary(thread_id: str, viewer: str) -> dict:
     else:
         title = f"Chat with {_name(next(m for m in members if m != viewer))}"
     return {"thread_id": thread_id, "title": title, "members": members,
+            "member_names": {m: _name(m) for m in members},
             "last_message": last["body"] if last else None, "last_at": last["created_at"] if last else None,
             "unread_mentions": unread}
+
+
+def thread_members(thread_id, viewer_code) -> list:
+    """Members of a thread as [{persona_code, persona_name, role}] (for the @ picker). Not a member -> NotAllowed."""
+    codes = _assert_member(thread_id, viewer_code)
+    rows = {r["persona_code"]: r for r in fetch(
+        "SELECT persona_code, persona_name, role FROM CORE.HIERARCHY_MASTER WHERE persona_code IN ("
+        + ",".join("?" * len(codes)) + ")", codes)}
+    return [rows[c] for c in codes if c in rows]
 
 
 def list_messages(thread_id, viewer_code, limit=100) -> list:

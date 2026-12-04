@@ -65,16 +65,18 @@ def test_edit_remove_matches_contract(fresh_db):
 
 
 def test_edit_add_reorder_and_cap(fresh_db):
-    r = plans.edit_plan("PH000800", "TS003", add=["OL000001"])        # 29 + 1 = 30 = cap
+    mine = [o["outlet_code"] for o in plans.addable_outlets("PH000800", "TS003")]
+    r = plans.edit_plan("PH000800", "TS003", add=[mine[0]])           # 29 + 1 = 30 = cap
     assert r["total_outlets"] == 30
     row = fetch_one("SELECT source, visit_status FROM CORE.JOURNEY_PLAN WHERE plan_header_id = 'PH000800' "
-                    "AND outlet_code = 'OL000001'")
+                    f"AND outlet_code = '{mine[0]}'")
     assert row == {"source": "Approver add", "visit_status": "Open"}
 
 
 def test_edit_over_cap_and_bad_input(fresh_db):
+    mine = [o["outlet_code"] for o in plans.addable_outlets("PH000800", "TS003")]
     with pytest.raises(BadInput, match="at most 30"):
-        plans.edit_plan("PH000800", "TS003", add=["OL000001", "OL000002"])      # 31 > cap
+        plans.edit_plan("PH000800", "TS003", add=mine[:2])                      # 31 > cap
     with pytest.raises(BadInput):
         plans.edit_plan("PH000800", "TS003", add=["OL999999"])
     with pytest.raises(BadInput):

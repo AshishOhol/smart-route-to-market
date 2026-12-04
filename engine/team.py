@@ -18,7 +18,9 @@ def team_table(viewer_code: str, date=None) -> list:
                COALESCE(d.invalid_visits, t.invalid_visits) AS invalid_visits,
                d.plan_status AS plan_status,
                (SELECT COUNT(*) FROM APP.TASKS x WHERE x.assigned_to = s.persona_code
-                  AND x.status <> 'Done') AS open_tasks
+                  AND x.status <> 'Done') AS open_tasks,
+               (SELECT COUNT(*) FROM APP.ESCALATION_LOG e WHERE e.subject_persona = s.persona_code
+                  AND e.status = 'Open') AS open_escalations
         FROM APP.V_SCOPE s
         LEFT JOIN APP.V_DSR_DAY d ON d.persona_code = s.persona_code AND d.plan_date = ?
         LEFT JOIN APP.V_TSE_DAY t ON t.persona_code = s.persona_code AND t.plan_date = ?

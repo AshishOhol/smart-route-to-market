@@ -273,7 +273,7 @@ scope("AS003") -> [{"persona_code":"AS003","persona_name":"Arjun Singh","role":"
                    {"persona_code":"TS003","persona_name":"Kiran Naik","role":"TSE","reports_to":"AS003","is_self":false},
                    {"persona_code":"DS005",...}, {"persona_code":"DS006",...}]
 ```
-**`chat_contacts(viewer_code) -> list[dict]`** – people the viewer may chat with: their manager, their direct reports and everyone in their own scope (below them). No peers.
+**`chat_contacts(viewer_code) -> list[dict]`** – people the viewer may chat with: their manager, their direct reports, everyone in their own scope (below them), **peers** (same `reports_to` as the viewer, `relation: "peer"` — *proposed per PROJECT_BRIEF §4 "manager, team and peers", please confirm*), **and anyone who sent them a nudge** (`relation: "nudge_sender"`, so a DSR can reply to an ASM or RSM who nudged them; `SYSTEM` nudges add nobody). `send_message` to a DM uses the same list, so peers can chat. Nobody else.
 ```
 chat_contacts("TS003") -> [{"persona_code":"AS003","persona_name":"Arjun Singh","role":"ASM","relation":"manager"},
                            {"persona_code":"DS005","persona_name":"Mahesh Rao","role":"DSR","relation":"direct_report"},
@@ -301,6 +301,8 @@ my_day("DS005") ->
            "title":"Srinivasa Kirana Banashankari 2nd Stage","plan_seq":1,"is_carry_over":true,
            "status":"Open","status_note":null}, ... ]}
 ```
+**A3b additions to `my_day`:** `open_visit_id` (the person's checked-in, not-checked-out visit today, else null), `day_closed` (true once `close_day` has run for that day), `attendance` (`{status, day_start, day_end, hours_worked}` from ATTENDANCE_LOG for that day, or null), and `outlet_class` (A/B/C) on every item with an outlet. Helper functions: **`open_visit_id(persona_code, date=None) -> str|None`**, **`day_closed(persona_code, date=None) -> bool`**, **`no_order_reasons() -> list[str]`** (the DSR "No order" reasons from the data: Competitor scheme, Credit limit issue, Owner not available, Price concern, Stock sufficient).
+
 Items are built at 07:30 (job) and ordered carry-overs first, then plan_seq. If the checklist for that day does not exist yet, the function returns it empty with `"built": false`. (Counts in the example are the real VISIT_LOG values for DS005 on 10 Dec: 7 genuine visits.)
 
 **`check_in(persona_code, outlet_code, mode="at_outlet", lat=None, lon=None, mock_gps=False) -> dict`**
@@ -312,7 +314,7 @@ check_in("DS005", "OL000584", "away_300m") ->
 {"visit_id":"VS0014072","outlet_code":"OL000584","check_in":"2026-12-10 12:00:00",
  "distance_m":300.0,"within_geofence":false,"status":"Flagged","reason":"outside geo-fence (300 m)"}
 ```
-**`check_out(visit_id, outcome, no_order_reason=None, demo_minutes=None) -> dict`** – `outcome` ∈ Order \| No order \| Shop closed. Fills VISIT_LOG, runs `validate_visit`, updates JOURNEY_PLAN and the checklist (Done or Flagged). `No order` needs `no_order_reason` (else `BadInput`). **`demo_minutes`**: because the demo clock does not tick, the page passes the time spent (e.g. 5); check_out = check_in + demo_minutes. Without it, duration = now − check_in (usually 0 → "too short"). `Shop closed` counts as a recorded outcome; twice on the same weekday feeds MOVE_DAY_SUGGESTION.
+**`check_out(visit_id, outcome, no_order_reason=None, demo_minutes=None, *, caller_code) -> dict`** – **BREAKING (A3b): `caller_code` is a required keyword-only argument.** Only the visit's owner, or the owner's TSE (`reports_to`) for a DSR visit, may check out; anyone else gets `NotAllowed`. After `close_day` for that person and day → `InvalidState("The day is closed")`. `outcome` ∈ Order \| No order \| Shop closed. Fills VISIT_LOG, runs `validate_visit`, updates JOURNEY_PLAN and the checklist (Done or Flagged). `No order` needs `no_order_reason` (else `BadInput`). **`demo_minutes`**: because the demo clock does not tick, the page passes the time spent (e.g. 5); check_out = check_in + demo_minutes. Without it, duration = now − check_in (usually 0 → "too short"). `Shop closed` counts as a recorded outcome; twice on the same weekday feeds MOVE_DAY_SUGGESTION.
 ```
 check_out("VS0014073", "Order", demo_minutes=5) ->
 {"visit_id":"VS0014073","duration_min":5.0,"is_genuine":true,"invalid_reason":null,"status":"Done",
@@ -323,12 +325,12 @@ check_out("VS0014073", "Order", demo_minutes=5) ->
 validate_visit(300.0, 5.0, False, "Order") ->
 {"is_genuine":false,"reasons":["outside geo-fence (300 m)"],"invalid_reason":"outside geo-fence (300 m)"}
 ```
-**`skip_outlet(persona_code, plan_id, reason) -> dict`** – checklist item → Skipped; JOURNEY_PLAN → Missed with that reason. `reason` ∈ Shop closed \| Owner not available \| Ran out of time, plus Office / review work for TSE only. All four values appear in the generated data; none is invented. Skipped counts as not genuine.
+**`skip_outlet(persona_code, plan_id, reason) -> dict`** – **raises `PlanLocked` while the person's plan for today is Pending** (A3b, same lock as check-in). Checklist item → Skipped; JOURNEY_PLAN → Missed with that reason. `reason` ∈ Shop closed \| Owner not available \| Ran out of time, plus Office / review work for TSE only. All four values appear in the generated data; none is invented. Skipped counts as not genuine.
 ```
 skip_outlet("DS005", "JP0017146", "Shop closed") ->
 {"checklist_id":"CK000007","outlet_code":"OL000585","status":"Skipped","status_note":"Shop closed"}
 ```
-**`close_day(persona_code) -> dict`** – open items → Missed; fills ATTENDANCE_LOG.day_end/hours_worked; returns the day result. (The 19:00 job does the same for everyone.)
+**`close_day(persona_code) -> dict`** – open items → Missed; fills ATTENDANCE_LOG.day_end/hours_worked; returns the day result. **Raises `InvalidState("Check out of your open visit first")` while the person has a visit that is not checked out** (A3b). The 19:00 job does the same for everyone, skips anyone with an open visit and lists them in its result as `not_closed`.
 ```
 close_day("DS005") -> {"date":"2026-12-10","marked_missed":17,"planned":29,"genuine":7,
                        "completion_pct":0.24,"target_met":false}
@@ -343,11 +345,13 @@ pending_plans("TS003") -> [{"plan_header_id":"PH000800","plan_date":"2026-12-10"
   "outlets":[{"plan_id":"JP0017133","outlet_code":"OL000572","outlet_name":"Srinivasa Kirana Banashankari 2nd Stage",
               "outlet_class":"C","plan_seq":1,"source":"Carry-over","carry_from_beat":"BT023","priority_score":5.14}, ...]}]
 ```
+**`plan_detail(plan_header_id, viewer_code) -> dict`** (A3b) – read-only view for anyone in scope of the plan's DSR (the DSR, TSE, ASM and above); others `NotAllowed`. `{"plan_header_id","plan_date","dsr_code","dsr_name","beat_code","status","total_outlets","carry_outlets","needs_approval_from","escalated_to","outlets":[...]}` where each outlet has the same keys as in `pending_plans` (`source`, `carry_from_beat`, `priority_score`, `outlet_class`, `visit_status` ...).
+**`addable_outlets(plan_header_id, viewer_code) -> list[dict]`** (A3b) – outlets the approver may add: the DSR's own outlets, not permanently closed, not already in the plan. `[{"outlet_code","outlet_name","outlet_class","beat_code"}, ...]`. Viewer must be above the DSR (not the DSR, not out of scope) else `NotAllowed`.
 **`approve_plan(plan_header_id, approver_code, note=None) -> dict`** – status Approved, rows `Awaiting approval` → Open, log row, notification to the DSR, checklist unlocked.
 ```
 approve_plan("PH000800","TS003") -> {"plan_header_id":"PH000800","status":"Approved","approved_by":"TS003","approved_at":"2026-12-10 12:00:00"}
 ```
-**`edit_plan(plan_header_id, approver_code, remove=[], add=[], order=None, note=None) -> dict`** – `remove`/`add` are outlet codes, `order` an optional full list of outlet codes; **an edit also approves** (action Edited). Cap = CONFIG `REPLAN_CAP` (30) else `BadInput`.
+**`edit_plan(plan_header_id, approver_code, remove=[], add=[], order=None, note=None) -> dict`** – `remove`/`add` are outlet codes, `order` an optional full list of outlet codes; **an edit also approves** (action Edited). Cap = CONFIG `REPLAN_CAP` (30) else `BadInput`. **An added outlet must belong to that DSR (`OUTLET_MASTER.dsr_code`), else `BadInput`** (A3b). After any edit `plan_seq` is renumbered 1..n (in `order` if given) and, when the day's checklist is already built, the Visit items of removed outlets are deleted, items for added outlets are created and every item's `plan_seq` is copied from the plan.
 ```
 edit_plan("PH000800","TS003", remove=["OL000571"]) -> {"plan_header_id":"PH000800","status":"Approved","total_outlets":28,"action":"Edited"}
 ```
@@ -382,8 +386,10 @@ send_nudge("TS003","DS005","Please start with the carry-over outlets") ->
 **`chat_threads(viewer_code) -> list[dict]`** – the viewer's threads (DMs with messages + their TEAM threads), newest first.
 ```
 chat_threads("DS005") -> [{"thread_id":"TEAM:TS003","title":"Team of Kiran Naik","members":["TS003","DS005","DS006"],
+                            "member_names":{"TS003":"Kiran Naik","DS005":"Mahesh Rao","DS006":"Ganesh Nayak"},
                             "last_message":"@DS005 please call OL000578","last_at":"2026-12-09 16:10:00","unread_mentions":1}, ...]
 ```
+**`thread_members(thread_id, viewer_code) -> list[dict]`** (A3b) – `[{"persona_code","persona_name","role"}, ...]` for the @ picker. Not a member → `NotAllowed`.
 **`list_messages(thread_id, viewer_code, limit=100) -> list[dict]`** – oldest first, all MESSAGES columns + `sender_name`. Not a member → `NotAllowed`.
 **`send_message(sender_code, thread_id, body, send_as_email=False) -> dict`** – members only. `@CODE` tokens (e.g. `@DS005`) are parsed into `mentions`; each tagged person that is a thread member gets a notification (type Mention); an unknown or non-member code → `BadInput`. `send_as_email=True` adds an EMAIL_LOG row for the other member(s) (routed to `EMAIL_ROUTE_TO`) and sets `sent_as_email`.
 ```
@@ -408,11 +414,11 @@ unread_count("DS005") -> 1        mark_read("DS005") -> 1
 ```
 team_table("AS003", "2026-12-10") ->
 [{"persona_code":"TS003","persona_name":"Kiran Naik","role":"TSE","day_status":"Present","checklist_pct":0.42,
-  "planned":12,"genuine_visits":5,"completion_pct":null,"target_met":null,"market_day":false,"invalid_visits":0,"plan_status":"Auto","open_tasks":0},
+  "planned":12,"genuine_visits":5,"completion_pct":null,"target_met":null,"market_day":false,"invalid_visits":0,"plan_status":"Auto","open_tasks":0,"open_escalations":0},
  {"persona_code":"DS005","persona_name":"Mahesh Rao","role":"DSR","day_status":"Present","checklist_pct":0.24,
-  "planned":29,"genuine_visits":7,"completion_pct":0.24,"target_met":false,"market_day":null,"invalid_visits":0,"plan_status":"Pending","open_tasks":1}, ...]
+  "planned":29,"genuine_visits":7,"completion_pct":0.24,"target_met":false,"market_day":null,"invalid_visits":0,"plan_status":"Pending","open_tasks":1,"open_escalations":0}, ...]
 ```
-Drill-down = `my_day(persona, date, viewer_code)`.
+`open_escalations` (A3b) = Open ESCALATION_LOG rows whose `subject_persona` is that person. Drill-down = `my_day(persona, date, viewer_code)`.
 
 ### 3.9 Jobs [engine/jobs.py]
 **`run_job(job, viewer_code) -> dict`** – `job` ∈ `'0730'` \| `'1100'` \| `'1900'`; only GT001 (else `NotAllowed`). Sets the clock forward to that time of the current day if earlier (never backwards), then runs. **Idempotent**: unique keys (1.1, 1.7) mean a second run creates nothing new.
@@ -422,7 +428,7 @@ Drill-down = `my_day(persona, date, viewer_code)`.
 - Every job also sweeps R1, R2, R3 and the R5 second step (ASM).
 ```
 run_job("0730","GT001") -> {"job":"0730","ran_at":"2026-12-10 12:00:00","checklist_items_created":293,
-  "escalations_created":1,"emails":{"Sent":1,"Skipped":0,"Failed":0},"notifications_created":3,"duplicates_skipped":0}
+  "escalations_created":1,"emails":{"Sent":1,"Skipped":0,"Failed":0},"notifications_created":3,"duplicates_skipped":0,"not_closed":[]}
 run_job("0730","GT001") again -> same shape with all "created" values 0 and "duplicates_skipped": 1 (or more)
 ```
 Example data: at 07:30 on 11 Dec, if PH000800 is still Pending, R6 gives one ESCALATION_LOG row (subject PH000800, TS003 → AS003), notifications for TS003 and AS003, one EMAIL_LOG row.

@@ -130,7 +130,7 @@ def test_message_rules(fresh_db):
     with pytest.raises(NotAllowed):
         messages.list_messages("TEAM:TS003", "DS001")
     with pytest.raises(NotAllowed):
-        messages.send_message("DS005", "DM:DS005|DS006", "hi")                    # peers cannot DM
+        messages.send_message("DS005", "DM:DS001|DS005", "hi")                    # a DSR of another TSE is not a peer
     with pytest.raises(BadInput):
         messages.send_message("TS003", "TEAM:TS003", "  ")
     dm = messages.send_message("DS005", "DM:DS005|TS003", "Running late")
@@ -228,12 +228,13 @@ def test_scope_and_chat_contacts(fresh_db):
     assert len(accounts.scope("GT001")) == 23
     with pytest.raises(NotFound):
         accounts.scope("XX001")
-    assert accounts.chat_contacts("DS005") == [{"persona_code": "TS003", "persona_name": "Kiran Naik",
-                                                "role": "TSE", "relation": "manager"}]
+    assert accounts.chat_contacts("DS005") == [
+        {"persona_code": "TS003", "persona_name": "Kiran Naik", "role": "TSE", "relation": "manager"},
+        {"persona_code": "DS006", "persona_name": "Ganesh Nayak", "role": "DSR", "relation": "peer"}]
     c = accounts.chat_contacts("TS003")
     assert [(x["persona_code"], x["relation"]) for x in c] == [("AS003", "manager"), ("DS005", "direct_report"),
                                                                ("DS006", "direct_report")]
-    assert "TS004" not in [x["persona_code"] for x in accounts.chat_contacts("DS005")]       # no peers
+    assert "TS004" not in [x["persona_code"] for x in accounts.chat_contacts("DS005")]       # other TSE's team is no peer
 
 
 # ---------------------------------------------------------------- replan parameters

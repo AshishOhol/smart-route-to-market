@@ -106,3 +106,79 @@
 - sentence-transformers not installed (decision: install Monday if time allows: `pip install -r requirements-ai.txt`). Embedding path untested until then.
 - The router can misroute an ambiguous question; the SQL repair step and the validator limit the damage.
 - Cortex provider and Snowflake connection test not run (no credentials). `loader/push_to_snowflake.py` named in the Admin switch steps is A6.
+
+### A4 follow-up – fewer Gemini calls (2026-12-04)
+- Gemini 404 cause: `gemini-2.5-flash` is retired for new users. Default and secrets now use `gemini-3.5-flash-lite`. `[gemini] model` and `thinking_level` are read from secrets.
+- Thinking: sent as `generationConfig.thinkingConfig.thinkingLevel` (default `"minimal"`; checked against the Gemini thinking docs and a live call, 200 OK). Models that do not accept it (`gemini-3.8-flash`, Gemini 4) need `thinking_level = ""`.
+- Retry policy (`ai/llm.py`): 400/401/403/404 are not retried; 429 waits for the API's retry time (Retry-After header or "retry in Ns", else 20 s, max 60 s) and retries once, then `AIError("AI quota reached, try again in a minute.")`; other errors retry once after 1 s. Error text includes HTTP status and body with keys removed.
+- LLM calls per question: rule = 1 (RAG answer), data = 1 (the SQL; the answer sentence is a template over the rows, number-guarded), repeat of the same question by the same user on the same demo day = 0 (served from CHAT_LOG: the logged SQL is unwrapped, re-validated, re-scoped and re-run for the table). The router uses the LLM only when keywords are ambiguous. Errors are not cached. Summary is still one cached call.
+- `tests/ten_questions.py` pauses 6 s between questions with a real LLM. `pytest -q` = 147 passed.
+- Not re-run against Gemini after these changes (the free-tier quota for `gemini-3.5-flash` was used up).
+
+## A3b – engine fixes requested by Lane B (Lane A, 2026-12-04)
+**BREAKING CHANGE (tell Ashish):** `visits.check_out(visit_id, outcome, no_order_reason=None, demo_minutes=None, *, caller_code)` – `caller_code` is now a **required keyword-only** argument. Without it Python raises `TypeError`; an empty value raises `BadInput`. Pages must pass the logged-in persona code (`st.session_state["persona_code"]`).
+
+**Behaviour changes**
+- `check_out`: only the visit's owner or the owner's TSE (`reports_to`, DSR visits only) may close it, else `NotAllowed`. After `close_day` for that person and day → `InvalidState("The day is closed")`.
+- `close_day`: raises `InvalidState("Check out of your open visit first")` while a visit is open (no auto check-out, no data guessing). **Effect on the 19:00 job:** it now skips anyone with an open visit and returns them as `not_closed` in its result (the job does not fail); their items stay Open until they check out and the job is run again. Note the re-plan in that same run does not carry that person's still-Open outlets.
+- `edit_plan`: an added outlet must have `OUTLET_MASTER.dsr_code` = the plan's DSR, else `BadInput("... does not belong to DSxxx's beats")`. (Two older tests added DS001 outlets to DS005's plan; they now use `addable_outlets`.)
+- `chat_contacts` / `send_message`: a person can chat with anyone who sent them a nudge (`relation: "nudge_sender"`); `SYSTEM` nudges add nobody.
+
+**New (CONTRACT Part 3 updated):** `visits.open_visit_id`, `visits.day_closed`, `visits.no_order_reasons`; `my_day` now also returns `open_visit_id`, `day_closed` and `outlet_class` per item; `plans.plan_detail` (scope-checked, source / carry_from_beat / priority_score / outlet_class), `plans.addable_outlets`; `messages.thread_members` and `member_names` in `chat_threads`; `open_escalations` in `team_table` (Open escalations whose subject is that person); `run_job` result has `not_closed`.
+
+**Tests:** `tests/test_a3b.py` (14, one or more per fix); existing `check_out` calls in `tests/test_visits.py` now pass `caller_code`.
+
+**Gaps:** `chat_contacts` extra rule applies only to nudge senders in MESSAGES (a nudge sent later appears at once; no expiry). `day_closed` relies on ATTENDANCE_LOG.day_end, so a person with no attendance row for the day is never "closed" (check_out is still blocked because their open visits are refused by `close_day`).
+
+### A3b additions (2026-12-04, second batch)
+- **Peers in chat – proposed, please confirm:** `chat_contacts` / `send_message` now allow peers = people with the same `reports_to` as the viewer (relation `peer`; GT001 has none). PROJECT_BRIEF §4 says "manager, team and peers"; CONTRACT 3.1 documents it. Earlier text said "no peers".
+- `skip_outlet` raises `PlanLocked` while today's plan is Pending (`close_day` unchanged: it still works with a Pending plan).
+- `edit_plan` (reorder / remove / add) renumbers `plan_seq` 1..n and re-syncs the built DAILY_CHECKLIST for that DSR and day (removed items deleted, new items inserted, `plan_seq` copied). Nothing happens to the checklist if the day is not built yet.
+- `my_day` also returns `attendance` (`status, day_start, day_end, hours_worked` or null).
+- Tests: `tests/test_a3c.py` (peers, skip lock, re-sync); earlier tests that assumed "no peers" were updated.
+
+**Replacing Ashish's temporary `core/api.py` queries** (I do not have his file, so this maps by name; tell me if a query returns something not covered):
+
+| core/api.py query | Use instead (CONTRACT Part 3) |
+|---|---|
+| `open_visit` | `visits.open_visit_id(persona_code, date=None)` (also `my_day(...)["open_visit_id"]`) |
+| `attendance_today` | `visits.day_closed(persona_code, date=None)` for the flag; `my_day(...)["attendance"]` for status / day_start / day_end / hours_worked |
+| `no_order_reasons` | `visits.no_order_reasons()` |
+| `plan_outlets` | `plans.plan_detail(plan_header_id, viewer_code)["outlets"]` (any viewer in scope; has `source`, `carry_from_beat`, `priority_score`, `outlet_class`, `visit_status`); approvers also get the same list in `pending_plans` |
+| `addable_outlets` | `plans.addable_outlets(plan_header_id, viewer_code)` (`outlet_code, outlet_name, outlet_class, beat_code`) |
+| `team_members` | `messages.thread_members(thread_id, viewer_code)` for a thread, `chat_threads(...)[i]["member_names"]`, `accounts.chat_contacts(viewer_code)` for who can be chatted with, `accounts.scope(viewer_code)` for everyone below |
+
+Outlet class for the plan editor: `outlet_class` is in `pending_plans` outlets, `plan_detail` outlets, `addable_outlets` and every `my_day` Visit item. No duplicates of these were added.
+
+## Monday
+- 19:00 job should force-close open visits as 'outcome not recorded' (today it skips people with an open visit and lists them in `not_closed`).
+
+### A4 follow-up – AI page roles (2026-12-04)
+- `pages/6_AI.py` is for GT, CH and RSM only (PROJECT_BRIEF §5). It calls `require_login(roles=["GT","CH","RSM"])` and also checks `st.session_state["role"]` itself, so ASM / TSE / DSR see an error and nothing else even if `require_login` does not filter. Hiding the page in the sidebar is Lane B's (`app.py` / `core/auth.py`): please show "6_AI" only for GT, CH, RSM.
+- Not changed: `ai_summary` / `ai_ask` in the engine still accept any known person (CONTRACT 3.10 lists ASM as a leader for the summary). Say if they should be aligned with the page.
+- Test: `tests/test_ai_page.py` (Streamlit AppTest with a `core.auth` stub): GT001, CH001, RS003 see the summary and question box; AS003, TS003, DS005 get the error. `pytest -q` = 174 passed.
+
+## Lane A summary – A3b + A4 (2026-12-04)
+**What I built**
+- `ai/`: `llm.py` (Gemini/Groq/Ollama/Cortex, retries), `guard.py` (number guard), `summary.py`, `rag.py`, `ask.py` (router, SQL validator, V_SCOPE wrapping, CHAT_LOG cache).
+- `docs/policies/` (6 rule files from PROJECT_BRIEF §4), `requirements-ai.txt` (sentence-transformers, optional).
+- `pages/6_AI.py` (GT, CH, RSM only), `pages/7_Admin.py` (GT001 only: jobs, advance day, DB_MODE, Test Snowflake).
+- `engine/` A3b fixes: `visits.py`, `plans.py`, `accounts.py`, `messages.py`, `team.py`, `checklist.py`, `jobs.py`; `core/db.py` (`test_snowflake`). CONTRACT.md Part 3 updated.
+- Tests: `test_ai.py`, `test_ai_page.py`, `test_a3b.py`, `test_a3c.py`, `ten_questions.py`.
+
+**How to run and test**
+- `.venv\Scripts\python -m pytest -q` (174 passed; about 1 min).
+- `.venv\Scripts\python -m tests.ten_questions --stub` (offline); without `--stub` it uses Gemini from `.streamlit/secrets.toml` (`[gemini] model = "gemini-3.5-flash-lite"`, `thinking_level = "minimal"`).
+- Pages need Lane B's `core/auth.py`; they were smoke-tested with a stub (AppTest).
+
+**Not done**
+- Not re-run against real Gemini after the call-reduction changes (free-tier quota used up); embeddings (sentence-transformers) not installed or tested, keyword search runs today.
+- Cortex provider and Snowflake connection untested (no credentials); `loader/push_to_snowflake.py` is A6.
+- Monday: 19:00 job should force-close open visits as "outcome not recorded" (now it skips them and returns `not_closed`).
+- `ai_summary` / `ai_ask` still allow ASM although the page does not; peers in chat are "proposed, please confirm".
+
+**For Lane B (Ashish)**
+- **BREAKING:** `visits.check_out(..., *, caller_code)` is required; pass `st.session_state["persona_code"]`.
+- `skip_outlet` now raises `PlanLocked` while the plan is Pending; `close_day` raises `InvalidState` while a visit is open.
+- Replace `core/api.py` temp queries with the engine functions in the A3b mapping table above (`open_visit_id`, `day_closed`, `plan_detail`, `addable_outlets`, `thread_members`, `my_day["attendance"]`).
+- Pages 6 and 7 use `require_login(roles=...)` and `st.session_state["persona_code"]`, `["role"]`; show "6_AI" in the nav only for GT, CH, RSM and "7_Admin" only for GT001.
