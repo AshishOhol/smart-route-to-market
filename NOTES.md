@@ -182,3 +182,79 @@ Outlet class for the plan editor: `outlet_class` is in `pending_plans` outlets, 
 - `skip_outlet` now raises `PlanLocked` while the plan is Pending; `close_day` raises `InvalidState` while a visit is open.
 - Replace `core/api.py` temp queries with the engine functions in the A3b mapping table above (`open_visit_id`, `day_closed`, `plan_detail`, `addable_outlets`, `thread_members`, `my_day["attendance"]`).
 - Pages 6 and 7 use `require_login(roles=...)` and `st.session_state["persona_code"]`, `["role"]`; show "6_AI" in the nav only for GT, CH, RSM and "7_Admin" only for GT001.
+
+## B1 (Lane B): login, app shell, bell - done 4 Dec
+- Files: app.py, core/auth.py, core/ui.py, core/mock.py, pages/1-5 (skeletons), .streamlit/config.toml, tests/.
+- Run: `streamlit run app.py` (password Demo@123). Test: `pytest -q`.
+- For Lane A: app.py draws the header, so pages 6-7 only need `auth.require_login(("GT","CH","RSM"))` / `(("GT",))`; they appear in the menu once the files exist.
+- TEMPORARY, connect once CONTRACT.md is available (B4):
+  - core/mock.py: login, name, scope, people below (CSV reads).
+  - mock.DEMO_NOW -> demo-clock function.
+  - bell: unread count 0 and empty list -> notifications functions.
+  - nudge Send shows "Not sent: nudges aren't connected yet", saves nothing -> nudge function.
+- Known gaps: refreshing the browser or typing a page URL logs you out (login lives in session state).
+
+## B2 (Lane B): My Day - done 4 Dec
+- Files: pages/1_My_Day.py, core/mock.py (My Day section), tests/test_my_day.py.
+- Try: ds005 (locked, plan Pending, 7 of 20), ds006 (check-ins, 7 of 20), ts003 (5 of 10, DS005 pending), as003 (placeholder).
+- TEMPORARY, connect once CONTRACT.md is available (B4):
+  - reads of today's plan, outlets, visits, attendance, outlet names, pending DSR plans.
+  - check in, check out, visit rule (invalid_reasons), skip, close day: session only, "Temporary: not saved".
+  - "Minutes spent" manual entry (demo clock does not move); 300 m / 0 m are simulated distances.
+  - DSR_MIN_COMPLETION_PCT_PLACEHOLDER = 0.66 until CONFIG_THRESHOLD has the key.
+  - leaders' checklist ("Checklist isn't connected yet").
+- OPEN DECISION (confirm with Veeru): can a Flagged visit be retried? Brief has no rule; for now it cannot.
+- Known gaps: no re-plan on Close day (Lane A); approval on Plans does not unlock ds005 yet (B3/B4);
+  the check-out form opens at the top of the page, so scroll up after checking in lower down.
+- Lane A: CLAUDE.md lists docs/features_and_data_dictionary.md, app_generated_data.md, build_plan.md - not in docs/.
+
+## B3 (Lane B): Plans, Tasks, Team, Messages - done 4 Dec
+- Files: pages/1-5, core/api.py (new: pages import from here), core/mock.py (all temporary logic), core/ui.py, tests/.
+- Demo: ds005 locked -> ts003 Plans: remove an outlet, approve -> ds005 28 planned, can check in; ts003 task + @DS005 + nudge -> ds005 sees them.
+- TEMPORARY shared memory (mock.STORE): plans, My Day, tasks, messages, nudges. Shared by all logins until the app restarts;
+  nothing written to files or the database. (Replaces the B2 "session only" and B1 "save nothing" decisions.)
+- Connect to the engine (B4): switch core/api.py. Not simulated: notifications, bell (0), email, escalation log, nudge acknowledge.
+- Still to align with CONTRACT.md at B4: fixed skip reasons, Flagged at check-in, my_day signature and return shape, check_in/skip signatures.
+- OPEN (confirm with Veeru): chat with peers. CONTRACT.md 3.1 "No peers"; PROJECT_BRIEF section 4 allows peers. Built as CONTRACT
+  (peers only via the TEAM:<manager> thread).
+- OPEN (confirm with Veeru): retry of a Flagged visit; Pending lock also blocking skip and Close day.
+- CONTRACT.md gaps for Lane A: no open visit_id or "day closed" in my_day; no outcomes / No order reasons list; no outlet class or
+  day status in items; no read-only plan list or addable outlets; no open escalations in team_table; who builds the 10 Dec checklist;
+  thread member names for the @ picker. AI page: hidden from ASM, CONTRACT ai_summary allows ASM.
+
+## B4 (Lane B): wired to the engine - done 4 Dec
+Replaces the TEMPORARY mock items in B1-B3 above. core/mock.py is deleted; actions are saved in data/srtm.duckdb.
+- Files: app.py, core/api.py, core/auth.py, core/ui.py, pages/1-5, tests/test_auth.py, test_my_day.py, test_b3.py.
+- Setup: `python -m loader.build_duckdb`, `python -m loader.apply_sql`, then log in as gt001 > Admin >
+  "Run 07:30 job" (the checklist is empty until then).
+- Works with A4: core/auth.require_login sets st.session_state["persona_code"], which pages 6-7 read.
+  Lane B page tests stub the LLM, so they never call a real provider.
+- Email: if SMTP is set in secrets, the 07:30 job, task escalation and "Send as email" send real mail.
+- Test: `pytest -q` (226 passed, 6 xfailed, on top of A4); `python validate_csv.py` 25/25.
+
+TEMPORARY read-only queries in core/api.py (agreed with Lane A; remove each when the engine provides it):
+| Function | Remove when |
+|---|---|
+| open_visit | my_day returns the open visit_id |
+| attendance_today | my_day returns day status and a closed flag |
+| no_order_reasons | engine lists No order reasons |
+| plan_outlets | my_day items carry outlet class; engine gives a read-only plan list (source, score) |
+| addable_outlets | engine lists outlets that can be added to a plan |
+| team_members | chat_threads returns member names |
+(_rows is their shared helper; remove with the last one.)
+
+Open Lane A items (strict xfail tests start failing "XPASS" once fixed; then remove the marker):
+- close_day accepts an open visit; check_out still works after the day is closed.
+- check_out takes no persona, so it cannot check whose visit it is (from code reading; no test).
+- edit_plan accepts another DSR's outlet.
+- edit_plan reorder does not update plan_seq on an already built checklist.
+- A DSR cannot reply to a nudge from above their TSE.
+- Chat with peers: PROJECT_BRIEF 4 allows it; engine and CONTRACT 3.1 do not.
+- loader.build_duckdb leaves an old data/srtm.duckdb.wal behind (seen after the app was force-stopped);
+  the rebuilt database then fails to open until the .wal is deleted.
+- Gaps: no open escalations in team_table; the 19:00 job creates no TSE plans.
+
+Page behaviour kept from earlier decisions, stricter than the engine: Skip and Close day are disabled while the
+plan is Pending; Close day asks to check out first; minutes spent and task due date/time are required.
+OPEN (confirm with Veeru): the AI page is hidden from the ASM menu (Lane B decision); A4's page and
+CONTRACT ai_summary allow ASM. To show it, add "ASM" to PAGES["ai"] in core/auth.py.
