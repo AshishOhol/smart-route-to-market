@@ -16,3 +16,25 @@ def test_db(tmp_path_factory):
     yield path
     db.close()
     db.duckdb_path = real
+
+
+@pytest.fixture
+def fresh_db(test_db, tmp_path):
+    """Function-scoped private copy of the test DB, so engine tests can write freely (clock, visits, jobs)."""
+    import shutil
+    db.close()                                   # flush the template file before copying
+    copy = tmp_path / "fresh.duckdb"
+    shutil.copy(test_db, copy)
+    original = db.duckdb_path
+    db.duckdb_path = lambda: copy
+    db.close()
+    yield copy
+    db.close()
+    db.duckdb_path = original
+
+
+@pytest.fixture(autouse=True)
+def no_real_email(monkeypatch):
+    """Tests never send real mail, whatever is in the developer's secrets.toml (SMTP counts as not configured)."""
+    from engine import emailer
+    monkeypatch.setattr(emailer, "_smtp_config", lambda: None)

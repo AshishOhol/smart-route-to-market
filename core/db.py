@@ -40,6 +40,11 @@ def _secret(name: str, default=None):
     return os.environ.get(name, default)
 
 
+def get_secret(name: str, default=None):
+    """Public read of a top-level secret (str or dict), falling back to the env var."""
+    return _secret(name, default)
+
+
 def get_mode() -> str:
     """Return 'duckdb' or 'snowflake'."""
     mode = str(_secret("DB_MODE", "duckdb")).strip().lower()

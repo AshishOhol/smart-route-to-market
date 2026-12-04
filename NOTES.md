@@ -41,10 +41,41 @@
 - Views read the day spine from PLAN_HEADER ∪ ATTENDANCE_LOG (DSR 544 rows, TSE 272). Nine TSE leave days have no plan header, so basing V_TSE_DAY on plans alone would drop them. Days with a plan but no attendance row yet (future days) have `day_status` NULL, so `is_working_day` is not true and `target_met` is NULL.
 - All table references carry `APP.` / `CORE.`; no search_path is set. On Snowflake the schemas must be named APP and CORE (`schema_core`/`schema_app` only choose the default schema at connect).
 - PRIMARY KEY / UNIQUE are enforced by DuckDB but informational on Snowflake: engine code (A3) must still insert with WHERE NOT EXISTS.
+- **A3 must insert with WHERE NOT EXISTS** (or an equivalent existence check) for every idempotent write (checklist items, escalations, emails, approval log): Snowflake does not enforce PRIMARY KEY / UNIQUE, so the keys alone will not stop duplicates there.
 - DuckDB caveat for A3: updating a column that is part of a UNIQUE/PK key can fail, so job code should update status columns only.
 - Attendance statuses in the data are exactly Present / Leave / Absent.
 
-**Discrepancy to settle (no change made)**: the brief says DS006 meets 66% on "29% of Dec days" and DS008 on "14%". With CONTRACT rules (leave/absent excluded, 10 Dec included) the views give DS006 2 of 5 working days = 40% (3 of 5 below), DS008 1 of 7 = 14%. The 29% for DS006 equals 2/7, i.e. 1–9 Dec with the 3 absent days counted as misses. The CLAUDE.md rule says absent days are excluded, so I followed that. A4's AI summary text (CONTRACT example "29%") should use view numbers, or the example should change. Also, DS008 invalid visits: 41 of 144 in Dec (28%), 8% over Sep–Dec.
+**Discrepancy – resolved 2026-12-04 (views unchanged; PROJECT_BRIEF.md corrected to 2 of 5 = 40%, absent days excluded; LANE_A_VEERU.md fixed to 4 rows). CONTRACT.md line ~434 example still says 29%: change only with Ashish's agreement.** Original note: the brief says DS006 meets 66% on "29% of Dec days" and DS008 on "14%". With CONTRACT rules (leave/absent excluded, 10 Dec included) the views give DS006 2 of 5 working days = 40% (3 of 5 below), DS008 1 of 7 = 14%. The 29% for DS006 equals 2/7, i.e. 1–9 Dec with the 3 absent days counted as misses. The CLAUDE.md rule says absent days are excluded, so I followed that. A4's AI summary text (CONTRACT example "29%") should use view numbers, or the example should change. Also, DS008 invalid visits: 41 of 144 in Dec (28%), 8% over Sep–Dec.
 - 10 Dec is a partial day (data stops at 12:00), so every DSR's 10 Dec completion is low.
 
 **Left**: `docs/LANE_A_VEERU.md` A2 still says V_SCOPE for AS003 has 3 rows (4 is correct). `loader/push_to_snowflake.py` is A6. Not tested against a live Snowflake account (no credentials). Next: A3 engine.
+
+## A3 – engine (Lane A, 2026-12-04)
+**Built** (`engine/`, no Streamlit imports, all DB access through `core/db.py`; every APP insert is `WHERE NOT EXISTS` via `_util.insert_once`):
+- `errors.py`, `_util.py` (fetch, ids, insert_once, haversine, job tally), `clock.py` (DEMO_NOW in CONFIG_THRESHOLD, `advance_day`, `advance_to`), `accounts.py` (check_login, scope, chat_contacts), `team.py` (team_table).
+- `visits.py`: validate_visit (100 m / 3 min / mock / outcome from CONFIG), check_in (at_outlet 20–40 m, away_300m, PlanLocked while Pending), check_out(demo_minutes), skip_outlet, close_day, my_day; second "Shop closed" on a weekday writes MOVE_DAY_SUGGESTION.
+- `plans.py`: pending_plans, approve / edit (= edit + approve, cap REPLAN_CAP) / reject (back to beat), notify_pending, `replan_all()` (19:00, uses `engine/replan.py`, writes PLAN_HEADER, JOURNEY_PLAN, CARRY_DROPPED, `Submitted` log).
+- `checklist.py` (build, tick, sync_visits, team_completion), `tasks.py`, `messages.py` (@mentions, Send as email, nudges), `notifications.py`, `emailer.py`, `escalation.py` (R1–R6), `jobs.py` (`run_job`).
+- `engine/replan.py`: now takes `T` and `haversine_m` as parameters (falls back to `common` when run by the generator; the generator still imports it – checked by import only, generator not re-run, CSVs untouched). `core/db.py`: added public `get_secret`.
+- Tests: `tests/test_clock.py`, `test_visits.py`, `test_plans.py`, `test_jobs.py`, `test_engine_rest.py` (+ `fresh_db` and a no-real-email fixture in `conftest.py`). `pytest -q` = 98 passed.
+
+**How to run/test:** `.venv\Scripts\python -m pytest -q`. Tests use a throw-away copy of the DB per test; `data/srtm.duckdb` is never touched.
+
+**Definitions to confirm with the manager (R1–R6 are proposed, not confirmed):**
+- "Resolved" escalation = task Done / plan no longer Pending / nudge acknowledged; R4 and R5 are resolved when the holder reads the escalation notification. R5 step 2 (ASM) fires 24 h after step 1 if still Open.
+- R3 pushes any Open escalation from R1, R2, R5, R6 and MANUAL up one `reports_to` step (not R4), repeats every 48 h, stops at GT001.
+- R6 fires for any Pending plan with plan_date today or earlier once now ≥ plan_date 07:30. The 07:30 deadline is a constant in `engine/escalation.py` (no CONFIG_THRESHOLD key exists; proposal: add `PLAN_APPROVAL_BY=07:30`).
+
+**Decisions / things to know**
+- Checklist build mapping: Visited → Done; "Invalid visit…" → Flagged; Missed with a skip reason → Skipped; other Missed → Missed; the rest → Open. Leaders get Task items only; TSE/ASM also get Approval items.
+- `close_day` also sets Awaiting-approval rows to Missed ('Not visited'), so an unapproved plan's carry-overs are carried again by the 19:00 re-plan.
+- `send_message(send_as_email=True)` logs one EMAIL_LOG row per other member (a TEAM thread gives several); `email_id` on the message is the first.
+- `my_day.built` is true when any checklist row exists for that person/day (a Task item created before 07:30 also counts).
+- Escalated plans: the ASM sees them in `pending_plans` and can approve after R6.
+- `EMAIL_MODE=snowflake` is not built: mail is logged `Skipped`.
+
+**Left / gaps**
+- TSE plans for tomorrow are not created by the 19:00 job (the generator's TSE plans are not re-planned; only DSR plans are). TSE checklist for a new day will have no Visit items until a TSE plan source is agreed.
+- CONTRACT.md not changed. `accounts.py`/`team.py` follow Part 3.1/3.8; `ai/` (3.10) is A4.
+- SMTP never exercised against real Gmail (no credentials); tested with a fake sender.
+- Not tested against Snowflake.

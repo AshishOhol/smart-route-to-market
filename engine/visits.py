@@ -1,0 +1,289 @@
+"""Geotag visits, my-day view, skip and close day (CONTRACT 3.3). No Streamlit imports."""
+import math
+import random
+from datetime import timedelta
+
+from core import db
+from engine import checklist, clock
+from engine._util import (TS_FMT, config_float, destination, fetch, fetch_one, haversine_m,
+                          insert_once, next_id, parse_date, parse_ts)
+from engine.errors import BadInput, InvalidState, NotAllowed, NotFound, PlanLocked
+
+OUTCOMES = ("Order", "No order", "Shop closed")
+SKIP_REASONS = checklist.SKIP_REASONS[:3]
+TSE_ONLY_SKIP = checklist.SKIP_REASONS[3]
+WEEKDAYS = ["", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+
+
+# ---------------------------------------------------------------- rule check
+def validate_visit(distance_m, duration_min, mock_gps, outcome) -> dict:
+    """Pure rule check: genuine = within GEOFENCE_M AND >= MIN_VISIT_MIN AND not mock AND outcome recorded."""
+    reasons = []
+    if distance_m is not None and distance_m > config_float("GEOFENCE_M"):
+        reasons.append(f"outside geo-fence ({distance_m:.0f} m)")
+    if duration_min is not None and duration_min < config_float("MIN_VISIT_MIN"):
+        reasons.append(f"too short ({duration_min:.1f} min)")
+    if mock_gps:
+        reasons.append("mock location")
+    if not outcome:
+        reasons.append("outcome not recorded")
+    return {"is_genuine": not reasons, "reasons": reasons, "invalid_reason": "; ".join(reasons) or None}
+
+
+def _miss_reason(distance_m, mock_gps, reasons) -> str:
+    """JOURNEY_PLAN.miss_reason in the CSV convention: 'Invalid visit - <main reason>'."""
+    if mock_gps:
+        return "Invalid visit - mock location"
+    if distance_m is not None and distance_m > config_float("GEOFENCE_M"):
+        return "Invalid visit - outside geo-fence"
+    if any(r.startswith("too short") for r in reasons):
+        return "Invalid visit - too short"
+    return "Invalid visit - outcome not recorded"
+
+
+# ---------------------------------------------------------------- lookups
+def _person(persona_code: str) -> dict:
+    row = fetch_one("SELECT persona_code, role, reports_to FROM CORE.HIERARCHY_MASTER WHERE persona_code = ?",
+                    [persona_code])
+    if row is None:
+        raise NotFound(f"Unknown person {persona_code}")
+    return row
+
+
+def _plan_header(persona_code: str, day: str):
+    return fetch_one("SELECT plan_header_id, plan_status, needs_approval_from, beat_code "
+                     "FROM CORE.PLAN_HEADER WHERE persona_code = ? AND plan_date = ?", [persona_code, day])
+
+
+def _progress(persona_code: str, role: str, day: str):
+    """Progress block of my_day / check_out: DSR target (66%) or TSE market day; leaders None."""
+    if role == "DSR":
+        r = fetch_one("SELECT planned, genuine_visits, completion_pct, target_pct, target, target_met, "
+                      "is_working_day FROM APP.V_DSR_DAY WHERE persona_code = ? AND plan_date = ?",
+                      [persona_code, day])
+        if r is None:
+            return None
+        pct = None if r["completion_pct"] is None else round(r["completion_pct"], 2)
+        return {"planned": r["planned"], "genuine": r["genuine_visits"], "completion_pct": pct,
+                "target_pct": r["target_pct"], "target": r["target"], "target_met": r["target_met"],
+                "is_working_day": bool(r["is_working_day"])}
+    if role == "TSE":
+        r = fetch_one("SELECT planned, genuine_visits, min_visits, market_day, is_working_day "
+                      "FROM APP.V_TSE_DAY WHERE persona_code = ? AND plan_date = ?", [persona_code, day])
+        if r is None:
+            return None
+        return {"planned": r["planned"], "genuine": r["genuine_visits"], "min_visits": r["min_visits"],
+                "market_day": r["market_day"], "is_working_day": bool(r["is_working_day"])}
+    return None
+
+
+# ---------------------------------------------------------------- my day
+def my_day(persona_code, date=None, viewer_code=None) -> dict:
+    """Checklist and progress for one person and day; viewer_code (drill-down) must have them in scope."""
+    person = _person(persona_code)
+    if viewer_code and viewer_code != persona_code:
+        ok = fetch_one("SELECT 1 AS ok FROM APP.V_SCOPE WHERE viewer_code = ? AND persona_code = ?",
+                       [viewer_code, persona_code])
+        if ok is None:
+            raise NotAllowed("This person is outside your team")
+    day = date or clock.today()
+    items = fetch("SELECT checklist_id, item_type, ref_id, outlet_code, title, plan_seq, is_carry_over, "
+                  "due_at, status, status_note FROM APP.DAILY_CHECKLIST "
+                  "WHERE persona_code = ? AND checklist_date = ? "
+                  "ORDER BY CASE item_type WHEN 'Visit' THEN 0 WHEN 'Approval' THEN 1 ELSE 2 END, "
+                  "CASE WHEN is_carry_over THEN 0 ELSE 1 END, plan_seq, checklist_id", [persona_code, day])
+    header = _plan_header(persona_code, day)
+    plan = None
+    if header:
+        locked = header["plan_status"] == "Pending"
+        plan = {"plan_header_id": header["plan_header_id"], "status": header["plan_status"],
+                "approver": header["needs_approval_from"], "locked": locked,
+                "lock_message": "Waiting for TSE approval" if locked else None}
+    return {"persona_code": persona_code, "date": day, "role": person["role"], "plan": plan,
+            "progress": _progress(persona_code, person["role"], day), "items": items,
+            "built": bool(items)}
+
+
+# ---------------------------------------------------------------- check in
+def _position(outlet: dict, mode, lat, lon):
+    """GPS fix: explicit lat/lon wins; at_outlet = 20-40 m off; away_300m = exactly 300 m off."""
+    if lat is not None and lon is not None:
+        return lat, lon
+    if mode == "at_outlet":
+        dist = random.uniform(20, 40)
+    elif mode == "away_300m":
+        dist = 300.0
+    else:
+        raise BadInput("mode must be 'at_outlet' or 'away_300m'")
+    return destination(outlet["latitude"], outlet["longitude"], dist, random.uniform(0, 2 * math.pi))
+
+
+def check_in(persona_code, outlet_code, mode="at_outlet", lat=None, lon=None, mock_gps=False) -> dict:
+    """Insert a VISIT_LOG row for today's planned outlet; flag at once if outside the geo-fence or mock GPS."""
+    person = _person(persona_code)
+    if person["role"] not in ("DSR", "TSE"):
+        raise NotAllowed("Only DSR and TSE check in at outlets")
+    day = clock.today()
+    header = _plan_header(persona_code, day)
+    if header is None:
+        raise NotFound("No plan for today")
+    if header["plan_status"] == "Pending":
+        raise PlanLocked("Waiting for TSE approval")
+    if fetch_one("SELECT 1 AS ok FROM CORE.VISIT_LOG WHERE persona_code = ? AND visit_date = ? "
+                 "AND check_out IS NULL", [persona_code, day]):
+        raise InvalidState("Already checked in - check out first")
+    row = fetch_one("SELECT plan_id, visit_status FROM CORE.JOURNEY_PLAN WHERE persona_code = ? "
+                    "AND plan_date = ? AND outlet_code = ? AND visit_status <> 'Removed'",
+                    [persona_code, day, outlet_code])
+    if row is None:
+        raise NotFound(f"{outlet_code} is not in today's plan")
+    if row["visit_status"] != "Open":
+        raise InvalidState(f"{outlet_code} is already {row['visit_status']}")
+    outlet = fetch_one("SELECT latitude, longitude FROM CORE.OUTLET_MASTER WHERE outlet_code = ?", [outlet_code])
+    glat, glon = _position(outlet, mode, lat, lon)
+    dist = round(haversine_m(outlet["latitude"], outlet["longitude"], glat, glon), 1)
+    return _record_check_in(persona_code, person["role"], header, row["plan_id"], outlet_code,
+                            glat, glon, dist, bool(mock_gps), day)
+
+
+def _record_check_in(persona_code, role, header, plan_id, outlet_code, glat, glon, dist, mock, day):
+    """Write the VISIT_LOG row and flag the checklist item when already invalid."""
+    visit_id = next_id("VS", "CORE.VISIT_LOG", "visit_id", 7)
+    when = clock.now()
+    insert_once("CORE.VISIT_LOG", {
+        "visit_id": visit_id, "visit_date": day, "persona_code": persona_code, "role": role,
+        "outlet_code": outlet_code, "beat_code": header["beat_code"], "plan_id": plan_id,
+        "check_in": when, "check_out": None, "duration_min": None, "gps_lat": round(glat, 6),
+        "gps_lon": round(glon, 6), "distance_m": dist, "mock_location": mock, "outcome": None,
+        "no_order_reason": None, "is_genuine": None, "invalid_reason": None, "joint_with": None},
+        ["visit_id"])
+    within = dist <= config_float("GEOFENCE_M")
+    reasons = validate_visit(dist, None, mock, "x")["reasons"]
+    status, reason = ("Flagged", "; ".join(reasons)) if reasons else ("Open", None)
+    if status == "Flagged":
+        checklist.tick(persona_code, "Visit", plan_id, "Flagged", reason, day)
+    return {"visit_id": visit_id, "outlet_code": outlet_code, "check_in": when, "distance_m": dist,
+            "within_geofence": within, "status": status, "reason": reason}
+
+
+# ---------------------------------------------------------------- check out
+def check_out(visit_id, outcome, no_order_reason=None, demo_minutes=None) -> dict:
+    """Close a visit: duration, validation, then VISIT_LOG + JOURNEY_PLAN + checklist (Done or Flagged)."""
+    visit = fetch_one("SELECT * FROM CORE.VISIT_LOG WHERE visit_id = ?", [visit_id])
+    if visit is None:
+        raise NotFound(f"Unknown visit {visit_id}")
+    if visit["check_out"] is not None:
+        raise InvalidState("Visit is already checked out")
+    if outcome not in OUTCOMES:
+        raise BadInput(f"outcome must be one of {', '.join(OUTCOMES)}")
+    if outcome == "No order" and not no_order_reason:
+        raise BadInput("No order needs a reason")
+    if demo_minutes is not None and demo_minutes < 0:
+        raise BadInput("demo_minutes cannot be negative")
+    check_in_at = parse_ts(visit["check_in"])
+    out_at = check_in_at + timedelta(minutes=demo_minutes) if demo_minutes is not None \
+        else max(clock.now_dt(), check_in_at)
+    duration = round((out_at - check_in_at).total_seconds() / 60, 1)
+    result = validate_visit(visit["distance_m"], duration, visit["mock_location"], outcome)
+    _store_check_out(visit, outcome, no_order_reason, out_at, duration, result)
+    if outcome == "Shop closed" and visit["role"] == "DSR":
+        _maybe_suggest_move(visit)
+    status = "Done" if result["is_genuine"] else "Flagged"
+    checklist.tick(visit["persona_code"], "Visit", visit["plan_id"], status, result["invalid_reason"],
+                   visit["visit_date"])
+    progress = _progress(visit["persona_code"], visit["role"], visit["visit_date"])
+    keep = ("planned", "genuine", "completion_pct", "target", "target_met") if visit["role"] == "DSR" \
+        else ("planned", "genuine", "min_visits", "market_day")
+    return {"visit_id": visit_id, "duration_min": duration, "is_genuine": result["is_genuine"],
+            "invalid_reason": result["invalid_reason"], "status": status,
+            "progress": {k: progress[k] for k in keep} if progress else None}
+
+
+def _store_check_out(visit, outcome, reason, out_at, duration, result):
+    """UPDATE VISIT_LOG and the JOURNEY_PLAN row (Visited, or Missed with the CSV-style reason)."""
+    db.execute("UPDATE CORE.VISIT_LOG SET check_out = ?, duration_min = ?, outcome = ?, no_order_reason = ?, "
+               "is_genuine = ?, invalid_reason = ? WHERE visit_id = ?",
+               [out_at.strftime(TS_FMT), duration, outcome, reason if outcome == "No order" else None,
+                result["is_genuine"], result["invalid_reason"], visit["visit_id"]])
+    if result["is_genuine"]:
+        db.execute("UPDATE CORE.JOURNEY_PLAN SET visit_status = 'Visited', miss_reason = NULL, visit_id = ? "
+                   "WHERE plan_id = ?", [visit["visit_id"], visit["plan_id"]])
+    else:
+        miss = _miss_reason(visit["distance_m"], visit["mock_location"], result["reasons"])
+        db.execute("UPDATE CORE.JOURNEY_PLAN SET visit_status = 'Missed', miss_reason = ?, visit_id = ? "
+                   "WHERE plan_id = ?", [miss, visit["visit_id"], visit["plan_id"]])
+
+
+def _maybe_suggest_move(visit):
+    """Second 'Shop closed' on the same weekday -> MOVE_DAY_SUGGESTION to the nearest other beat of the DSR."""
+    n = fetch_one("SELECT COUNT(*) AS n FROM CORE.VISIT_LOG v JOIN CORE.CALENDAR c ON c.cal_date = v.visit_date "
+                  "WHERE v.outlet_code = ? AND v.role = 'DSR' AND v.outcome = 'Shop closed' "
+                  "AND c.iso_weekday = (SELECT iso_weekday FROM CORE.CALENDAR WHERE cal_date = ?)",
+                  [visit["outlet_code"], visit["visit_date"]])["n"]
+    if n != 2:
+        return
+    o = fetch_one("SELECT latitude, longitude, beat_code, dsr_code FROM CORE.OUTLET_MASTER WHERE outlet_code = ?",
+                  [visit["outlet_code"]])
+    beats = fetch("SELECT beat_code, weekday_iso, centre_lat, centre_lon FROM CORE.BEAT_MASTER WHERE dsr_code = ?",
+                  [o["dsr_code"]])
+    own = next(b for b in beats if b["beat_code"] == o["beat_code"])
+    best = min((b for b in beats if b["beat_code"] != own["beat_code"]),
+               key=lambda b: haversine_m(o["latitude"], o["longitude"], b["centre_lat"], b["centre_lon"]))
+    day = parse_date(visit["visit_date"]).isoweekday()
+    reason = f"Shop closed on {WEEKDAYS[day]} twice"
+    insert_once("CORE.MOVE_DAY_SUGGESTION", {
+        "suggestion_id": next_id("SG", "CORE.MOVE_DAY_SUGGESTION", "suggestion_id", 5),
+        "created_at": clock.now(), "outlet_code": visit["outlet_code"], "dsr_code": o["dsr_code"],
+        "current_beat": own["beat_code"], "current_day": WEEKDAYS[int(own["weekday_iso"])],
+        "suggested_beat": best["beat_code"], "suggested_day": WEEKDAYS[int(best["weekday_iso"])],
+        "reason": reason, "status": "Open"}, ["outlet_code", "dsr_code", "reason"])
+
+
+# ---------------------------------------------------------------- skip / close
+def skip_outlet(persona_code, plan_id, reason) -> dict:
+    """Checklist item -> Skipped; JOURNEY_PLAN row -> Missed with the reason."""
+    person = _person(persona_code)
+    allowed = SKIP_REASONS + ((TSE_ONLY_SKIP,) if person["role"] == "TSE" else ())
+    if reason not in allowed:
+        raise BadInput(f"reason must be one of {', '.join(allowed)}")
+    row = fetch_one("SELECT outlet_code, visit_status, plan_date FROM CORE.JOURNEY_PLAN "
+                    "WHERE plan_id = ? AND persona_code = ?", [plan_id, persona_code])
+    if row is None:
+        raise NotFound(f"{plan_id} is not in your plan")
+    if row["visit_status"] != "Open":
+        raise InvalidState(f"Outlet is already {row['visit_status']}")
+    db.execute("UPDATE CORE.JOURNEY_PLAN SET visit_status = 'Missed', miss_reason = ? WHERE plan_id = ?",
+               [reason, plan_id])
+    cid = checklist.tick(persona_code, "Visit", plan_id, "Skipped", reason, row["plan_date"])
+    return {"checklist_id": cid, "outlet_code": row["outlet_code"], "status": "Skipped", "status_note": reason}
+
+
+def close_day(persona_code) -> dict:
+    """Open items -> Missed (checklist and plan rows); fill ATTENDANCE_LOG.day_end / hours_worked."""
+    person = _person(persona_code)
+    day, stamp = clock.today(), clock.now()
+    open_items = fetch_one("SELECT COUNT(*) AS n FROM APP.DAILY_CHECKLIST WHERE persona_code = ? "
+                           "AND checklist_date = ? AND status = 'Open'", [persona_code, day])["n"]
+    open_rows = fetch_one("SELECT COUNT(*) AS n FROM CORE.JOURNEY_PLAN WHERE persona_code = ? "
+                          "AND plan_date = ? AND visit_status IN ('Open', 'Awaiting approval')", [persona_code, day])["n"]
+    db.execute("UPDATE APP.DAILY_CHECKLIST SET status = 'Missed', updated_at = ? WHERE persona_code = ? "
+               "AND checklist_date = ? AND status = 'Open'", [stamp, persona_code, day])
+    db.execute("UPDATE CORE.JOURNEY_PLAN SET visit_status = 'Missed', miss_reason = 'Not visited' "
+               "WHERE persona_code = ? AND plan_date = ? AND visit_status IN ('Open', 'Awaiting approval')",
+               [persona_code, day])
+    _close_attendance(persona_code, day, parse_ts(stamp))
+    prog = _progress(persona_code, person["role"], day) or {}
+    return {"date": day, "marked_missed": open_items or open_rows, "planned": prog.get("planned"),
+            "genuine": prog.get("genuine"), "completion_pct": prog.get("completion_pct"),
+            "target_met": prog.get("target_met")}
+
+
+def _close_attendance(persona_code, day, end):
+    """Set day_end and hours_worked once (only when the day was started and not yet closed)."""
+    row = fetch_one("SELECT day_start FROM CORE.ATTENDANCE_LOG WHERE persona_code = ? AND att_date = ? "
+                    "AND day_end IS NULL AND day_start IS NOT NULL", [persona_code, day])
+    if row is None:
+        return
+    hours = round(max((end - parse_ts(row["day_start"])).total_seconds(), 0) / 3600, 2)
+    db.execute("UPDATE CORE.ATTENDANCE_LOG SET day_end = ?, hours_worked = ? WHERE persona_code = ? "
+               "AND att_date = ? AND day_end IS NULL", [end.strftime(TS_FMT), hours, persona_code, day])
