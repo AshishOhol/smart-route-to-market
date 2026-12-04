@@ -8,8 +8,9 @@ from core.auth import require_login
 from engine.errors import ContractError
 
 ALLOWED_ROLES = ["GT", "CH", "RSM"]          # PROJECT_BRIEF section 5: Head of GT, Cluster Head, RSM
-require_login(roles=ALLOWED_ROLES)
-if st.session_state.get("role") not in ALLOWED_ROLES:     # in case require_login does not filter by role
+user = require_login(roles=ALLOWED_ROLES)
+role = (user or {}).get("role") or st.session_state.get("role")     # require_login returns the user dict
+if role not in ALLOWED_ROLES:                                       # in case require_login does not filter by role
     st.error("The AI page is for the Head of GT, Cluster Heads and RSMs.")
     st.stop()
 viewer = st.session_state["persona_code"]

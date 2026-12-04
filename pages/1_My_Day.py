@@ -84,7 +84,7 @@ def check_out_form(user: dict, visit: dict, names: dict) -> None:
             if minutes is None:
                 st.error("Enter the minutes spent.")
                 return
-            act(api.check_out, visit_id, outcome, reason, demo_minutes=minutes)
+            act(api.check_out, visit_id, outcome, reason, demo_minutes=minutes, caller_code=user["persona_code"])
 
 
 def outlet_actions(user: dict, item: dict, locks: dict) -> None:

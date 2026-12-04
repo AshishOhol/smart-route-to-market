@@ -88,7 +88,7 @@ def test_edit_removes_approves_and_unlocks_ds005():
         "Approved", 19, 7)
     assert len(visit_items()) == 28
     started = api.check_in("DS005", "OL000572")
-    assert api.check_out(started["visit_id"], "Order", demo_minutes=5)["is_genuine"]
+    assert api.check_out(started["visit_id"], "Order", demo_minutes=5, caller_code="DS005")["is_genuine"]
     with pytest.raises(api.InvalidState, match="already Approved"):
         api.approve_plan(PLAN, "TS003")
 
@@ -111,14 +111,12 @@ def test_edit_add_cap_and_order():
     assert outlets()[-1]["source"] == "Approver add"
 
 
-@pytest.mark.xfail(strict=True, reason="Lane A bug: edit_plan accepts another DSR's outlet")
 def test_edit_refuses_another_dsrs_outlet():
     assert "OL000001" not in addable()
     with pytest.raises(api.BadInput):
         api.edit_plan(PLAN, "TS003", add=["OL000001"])
 
 
-@pytest.mark.xfail(strict=True, reason="Lane A bug: reorder does not update the built checklist")
 def test_reorder_reaches_the_built_checklist():
     jobs.run_job("0730", "GT001")
     order = [o["outlet_code"] for o in outlets()]
@@ -188,11 +186,11 @@ def test_team_checklist_after_the_0730_job():
 
 
 def test_chat_rules():
-    assert [c["persona_code"] for c in api.chat_contacts("DS005")] == ["TS003"]
+    assert [c["persona_code"] for c in api.chat_contacts("DS005")] == ["TS003", "DS006"]      # manager + peer
     assert [c["persona_code"] for c in api.chat_contacts("TS003")] == ["AS003", "DS005", "DS006"]
     assert [t["thread_id"] for t in api.chat_threads("DS005")] == ["TEAM:TS003"]
     with pytest.raises(api.NotAllowed, match="cannot chat"):
-        api.send_message("DS005", api.dm_thread("DS005", "DS006"), "hi")
+        api.send_message("DS005", api.dm_thread("DS005", "DS001"), "hi")                       # another TSE's DSR
     with pytest.raises(api.BadInput, match="not in this conversation"):
         api.send_message("TS003", "TEAM:TS003", "@DS001 hello")
     with pytest.raises(api.NotAllowed):
@@ -204,8 +202,6 @@ def test_chat_rules():
     assert api.unread_count("DS005") == 1
 
 
-@pytest.mark.xfail(strict=True, reason="PROJECT_BRIEF 4 allows chat with peers; engine and "
-                                       "CONTRACT 3.1 do not")
 def test_peers_can_chat():
     api.send_message("DS005", api.dm_thread("DS005", "DS006"), "hi")
 
@@ -219,21 +215,23 @@ def test_nudges():
     assert api.unread_count("DS005") == 1
 
 
-@pytest.mark.xfail(strict=True, reason="Lane A bug: a DSR cannot answer a nudge from above the TSE")
 def test_reply_to_a_nudge():
     nudge = api.send_nudge("GT001", "DS005", "Start now")
     api.send_message("DS005", nudge["thread_id"], "On it")
 
 
-@pytest.mark.xfail(strict=True, reason="Lane A bug: check_out works after the day is closed")
 def test_no_check_out_after_close_day():
+    """close_day refuses while a visit is open, so check out first; after the day is closed nothing can be checked out."""
     jobs.run_job("0730", "GT001")
     item = next(i for i in api.my_day("DS006")["items"]
                 if i["item_type"] == "Visit" and i["status"] == "Open")
     visit_id = api.check_in("DS006", item["outlet_code"])["visit_id"]
+    with pytest.raises(api.InvalidState, match="open visit"):
+        api.close_day("DS006")
+    visits.check_out(visit_id, "Order", demo_minutes=5, caller_code="DS006")
     api.close_day("DS006")
     with pytest.raises(api.InvalidState):
-        visits.check_out(visit_id, "Order", demo_minutes=5)
+        visits.check_out(visit_id, "Order", demo_minutes=5, caller_code="DS006")
 
 
 @pytest.mark.parametrize("login_name", ["gt001", "ch002", "rs003", "as003", "ts003", "ds005"])
@@ -319,7 +317,7 @@ def test_messages_page_tag_and_email():
 def test_messages_page_shows_the_engine_refusal():
     api.send_nudge("GT001", "DS005", "Start now")
     app = page("ds005", "5_Messages.py")
-    app.selectbox(key="thread").set_value("DM:DS005|GT001").run()
-    app.text_area[0].input("On it")
+    app.selectbox(key="thread").set_value("TEAM:TS003").run()
+    app.text_area[0].input("@DS001 hello")                      # DS001 is not in this team chat
     button(app, "Send").click().run()
-    assert app.error[0].value == "You cannot chat with this person"
+    assert app.error[0].value == "@DS001 is not in this conversation"

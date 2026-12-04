@@ -36,7 +36,7 @@ def visit(mode: str, minutes: float, outcome: str = "Order") -> tuple:
     """Check in and out at ds006's next Open outlet; return (item, check-out result)."""
     item = open_items("DS006")[0]
     started = api.check_in("DS006", item["outlet_code"], mode)
-    return item, api.check_out(started["visit_id"], outcome, demo_minutes=minutes)
+    return item, api.check_out(started["visit_id"], outcome, demo_minutes=minutes, caller_code="DS006")
 
 
 def test_checklist_needs_the_0730_job():
@@ -56,10 +56,11 @@ def test_ds005_pending_is_locked_but_visits_stay(built):
         api.check_in("DS005", open_items("DS005")[0]["outlet_code"])
 
 
-def test_engine_allows_skip_while_pending(built):
-    """Changed expectation: only check-in is locked (PROJECT_BRIEF 5). The page still blocks Skip."""
+def test_skip_is_locked_while_pending(built):
+    """A3b: skip_outlet raises PlanLocked while the plan is Pending, like check-in."""
     item = open_items("DS005")[-1]
-    assert api.skip_outlet("DS005", item["ref_id"], "Shop closed")["status"] == "Skipped"
+    with pytest.raises(api.PlanLocked, match="Waiting for TSE approval"):
+        api.skip_outlet("DS005", item["ref_id"], "Shop closed")
 
 
 def test_engine_allows_close_day_while_pending(built):
@@ -97,18 +98,18 @@ def test_check_out_requires_inputs(built):
     first, second = open_items("DS006")[:2]
     visit_id = api.check_in("DS006", first["outlet_code"])["visit_id"]
     with pytest.raises(api.BadInput, match="outcome must be one of"):
-        api.check_out(visit_id, None, demo_minutes=5)
+        api.check_out(visit_id, None, demo_minutes=5, caller_code="DS006")
     with pytest.raises(api.BadInput, match="No order needs a reason"):
-        api.check_out(visit_id, "No order", demo_minutes=5)
+        api.check_out(visit_id, "No order", demo_minutes=5, caller_code="DS006")
     with pytest.raises(api.InvalidState, match="check out first"):
         api.check_in("DS006", second["outlet_code"])
-    assert api.check_out(visit_id, "No order", "Price concern", demo_minutes=5)["is_genuine"]
+    assert api.check_out(visit_id, "No order", "Price concern", demo_minutes=5, caller_code="DS006")["is_genuine"]
 
 
 def test_check_out_without_minutes_uses_the_clock(built):
     """Changed expectation: the engine does not require minutes (CONTRACT 3.3). The page does."""
     visit_id = api.check_in("DS006", open_items("DS006")[0]["outlet_code"])["visit_id"]
-    assert api.check_out(visit_id, "Order")["invalid_reason"] == "too short (0.0 min)"
+    assert api.check_out(visit_id, "Order", caller_code="DS006")["invalid_reason"] == "too short (0.0 min)"
 
 
 def test_no_order_reasons():
@@ -141,7 +142,6 @@ def test_close_day(built):
         api.check_in("DS006", other["outlet_code"])
 
 
-@pytest.mark.xfail(strict=True, reason="Lane A bug: close_day accepts an open visit")
 def test_close_day_refused_with_open_visit(built):
     api.check_in("DS006", open_items("DS006")[0]["outlet_code"])
     with pytest.raises(api.InvalidState):
