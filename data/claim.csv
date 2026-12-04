@@ -1,0 +1,25 @@
+claim_id,claim_month,distributor_code,dsr_code,scheme,eligible_value,claimed_value,submitted_on,status
+CL00001,2026-09-01,DB001,DS001,GT retailer display scheme 3%,53467.85,54395.87,2026-10-05,Submitted
+CL00002,2026-10-01,DB001,DS001,GT retailer display scheme 3%,50922.34,51817.84,2026-11-05,Submitted
+CL00003,2026-11-01,DB001,DS001,GT retailer display scheme 3%,53709.06,55246.56,2026-12-05,Submitted
+CL00004,2026-09-01,DB001,DS002,GT retailer display scheme 3%,49504.62,50732.77,2026-10-05,Submitted
+CL00005,2026-10-01,DB001,DS002,GT retailer display scheme 3%,46138.78,46010.55,2026-11-05,Submitted
+CL00006,2026-11-01,DB001,DS002,GT retailer display scheme 3%,32796.25,32707.29,2026-12-05,Submitted
+CL00007,2026-09-01,DB002,DS003,GT retailer display scheme 3%,58330.98,58538.44,2026-10-05,Submitted
+CL00008,2026-10-01,DB002,DS003,GT retailer display scheme 3%,54626.93,55510.45,2026-11-05,Submitted
+CL00009,2026-11-01,DB002,DS003,GT retailer display scheme 3%,63337.28,62614.75,2026-12-05,Submitted
+CL00010,2026-09-01,DB002,DS004,GT retailer display scheme 3%,36822.07,37737.15,2026-10-05,Submitted
+CL00011,2026-10-01,DB002,DS004,GT retailer display scheme 3%,27643.88,27704.52,2026-11-05,Submitted
+CL00012,2026-11-01,DB002,DS004,GT retailer display scheme 3%,33790.63,33796.84,2026-12-05,Submitted
+CL00013,2026-09-01,DB003,DS005,GT retailer display scheme 3%,44747.45,44508.89,2026-10-05,Submitted
+CL00014,2026-10-01,DB003,DS005,GT retailer display scheme 3%,48037.53,49103.62,2026-11-05,Submitted
+CL00015,2026-11-01,DB003,DS005,GT retailer display scheme 3%,41927.9,42776.64,2026-12-05,Submitted
+CL00016,2026-09-01,DB003,DS006,GT retailer display scheme 3%,19045.3,19426.81,2026-10-05,Submitted
+CL00017,2026-10-01,DB003,DS006,GT retailer display scheme 3%,14900.91,14612.34,2026-11-05,Submitted
+CL00018,2026-11-01,DB003,DS006,GT retailer display scheme 3%,17504.82,17584.84,2026-12-05,Submitted
+CL00019,2026-09-01,DB004,DS007,GT retailer display scheme 3%,56717.42,55603.89,2026-10-05,Submitted
+CL00020,2026-10-01,DB004,DS007,GT retailer display scheme 3%,49598.96,50002.48,2026-11-05,Submitted
+CL00021,2026-11-01,DB004,DS007,GT retailer display scheme 3%,51351.15,52025.79,2026-12-05,Submitted
+CL00022,2026-09-01,DB004,DS008,GT retailer display scheme 3%,36802.81,37372.96,2026-10-05,Submitted
+CL00023,2026-10-01,DB004,DS008,GT retailer display scheme 3%,35648.82,36685.19,2026-11-05,Submitted
+CL00024,2026-11-01,DB004,DS008,GT retailer display scheme 3%,33587.54,41984.43,2026-12-05,Submitted

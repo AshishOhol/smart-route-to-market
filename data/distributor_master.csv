@@ -1,0 +1,5 @@
+distributor_code,distributor_name,tse_code,area,onboard_date,is_active
+DB001,Sri Lakshmi Agencies,TS001,Hebbal / Yelahanka,2023-07-11,True
+DB002,Kaveri Distributors,TS002,Whitefield / Marathahalli,2019-09-26,True
+DB003,Nandi Traders,TS003,Jayanagar / Koramangala,2021-05-10,True
+DB004,Vinayaka Enterprises,TS004,Rajajinagar / Malleshwaram,2020-10-12,True

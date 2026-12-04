@@ -1,0 +1,106 @@
+SMART RTM POC - HOW TO GENERATE THE DATA
+========================================
+
+You do not need to write any code. Everything is ready; you only run it.
+Total time: about 10 minutes the first time, 5 seconds after that.
+
+----------------------------------------------------------------
+STEP 1 - Install Python (one time only)
+----------------------------------------------------------------
+1. Go to https://www.python.org/downloads/ and download Python 3.12.
+2. Run the installer.
+   WINDOWS: tick the box "Add Python to PATH" at the bottom, then click "Install Now".
+3. Check it worked: open Command Prompt (Windows) or Terminal (Mac) and type
+       python --version          (Mac: python3 --version)
+   You should see "Python 3.12.x".
+
+----------------------------------------------------------------
+STEP 2 - Unzip
+----------------------------------------------------------------
+Right-click srtm_poc.zip -> Extract All -> choose C:\
+You now have the folder C:\srtm_poc   (Mac: e.g. your Documents folder)
+
+----------------------------------------------------------------
+STEP 3 - EASIEST WAY: double-click
+----------------------------------------------------------------
+WINDOWS: double-click  RUN_WINDOWS.bat
+MAC:     open Terminal, type  cd  (with a space), drag the srtm_poc folder
+         into the window, press Enter, then type:  bash RUN_MAC.sh
+
+It will, by itself:
+  a) create a private Python environment (.venv)  - first time only
+  b) install the libraries                         - first time only
+  c) generate all the data into the  data  folder
+  d) check the data (you should see "25/25 checks passed")
+
+Done. Open the  data  folder - 21 CSV files, open any in Excel.
+
+----------------------------------------------------------------
+STEP 3 (alternative) - type the commands yourself
+----------------------------------------------------------------
+Open the srtm_poc folder, click the address bar, type  cmd , press Enter.
+Then paste these lines one at a time:
+
+  WINDOWS                                   MAC
+  python -m venv .venv                      python3 -m venv .venv
+  .venv\Scripts\activate                    source .venv/bin/activate
+  pip install -r requirements.txt           pip install -r requirements.txt
+  python generator/run_all.py               python generator/run_all.py
+  python validate_csv.py                    python validate_csv.py
+
+Next time you only need lines 2, 4 and 5.
+
+----------------------------------------------------------------
+WHAT YOU SHOULD SEE
+----------------------------------------------------------------
+  masters done ...
+  simulation done ...
+    CALENDAR                 122 rows
+    HIERARCHY_MASTER          23 rows
+    ...
+    VISIT                 14,071 rows
+  all done 3.0 s
+  ...
+  25/25 checks passed
+
+----------------------------------------------------------------
+FOLDERS
+----------------------------------------------------------------
+  srtm_poc/
+    HOW_TO_RUN.txt        this file
+    RUN_WINDOWS.bat       one-click run (Windows)
+    RUN_MAC.sh            one-click run (Mac)
+    README.md             full details: tables, rules, planted stories
+    requirements.txt      list of Python libraries
+    config/config.yaml    ALL settings - the only file you ever edit
+    generator/            the code that makes the data
+      common.py             shared helpers (random seed, GPS maths, CSV writer)
+      masters.py            people, distributors, beats, outlets, products
+      simulate.py           plays out every working day 1 Sep - 10 Dec
+      derived.py            invoices, targets, claims
+      run_all.py            runs everything
+    engine/replan.py      the next-day re-plan rule
+    validate_csv.py       25 checks on the output
+    data/                 OUTPUT - the CSV files (rebuilt on every run)
+
+----------------------------------------------------------------
+CHANGING THE DATA
+----------------------------------------------------------------
+Open config/config.yaml in Notepad / VS Code, change a value, save,
+and run again. Examples:
+  seed: 20261210        -> any other number gives different random data
+  GEOFENCE_M: 100       -> geo-fence in metres
+  REPLAN_CAP: 30        -> max outlets in a next-day plan
+  CARRY_RADIUS_KM: 2    -> how far a carry-over may be from tomorrow's beat
+Same settings = exactly the same data every time.
+
+----------------------------------------------------------------
+IF SOMETHING GOES WRONG
+----------------------------------------------------------------
+"python is not recognized"   -> reinstall Python and tick "Add Python to PATH",
+                                then close and reopen the command window.
+"No module named pandas"     -> you skipped activate; run
+                                .venv\Scripts\activate  then try again.
+Script blocked on Windows    -> click "More info" -> "Run anyway".
+CSV open in Excel while run  -> close Excel, then run again (Windows locks open files).
+Any other error              -> copy the red text and send it to Claude.

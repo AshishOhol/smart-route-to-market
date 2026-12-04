@@ -1,0 +1,164 @@
+# Smart RTM POC - single source of truth for the data generator.
+# Every rule value used by Python or SQL comes from this file.
+
+as_of_date: "2026-12-10"      # "today" in the demo (Thursday)
+as_of_time: "12:00"           # data on as_of_date stops here
+start_date: "2026-09-01"
+calendar_end: "2026-12-31"    # calendar runs to month end so forecasts know days left
+seed: 20261210
+working_weekdays: [1, 2, 3, 4, 5]   # ISO: Mon..Fri
+
+holidays:                     # verify Nov-Dec dates against the official 2026 state notification
+  - {date: "2026-09-14", name: "Ganesh Chaturthi"}
+  - {date: "2026-10-02", name: "Gandhi Jayanti"}
+  - {date: "2026-10-20", name: "Mahanavami"}
+  - {date: "2026-10-21", name: "Vijayadashami"}
+  - {date: "2026-11-01", name: "Kannada Rajyotsava"}
+  - {date: "2026-11-10", name: "Balipadyami"}
+  - {date: "2026-12-25", name: "Christmas"}
+
+thresholds:                   # written to APP.CONFIG_THRESHOLD
+  AS_OF_DATE: "2026-12-10"
+  AS_OF_TIME: "12:00"
+  WORKING_WEEKDAYS: "1,2,3,4,5"
+  MIN_VISITS_MARKET_DAY: 10
+  MIN_MARKET_DAY_PCT: 0.66
+  TARGET_NOT_WORKING_PCT: 0.15
+  CLUSTER_NOT_WORKING_MAX: 0.20
+  NOT_WORKING_TREND_PTS: 5
+  NO_MARKET_DAY_STREAK: 5
+  GEOFENCE_M: 100
+  MIN_VISIT_MIN: 3
+  DSR_IN_MARKET_BY: "11:00"
+  LATE_START_AFTER: "10:30"
+  SHORT_DAY_HOURS: 5
+  PRODUCTIVITY_MIN: 0.50
+  ORDERS_PER_VISIT_DROP: 0.15
+  ADHERENCE_MIN: 0.70
+  NOT_VISITED_DAYS: 30
+  BEAT_MIN: 25
+  BEAT_MAX: 35
+  RUNRATE_GAP: 0.10
+  BILLED_DROP: 0.10
+  NOT_BILLED_DAYS: 10
+  LPB_DROP: 0.10
+  ANOMALY_RATE_7D: 0.10
+  CLAIM_TOLERANCE: 1.05
+  OUTSIDE_APP_RATE: 0.05
+  REPLAN_CAP: 30
+  CARRY_RADIUS_KM: 2
+  SCORE_W_CLASS_A: 3
+  SCORE_W_CLASS_B: 2
+  SCORE_W_CLASS_C: 1
+  ESCALATION_HOURS: 48
+  EMAIL_ROUTE_TO: "member1@example.com,member2@example.com"
+  LLM_MODEL: "llama3.1-70b"
+
+personas:   # code, name, role, reports_to, cluster, area
+  - [GT001, Rajesh Mehta,   GT,  null,  CL001, All Bangalore]
+  - [CH001, Suresh Iyer,    CH,  GT001, CL001, North & East Bangalore]
+  - [CH002, Priya Nair,     CH,  GT001, CL002, South & West Bangalore]
+  - [RS001, Amit Sharma,    RSM, CH001, CL001, North Bangalore]
+  - [RS002, Deepak Verma,   RSM, CH001, CL001, East Bangalore]
+  - [RS003, Kavitha Reddy,  RSM, CH002, CL002, South Bangalore]
+  - [RS004, Mohan Das,      RSM, CH002, CL002, West Bangalore]
+  - [AS001, Ravi Kumar,     ASM, RS001, CL001, Hebbal / Yelahanka]
+  - [AS002, Sneha Patil,    ASM, RS002, CL001, Whitefield / Marathahalli]
+  - [AS003, Arjun Singh,    ASM, RS003, CL002, Jayanagar / Koramangala]
+  - [AS004, Meena Krishnan, ASM, RS004, CL002, Rajajinagar / Malleshwaram]
+  - [TS001, Vijay Rao,      TSE, AS001, CL001, Hebbal / Yelahanka]
+  - [TS002, Pooja Desai,    TSE, AS002, CL001, Whitefield / Marathahalli]
+  - [TS003, Kiran Naik,     TSE, AS003, CL002, Jayanagar / Koramangala]
+  - [TS004, Lakshmi Bhat,   TSE, AS004, CL002, Rajajinagar / Malleshwaram]
+  - [DS001, Sunil Gowda,    DSR, TS001, CL001, Hebbal]
+  - [DS002, Ramesh Hegde,   DSR, TS001, CL001, Yelahanka]
+  - [DS003, Anand Kulkarni, DSR, TS002, CL001, Whitefield]
+  - [DS004, Prakash Joshi,  DSR, TS002, CL001, Marathahalli]
+  - [DS005, Mahesh Rao,     DSR, TS003, CL002, Jayanagar]
+  - [DS006, Ganesh Nayak,   DSR, TS003, CL002, Koramangala]
+  - [DS007, Venkat Swamy,   DSR, TS004, CL002, Rajajinagar]
+  - [DS008, Basava Raj,     DSR, TS004, CL002, Malleshwaram]
+
+distributors:   # code, name, tse
+  - [DB001, Sri Lakshmi Agencies, TS001]
+  - [DB002, Kaveri Distributors,  TS002]
+  - [DB003, Nandi Traders,        TS003]
+  - [DB004, Vinayaka Enterprises, TS004]
+
+area_coords:
+  Hebbal: [13.0450, 77.5950]
+  Yelahanka: [13.1007, 77.5963]
+  Whitefield: [12.9698, 77.7499]
+  Marathahalli: [12.9591, 77.6974]
+  Jayanagar: [12.9250, 77.5938]
+  Koramangala: [12.9352, 77.6245]
+  Rajajinagar: [12.9907, 77.5530]
+  Malleshwaram: [13.0035, 77.5710]
+
+area_pincodes:
+  Hebbal: "560024"
+  Yelahanka: "560064"
+  Whitefield: "560066"
+  Marathahalli: "560037"
+  Jayanagar: "560041"
+  Koramangala: "560034"
+  Rajajinagar: "560010"
+  Malleshwaram: "560003"
+
+dsr_beats:   # 5 beats per DSR = Monday..Friday
+  DS001: [Hebbal Main Road, Thanisandra Road, Kogilu Cross, HBR Layout, Nagawara Ring Road]
+  DS002: [Yelahanka Old Town, Jakkur Main Road, Bagalur Road, KSRTC Layout, Attur Layout]
+  DS003: [Whitefield Main Road, ITPL Road, Varthur Road, Kadugodi, Brookefield]
+  DS004: [Marathahalli Bridge, Bellandur Road, Sarjapur Road, Outer Ring Road, Haralur Road]
+  DS005: [Jayanagar 4th Block, BTM 1st Stage, Banashankari 2nd Stage, JP Nagar 5th Phase, Kumaraswamy Layout]
+  DS006: [Koramangala 5th Block, HSR Layout Sector 1, Bommanahalli Main, Silk Board Junction, Hongasandra]
+  DS007: [Rajajinagar 1st Block, Vijayanagar Main Road, Basaveshwara Nagar, Chord Road, BEL Road]
+  DS008: [Malleshwaram 8th Cross, Yeshwanthpur Circle, Tumkur Road, Peenya Industrial, Jalahalli Cross]
+
+outlet_name_prefixes: [Sri Balaji, Lakshmi, Namma, Sai Ram, Gowda, Kaveri, Annapoorna, Mahalakshmi,
+  Venkateshwara, Ganesha, Murugan, Srinivasa, Bharat, New Krishna, Shree Durga, Vinayaka, Nandini,
+  Chamundi, Manjunatha, Raghavendra, Basava, Anand, Royal, Om Shakti, Sapthagiri]
+outlet_types:          # type: [share, word used in name]
+  Kirana: [0.40, Kirana]
+  General Store: [0.20, General Stores]
+  Chemist: [0.12, Medicals]
+  Paan Plus: [0.12, Paan Corner]
+  Bakery: [0.08, Bakery]
+  Supermarket: [0.08, Mart]
+
+dsr_profiles:   # absent, late, skip, productivity, lines_mean, loc_mismatch, short_visit, mock
+  DS001: [0.04, 0.05, 0.08, 0.75, 4.0, 0.01, 0.01, 0.0]
+  DS002: [0.05, 0.05, 0.12, 0.70, 3.8, 0.02, 0.01, 0.0]
+  DS003: [0.03, 0.03, 0.06, 0.80, 4.4, 0.00, 0.01, 0.0]
+  DS004: [0.05, 0.10, 0.18, 0.65, 3.4, 0.03, 0.02, 0.0]
+  DS005: [0.04, 0.05, 0.10, 0.72, 3.8, 0.01, 0.01, 0.0]
+  DS006: [0.08, 0.08, 0.25, 0.46, 3.0, 0.04, 0.03, 0.0]
+  DS007: [0.03, 0.03, 0.07, 0.78, 4.2, 0.00, 0.01, 0.0]
+  DS008: [0.05, 0.05, 0.15, 0.65, 3.5, 0.03, 0.02, 0.0]
+
+tse_market_share:   # share of working days that are market days, by month
+  TS001: {9: 0.80, 10: 0.80, 11: 0.82, 12: 0.85}
+  TS002: {9: 0.75, 10: 0.75, 11: 0.72, 12: 0.75}
+  TS003: {9: 0.70, 10: 0.70, 11: 0.60, 12: 0.55}
+  TS004: {9: 0.60, 10: 0.60, 11: 0.45, 12: 0.00}
+
+stories:
+  ts004_zero_dec: true                     # S01 S02 S07 S08
+  ts002_leave_with_visits: "2026-12-04"    # S03
+  ds004_late_days: ["2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10"]   # S09 S10
+  ds004_productivity_dec: 0.50             # S12 S18
+  ds006_absent_days: ["2026-12-07", "2026-12-08", "2026-12-09"]              # S13 S17 S19
+  ds005_skip12_day: "2026-12-03"           # S14 (BT024)
+  ds006_never_visited_from: "2026-11-01"   # S15: 6 class C outlets
+  bt034_closed_outlets: 4                  # S16
+  ds002_lines_mean_from_nov: 2.8           # S20
+  ds008_mismatch_from: "2026-11-26"        # S21
+  ds008_mismatch_rate: 0.26
+  ds008_mock_visits_dec: 3                 # S22
+  ds008_claim_month: "2026-11-01"          # S23
+  ds008_claim_factor: 1.25
+  db002_outside_app_from: "2026-11-01"     # S24
+  db002_outside_app_rate: 0.15
+  outside_app_rate_default: 0.01
+  ds005_wed_closed_from: "2026-11-04"      # move-day suggestion
+  ds005_pending_plan_date: "2026-12-10"    # plan built on 9 Dec, approval pending (escalates to ASM)

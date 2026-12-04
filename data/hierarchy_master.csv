@@ -1,0 +1,24 @@
+persona_code,persona_name,role,reports_to,cluster_code,rsm_code,asm_code,tse_code,distributor_code,employer,area,email,phone,join_date,status
+GT001,Rajesh Mehta,GT,,CL001,,,,,Company,All Bangalore,gt001@srtm-demo.local,9400169077,2021-03-03,Active
+CH001,Suresh Iyer,CH,GT001,CL001,,,,,Company,North & East Bangalore,ch001@srtm-demo.local,9968119710,2021-11-05,Active
+CH002,Priya Nair,CH,GT001,CL002,,,,,Company,South & West Bangalore,ch002@srtm-demo.local,9805612597,2023-09-27,Active
+RS001,Amit Sharma,RSM,CH001,CL001,RS001,,,,Company,North Bangalore,rs001@srtm-demo.local,9653085395,2025-10-12,Active
+RS002,Deepak Verma,RSM,CH001,CL001,RS002,,,,Company,East Bangalore,rs002@srtm-demo.local,9234747598,2023-09-16,Active
+RS003,Kavitha Reddy,RSM,CH002,CL002,RS003,,,,Company,South Bangalore,rs003@srtm-demo.local,9762166566,2023-03-13,Active
+RS004,Mohan Das,RSM,CH002,CL002,RS004,,,,Company,West Bangalore,rs004@srtm-demo.local,9839144959,2025-05-24,Active
+AS001,Ravi Kumar,ASM,RS001,CL001,RS001,AS001,,,Company,Hebbal / Yelahanka,as001@srtm-demo.local,9743703988,2025-04-04,Active
+AS002,Sneha Patil,ASM,RS002,CL001,RS002,AS002,,,Company,Whitefield / Marathahalli,as002@srtm-demo.local,9578412404,2024-02-21,Active
+AS003,Arjun Singh,ASM,RS003,CL002,RS003,AS003,,,Company,Jayanagar / Koramangala,as003@srtm-demo.local,9000740899,2024-01-17,Active
+AS004,Meena Krishnan,ASM,RS004,CL002,RS004,AS004,,,Company,Rajajinagar / Malleshwaram,as004@srtm-demo.local,9353458383,2025-10-06,Active
+TS001,Vijay Rao,TSE,AS001,CL001,RS001,AS001,TS001,,Company,Hebbal / Yelahanka,ts001@srtm-demo.local,9464597829,2022-07-18,Active
+TS002,Pooja Desai,TSE,AS002,CL001,RS002,AS002,TS002,,Company,Whitefield / Marathahalli,ts002@srtm-demo.local,9105789607,2022-01-08,Active
+TS003,Kiran Naik,TSE,AS003,CL002,RS003,AS003,TS003,,Company,Jayanagar / Koramangala,ts003@srtm-demo.local,9737443769,2024-07-17,Active
+TS004,Lakshmi Bhat,TSE,AS004,CL002,RS004,AS004,TS004,,Company,Rajajinagar / Malleshwaram,ts004@srtm-demo.local,9328439569,2021-02-07,Active
+DS001,Sunil Gowda,DSR,TS001,CL001,RS001,AS001,TS001,DB001,Distributor,Hebbal,ds001@srtm-demo.local,9521607031,2025-11-09,Active
+DS002,Ramesh Hegde,DSR,TS001,CL001,RS001,AS001,TS001,DB001,Distributor,Yelahanka,ds002@srtm-demo.local,9664501505,2022-12-13,Active
+DS003,Anand Kulkarni,DSR,TS002,CL001,RS002,AS002,TS002,DB002,Distributor,Whitefield,ds003@srtm-demo.local,9169474529,2021-01-10,Active
+DS004,Prakash Joshi,DSR,TS002,CL001,RS002,AS002,TS002,DB002,Distributor,Marathahalli,ds004@srtm-demo.local,9229668269,2025-08-10,Active
+DS005,Mahesh Rao,DSR,TS003,CL002,RS003,AS003,TS003,DB003,Distributor,Jayanagar,ds005@srtm-demo.local,9683907058,2021-01-26,Active
+DS006,Ganesh Nayak,DSR,TS003,CL002,RS003,AS003,TS003,DB003,Distributor,Koramangala,ds006@srtm-demo.local,9912732077,2021-09-09,Active
+DS007,Venkat Swamy,DSR,TS004,CL002,RS004,AS004,TS004,DB004,Distributor,Rajajinagar,ds007@srtm-demo.local,9571347847,2021-12-17,Active
+DS008,Basava Raj,DSR,TS004,CL002,RS004,AS004,TS004,DB004,Distributor,Malleshwaram,ds008@srtm-demo.local,9012568050,2021-12-18,Active

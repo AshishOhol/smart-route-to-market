@@ -1,0 +1,7 @@
+suggestion_id,created_at,outlet_code,dsr_code,current_beat,current_day,suggested_beat,suggested_day,reason,status
+SG00001,2026-09-24 19:10:00,OL000215,DS002,BT009,Thursday,BT008,Wednesday,Shop closed on Thursday twice,Open
+SG00002,2026-10-28 19:10:00,OL000318,DS003,BT013,Wednesday,BT014,Thursday,Shop closed on Wednesday twice,Open
+SG00003,2026-11-03 19:10:00,OL000032,DS001,BT002,Tuesday,BT001,Monday,Shop closed on Tuesday twice,Open
+SG00004,2026-11-11 19:10:00,OL000558,DS005,BT023,Wednesday,BT024,Thursday,Shop closed on Wednesday twice,Open
+SG00005,2026-11-11 19:10:00,OL000819,DS007,BT033,Wednesday,BT034,Thursday,Shop closed on Wednesday twice,Open
+SG00006,2026-11-18 19:10:00,OL000557,DS005,BT023,Wednesday,BT024,Thursday,Shop closed on Wednesday twice,Open

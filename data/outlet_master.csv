@@ -1,0 +1,1001 @@
+outlet_code,outlet_name,outlet_type,outlet_class,beat_code,dsr_code,tse_code,asm_code,rsm_code,cluster_code,distributor_code,route_seq,latitude,longitude,address,pincode,monthly_potential,status,permanently_closed,onboard_date
+OL000001,Basava Kirana Hebbal Main Road,Kirana,C,BT001,DS001,TS001,AS001,RS001,CL001,DB001,1,13.057718,77.58777,"No.46, Hebbal Main Road, Bangalore",560024,2610.0,Active,False,2023-12-12
+OL000002,Venkateshwara General Stores Hebbal Main Road,General Store,B,BT001,DS001,TS001,AS001,RS001,CL001,DB001,2,13.060962,77.588393,"No.53, Hebbal Main Road, Bangalore",560024,15352.0,Active,False,2024-09-14
+OL000003,Ganesha Kirana Hebbal Main Road,Kirana,B,BT001,DS001,TS001,AS001,RS001,CL001,DB001,3,13.061708,77.589073,"No.129, Hebbal Main Road, Bangalore",560024,9667.0,Active,False,2023-06-12
+OL000004,New Krishna Paan Corner Hebbal Main Road,Paan Plus,C,BT001,DS001,TS001,AS001,RS001,CL001,DB001,4,13.064956,77.590557,"No.50, Hebbal Main Road, Bangalore",560024,4662.0,Active,False,2025-02-03
+OL000005,Royal General Stores Hebbal Main Road,General Store,C,BT001,DS001,TS001,AS001,RS001,CL001,DB001,5,13.068378,77.590099,"No.62, Hebbal Main Road, Bangalore",560024,2921.0,Active,False,2024-12-02
+OL000006,Kaveri Kirana Hebbal Main Road,Kirana,A,BT001,DS001,TS001,AS001,RS001,CL001,DB001,6,13.069288,77.589773,"No.145, Hebbal Main Road, Bangalore",560024,19189.0,Active,False,2025-10-22
+OL000007,Om Shakti Kirana Hebbal Main Road,Kirana,C,BT001,DS001,TS001,AS001,RS001,CL001,DB001,7,13.067289,77.587454,"No.92, Hebbal Main Road, Bangalore",560024,4600.0,Active,False,2023-12-07
+OL000008,Nandini Kirana Hebbal Main Road,Kirana,A,BT001,DS001,TS001,AS001,RS001,CL001,DB001,8,13.064329,77.586262,"No.35, Hebbal Main Road, Bangalore",560024,22658.0,Active,False,2023-05-21
+OL000009,Namma Kirana Hebbal Main Road,Kirana,C,BT001,DS001,TS001,AS001,RS001,CL001,DB001,9,13.067303,77.593406,"No.141, Hebbal Main Road, Bangalore",560024,4162.0,Active,False,2024-08-01
+OL000010,Annapoorna Kirana Hebbal Main Road,Kirana,B,BT001,DS001,TS001,AS001,RS001,CL001,DB001,10,13.063643,77.596769,"No.187, Hebbal Main Road, Bangalore",560024,12723.0,Active,False,2025-03-08
+OL000011,Srinivasa Medicals Hebbal Main Road,Chemist,B,BT001,DS001,TS001,AS001,RS001,CL001,DB001,11,13.063737,77.598578,"No.197, Hebbal Main Road, Bangalore",560024,12371.0,Active,False,2025-02-11
+OL000012,Sapthagiri Kirana Hebbal Main Road,Kirana,A,BT001,DS001,TS001,AS001,RS001,CL001,DB001,12,13.064429,77.600983,"No.131, Hebbal Main Road, Bangalore",560024,32403.0,Active,False,2023-01-20
+OL000013,Murugan General Stores Hebbal Main Road,General Store,C,BT001,DS001,TS001,AS001,RS001,CL001,DB001,13,13.064396,77.60262,"No.157, Hebbal Main Road, Bangalore",560024,2838.0,Active,False,2024-04-11
+OL000014,Raghavendra Kirana Hebbal Main Road,Kirana,C,BT001,DS001,TS001,AS001,RS001,CL001,DB001,14,13.064127,77.603456,"No.84, Hebbal Main Road, Bangalore",560024,4947.0,Active,False,2024-06-07
+OL000015,Gowda Paan Corner Hebbal Main Road,Paan Plus,C,BT001,DS001,TS001,AS001,RS001,CL001,DB001,15,13.061844,77.603038,"No.49, Hebbal Main Road, Bangalore",560024,4690.0,Active,False,2025-12-06
+OL000016,Chamundi General Stores Hebbal Main Road,General Store,C,BT001,DS001,TS001,AS001,RS001,CL001,DB001,16,13.060428,77.603669,"No.18, Hebbal Main Road, Bangalore",560024,5994.0,Active,False,2025-12-23
+OL000017,Shree Durga General Stores Hebbal Main Road,General Store,B,BT001,DS001,TS001,AS001,RS001,CL001,DB001,17,13.059105,77.602985,"No.197, Hebbal Main Road, Bangalore",560024,11458.0,Active,False,2025-07-11
+OL000018,Sri Balaji Bakery Hebbal Main Road,Bakery,B,BT001,DS001,TS001,AS001,RS001,CL001,DB001,18,13.059753,77.597799,"No.31, Hebbal Main Road, Bangalore",560024,8461.0,Active,False,2024-10-26
+OL000019,Mahalakshmi Medicals Hebbal Main Road,Chemist,B,BT001,DS001,TS001,AS001,RS001,CL001,DB001,19,13.061761,77.594423,"No.166, Hebbal Main Road, Bangalore",560024,14278.0,Active,False,2025-04-11
+OL000020,Vinayaka Bakery Hebbal Main Road,Bakery,A,BT001,DS001,TS001,AS001,RS001,CL001,DB001,20,13.061764,77.594106,"No.15, Hebbal Main Road, Bangalore",560024,18341.0,Active,False,2023-09-06
+OL000021,Sai Ram Kirana Hebbal Main Road,Kirana,B,BT001,DS001,TS001,AS001,RS001,CL001,DB001,21,13.062317,77.594351,"No.31, Hebbal Main Road, Bangalore",560024,14742.0,Active,False,2025-09-11
+OL000022,Lakshmi Paan Corner Hebbal Main Road,Paan Plus,C,BT001,DS001,TS001,AS001,RS001,CL001,DB001,22,13.066555,77.601501,"No.110, Hebbal Main Road, Bangalore",560024,4179.0,Active,False,2024-01-02
+OL000023,Manjunatha Bakery Hebbal Main Road,Bakery,C,BT001,DS001,TS001,AS001,RS001,CL001,DB001,23,13.068468,77.600405,"No.13, Hebbal Main Road, Bangalore",560024,3422.0,Active,False,2025-02-23
+OL000024,Bharat Kirana Hebbal Main Road,Kirana,B,BT001,DS001,TS001,AS001,RS001,CL001,DB001,24,13.069131,77.60066,"No.116, Hebbal Main Road, Bangalore",560024,17493.0,Active,False,2025-03-28
+OL000025,Anand Kirana Hebbal Main Road,Kirana,C,BT001,DS001,TS001,AS001,RS001,CL001,DB001,25,13.071048,77.598141,"No.72, Hebbal Main Road, Bangalore",560024,3842.0,Active,False,2023-11-11
+OL000026,Kaveri General Stores Thanisandra Road,General Store,B,BT002,DS001,TS001,AS001,RS001,CL001,DB001,1,13.04967,77.605352,"No.43, Thanisandra Road, Bangalore",560024,7240.0,Active,False,2025-11-18
+OL000027,Basava General Stores Thanisandra Road,General Store,C,BT002,DS001,TS001,AS001,RS001,CL001,DB001,2,13.048194,77.606402,"No.13, Thanisandra Road, Bangalore",560024,6989.0,Active,False,2025-02-13
+OL000028,New Krishna Medicals Thanisandra Road,Chemist,C,BT002,DS001,TS001,AS001,RS001,CL001,DB001,3,13.048998,77.61013,"No.165, Thanisandra Road, Bangalore",560024,6649.0,Active,False,2025-08-27
+OL000029,Royal Kirana Thanisandra Road,Kirana,C,BT002,DS001,TS001,AS001,RS001,CL001,DB001,4,13.048531,77.611567,"No.150, Thanisandra Road, Bangalore",560024,3420.0,Active,False,2025-12-15
+OL000030,Nandini Kirana Thanisandra Road,Kirana,C,BT002,DS001,TS001,AS001,RS001,CL001,DB001,5,13.050292,77.610878,"No.157, Thanisandra Road, Bangalore",560024,2725.0,Active,False,2024-10-19
+OL000031,Annapoorna Kirana Thanisandra Road,Kirana,A,BT002,DS001,TS001,AS001,RS001,CL001,DB001,6,13.053337,77.610641,"No.99, Thanisandra Road, Bangalore",560024,26583.0,Active,False,2024-05-05
+OL000032,Bharat Kirana Thanisandra Road,Kirana,B,BT002,DS001,TS001,AS001,RS001,CL001,DB001,7,13.05284,77.60812,"No.113, Thanisandra Road, Bangalore",560024,11060.0,Active,False,2025-02-02
+OL000033,Venkateshwara General Stores Thanisandra Road,General Store,C,BT002,DS001,TS001,AS001,RS001,CL001,DB001,8,13.054279,77.607624,"No.106, Thanisandra Road, Bangalore",560024,3032.0,Active,False,2025-03-09
+OL000034,Vinayaka Paan Corner Thanisandra Road,Paan Plus,A,BT002,DS001,TS001,AS001,RS001,CL001,DB001,9,13.055133,77.60715,"No.147, Thanisandra Road, Bangalore",560024,20146.0,Active,False,2024-01-02
+OL000035,Sri Balaji Kirana Thanisandra Road,Kirana,C,BT002,DS001,TS001,AS001,RS001,CL001,DB001,10,13.054437,77.606165,"No.82, Thanisandra Road, Bangalore",560024,5771.0,Active,False,2023-07-25
+OL000036,Shree Durga Kirana Thanisandra Road,Kirana,C,BT002,DS001,TS001,AS001,RS001,CL001,DB001,11,13.053317,77.613727,"No.63, Thanisandra Road, Bangalore",560024,4885.0,Active,False,2025-08-20
+OL000037,Namma Kirana Thanisandra Road,Kirana,C,BT002,DS001,TS001,AS001,RS001,CL001,DB001,12,13.053294,77.614203,"No.169, Thanisandra Road, Bangalore",560024,6030.0,Active,False,2023-01-25
+OL000038,Anand Kirana Thanisandra Road,Kirana,B,BT002,DS001,TS001,AS001,RS001,CL001,DB001,13,13.056869,77.615564,"No.144, Thanisandra Road, Bangalore",560024,13221.0,Active,False,2023-04-13
+OL000039,Om Shakti Bakery Thanisandra Road,Bakery,B,BT002,DS001,TS001,AS001,RS001,CL001,DB001,14,13.057994,77.616737,"No.147, Thanisandra Road, Bangalore",560024,10035.0,Active,False,2023-06-21
+OL000040,Sapthagiri Kirana Thanisandra Road,Kirana,B,BT002,DS001,TS001,AS001,RS001,CL001,DB001,15,13.052529,77.618912,"No.66, Thanisandra Road, Bangalore",560024,16728.0,Active,False,2024-01-15
+OL000041,Srinivasa Kirana Thanisandra Road,Kirana,B,BT002,DS001,TS001,AS001,RS001,CL001,DB001,16,13.050684,77.621283,"No.179, Thanisandra Road, Bangalore",560024,11101.0,Active,False,2025-06-21
+OL000042,Mahalakshmi Kirana Thanisandra Road,Kirana,C,BT002,DS001,TS001,AS001,RS001,CL001,DB001,17,13.04969,77.62113,"No.160, Thanisandra Road, Bangalore",560024,2152.0,Active,False,2025-01-11
+OL000043,Murugan Paan Corner Thanisandra Road,Paan Plus,C,BT002,DS001,TS001,AS001,RS001,CL001,DB001,18,13.049478,77.619833,"No.180, Thanisandra Road, Bangalore",560024,5653.0,Active,False,2023-07-12
+OL000044,Sai Ram General Stores Thanisandra Road,General Store,B,BT002,DS001,TS001,AS001,RS001,CL001,DB001,19,13.048215,77.619366,"No.161, Thanisandra Road, Bangalore",560024,12167.0,Active,False,2023-07-09
+OL000045,Chamundi General Stores Thanisandra Road,General Store,A,BT002,DS001,TS001,AS001,RS001,CL001,DB001,20,13.047896,77.618896,"No.98, Thanisandra Road, Bangalore",560024,32074.0,Active,False,2023-06-23
+OL000046,Lakshmi Kirana Thanisandra Road,Kirana,B,BT002,DS001,TS001,AS001,RS001,CL001,DB001,21,13.046401,77.619775,"No.125, Thanisandra Road, Bangalore",560024,17357.0,Active,False,2025-04-14
+OL000047,Ganesha Kirana Thanisandra Road,Kirana,A,BT002,DS001,TS001,AS001,RS001,CL001,DB001,22,13.047364,77.616482,"No.34, Thanisandra Road, Bangalore",560024,26882.0,Active,False,2023-05-28
+OL000048,Raghavendra Medicals Thanisandra Road,Chemist,C,BT002,DS001,TS001,AS001,RS001,CL001,DB001,23,13.049648,77.61788,"No.71, Thanisandra Road, Bangalore",560024,3067.0,Active,False,2025-01-21
+OL000049,Gowda General Stores Thanisandra Road,General Store,C,BT002,DS001,TS001,AS001,RS001,CL001,DB001,24,13.04403,77.615133,"No.88, Thanisandra Road, Bangalore",560024,5428.0,Active,False,2023-07-22
+OL000050,Manjunatha General Stores Thanisandra Road,General Store,B,BT002,DS001,TS001,AS001,RS001,CL001,DB001,25,13.045306,77.610038,"No.157, Thanisandra Road, Bangalore",560024,13415.0,Active,False,2024-06-27
+OL000051,Vinayaka Kirana Kogilu Cross,Kirana,C,BT003,DS001,TS001,AS001,RS001,CL001,DB001,1,13.035999,77.60159,"No.52, Kogilu Cross, Bangalore",560024,3455.0,Active,False,2023-02-28
+OL000052,Gowda Kirana Kogilu Cross,Kirana,A,BT003,DS001,TS001,AS001,RS001,CL001,DB001,2,13.035152,77.601979,"No.63, Kogilu Cross, Bangalore",560024,26927.0,Active,False,2024-08-12
+OL000053,Basava Kirana Kogilu Cross,Kirana,C,BT003,DS001,TS001,AS001,RS001,CL001,DB001,3,13.03553,77.604665,"No.22, Kogilu Cross, Bangalore",560024,2532.0,Active,False,2025-05-20
+OL000054,Srinivasa Kirana Kogilu Cross,Kirana,A,BT003,DS001,TS001,AS001,RS001,CL001,DB001,4,13.035226,77.60506,"No.143, Kogilu Cross, Bangalore",560024,30173.0,Active,False,2024-07-01
+OL000055,Sapthagiri General Stores Kogilu Cross,General Store,B,BT003,DS001,TS001,AS001,RS001,CL001,DB001,5,13.036598,77.607447,"No.25, Kogilu Cross, Bangalore",560024,15913.0,Active,False,2025-05-22
+OL000056,Anand General Stores Kogilu Cross,General Store,C,BT003,DS001,TS001,AS001,RS001,CL001,DB001,6,13.036468,77.609591,"No.134, Kogilu Cross, Bangalore",560024,6232.0,Active,False,2025-12-26
+OL000057,Om Shakti Kirana Kogilu Cross,Kirana,B,BT003,DS001,TS001,AS001,RS001,CL001,DB001,7,13.032147,77.609317,"No.35, Kogilu Cross, Bangalore",560024,9985.0,Active,False,2025-05-18
+OL000058,Lakshmi Kirana Kogilu Cross,Kirana,C,BT003,DS001,TS001,AS001,RS001,CL001,DB001,8,13.028988,77.608685,"No.51, Kogilu Cross, Bangalore",560024,4153.0,Active,False,2025-02-01
+OL000059,Royal Kirana Kogilu Cross,Kirana,C,BT003,DS001,TS001,AS001,RS001,CL001,DB001,9,13.026994,77.607777,"No.184, Kogilu Cross, Bangalore",560024,4456.0,Active,False,2023-07-04
+OL000060,Nandini Mart Kogilu Cross,Supermarket,C,BT003,DS001,TS001,AS001,RS001,CL001,DB001,10,13.026189,77.609409,"No.64, Kogilu Cross, Bangalore",560024,4037.0,Active,False,2024-05-18
+OL000061,Murugan Mart Kogilu Cross,Supermarket,C,BT003,DS001,TS001,AS001,RS001,CL001,DB001,11,13.027343,77.612197,"No.57, Kogilu Cross, Bangalore",560024,5887.0,Active,False,2023-04-28
+OL000062,Shree Durga Medicals Kogilu Cross,Chemist,B,BT003,DS001,TS001,AS001,RS001,CL001,DB001,12,13.028673,77.612062,"No.56, Kogilu Cross, Bangalore",560024,13061.0,Active,False,2023-02-08
+OL000063,Kaveri Kirana Kogilu Cross,Kirana,B,BT003,DS001,TS001,AS001,RS001,CL001,DB001,13,13.027778,77.614184,"No.122, Kogilu Cross, Bangalore",560024,10543.0,Active,False,2025-06-26
+OL000064,Bharat Kirana Kogilu Cross,Kirana,B,BT003,DS001,TS001,AS001,RS001,CL001,DB001,14,13.02644,77.613366,"No.42, Kogilu Cross, Bangalore",560024,7409.0,Active,False,2023-02-17
+OL000065,Ganesha Kirana Kogilu Cross,Kirana,B,BT003,DS001,TS001,AS001,RS001,CL001,DB001,15,13.031662,77.614116,"No.167, Kogilu Cross, Bangalore",560024,9571.0,Active,False,2024-04-12
+OL000066,Venkateshwara Kirana Kogilu Cross,Kirana,B,BT003,DS001,TS001,AS001,RS001,CL001,DB001,16,13.030337,77.606289,"No.158, Kogilu Cross, Bangalore",560024,16096.0,Active,False,2025-05-16
+OL000067,Manjunatha Paan Corner Kogilu Cross,Paan Plus,A,BT003,DS001,TS001,AS001,RS001,CL001,DB001,17,13.030099,77.605162,"No.190, Kogilu Cross, Bangalore",560024,30936.0,Active,False,2024-07-10
+OL000068,Annapoorna General Stores Kogilu Cross,General Store,C,BT003,DS001,TS001,AS001,RS001,CL001,DB001,18,13.028845,77.604865,"No.170, Kogilu Cross, Bangalore",560024,2860.0,Active,False,2025-09-02
+OL000069,Chamundi Kirana Kogilu Cross,Kirana,B,BT003,DS001,TS001,AS001,RS001,CL001,DB001,19,13.030693,77.60237,"No.107, Kogilu Cross, Bangalore",560024,12546.0,Active,False,2025-04-25
+OL000070,Sri Balaji Kirana Kogilu Cross,Kirana,C,BT003,DS001,TS001,AS001,RS001,CL001,DB001,20,13.031399,77.600457,"No.47, Kogilu Cross, Bangalore",560024,6564.0,Active,False,2024-04-04
+OL000071,New Krishna Paan Corner Kogilu Cross,Paan Plus,A,BT003,DS001,TS001,AS001,RS001,CL001,DB001,21,13.030588,77.600077,"No.17, Kogilu Cross, Bangalore",560024,26681.0,Active,False,2024-03-09
+OL000072,Sai Ram Kirana Kogilu Cross,Kirana,C,BT003,DS001,TS001,AS001,RS001,CL001,DB001,22,13.030514,77.597699,"No.156, Kogilu Cross, Bangalore",560024,3148.0,Active,False,2024-08-17
+OL000073,Namma Kirana Kogilu Cross,Kirana,C,BT003,DS001,TS001,AS001,RS001,CL001,DB001,23,13.028692,77.598552,"No.104, Kogilu Cross, Bangalore",560024,3013.0,Active,False,2025-10-17
+OL000074,Mahalakshmi Paan Corner Kogilu Cross,Paan Plus,C,BT003,DS001,TS001,AS001,RS001,CL001,DB001,24,13.026634,77.601109,"No.153, Kogilu Cross, Bangalore",560024,3792.0,Active,False,2025-05-28
+OL000075,Raghavendra General Stores Kogilu Cross,General Store,B,BT003,DS001,TS001,AS001,RS001,CL001,DB001,25,13.026186,77.602681,"No.79, Kogilu Cross, Bangalore",560024,8634.0,Active,False,2024-12-23
+OL000076,Vinayaka General Stores HBR Layout,General Store,B,BT004,DS001,TS001,AS001,RS001,CL001,DB001,1,13.033717,77.591184,"No.177, HBR Layout, Bangalore",560024,10121.0,Active,False,2023-03-18
+OL000077,Royal Mart HBR Layout,Supermarket,B,BT004,DS001,TS001,AS001,RS001,CL001,DB001,2,13.032427,77.589349,"No.145, HBR Layout, Bangalore",560024,8299.0,Active,False,2023-03-22
+OL000078,Srinivasa Paan Corner HBR Layout,Paan Plus,C,BT004,DS001,TS001,AS001,RS001,CL001,DB001,3,13.031042,77.590254,"No.69, HBR Layout, Bangalore",560024,3594.0,Active,False,2024-02-09
+OL000079,Manjunatha General Stores HBR Layout,General Store,C,BT004,DS001,TS001,AS001,RS001,CL001,DB001,4,13.031516,77.590902,"No.157, HBR Layout, Bangalore",560024,3256.0,Active,False,2023-06-04
+OL000080,Lakshmi Medicals HBR Layout,Chemist,C,BT004,DS001,TS001,AS001,RS001,CL001,DB001,5,13.029646,77.588212,"No.43, HBR Layout, Bangalore",560024,4886.0,Active,False,2023-09-20
+OL000081,Shree Durga Kirana HBR Layout,Kirana,C,BT004,DS001,TS001,AS001,RS001,CL001,DB001,6,13.02968,77.587061,"No.194, HBR Layout, Bangalore",560024,2623.0,Active,False,2024-05-15
+OL000082,New Krishna Medicals HBR Layout,Chemist,B,BT004,DS001,TS001,AS001,RS001,CL001,DB001,7,13.028989,77.584444,"No.166, HBR Layout, Bangalore",560024,7111.0,Active,False,2024-04-27
+OL000083,Kaveri Kirana HBR Layout,Kirana,B,BT004,DS001,TS001,AS001,RS001,CL001,DB001,8,13.028387,77.581823,"No.20, HBR Layout, Bangalore",560024,14470.0,Active,False,2023-04-03
+OL000084,Anand Medicals HBR Layout,Chemist,B,BT004,DS001,TS001,AS001,RS001,CL001,DB001,9,13.025319,77.580893,"No.131, HBR Layout, Bangalore",560024,9577.0,Active,False,2024-07-18
+OL000085,Nandini Mart HBR Layout,Supermarket,C,BT004,DS001,TS001,AS001,RS001,CL001,DB001,10,13.025826,77.579721,"No.67, HBR Layout, Bangalore",560024,6322.0,Active,False,2024-08-21
+OL000086,Mahalakshmi Medicals HBR Layout,Chemist,C,BT004,DS001,TS001,AS001,RS001,CL001,DB001,11,13.024009,77.582112,"No.37, HBR Layout, Bangalore",560024,3297.0,Active,False,2024-03-17
+OL000087,Namma Kirana HBR Layout,Kirana,A,BT004,DS001,TS001,AS001,RS001,CL001,DB001,12,13.022714,77.582465,"No.100, HBR Layout, Bangalore",560024,22094.0,Active,False,2023-10-26
+OL000088,Gowda Paan Corner HBR Layout,Paan Plus,C,BT004,DS001,TS001,AS001,RS001,CL001,DB001,13,13.022796,77.583412,"No.118, HBR Layout, Bangalore",560024,3255.0,Active,False,2023-06-21
+OL000089,Sai Ram Kirana HBR Layout,Kirana,B,BT004,DS001,TS001,AS001,RS001,CL001,DB001,14,13.023648,77.585309,"No.169, HBR Layout, Bangalore",560024,16792.0,Active,False,2025-07-23
+OL000090,Om Shakti Mart HBR Layout,Supermarket,C,BT004,DS001,TS001,AS001,RS001,CL001,DB001,15,13.026099,77.587755,"No.153, HBR Layout, Bangalore",560024,3010.0,Active,False,2023-11-22
+OL000091,Sapthagiri General Stores HBR Layout,General Store,A,BT004,DS001,TS001,AS001,RS001,CL001,DB001,16,13.028216,77.589747,"No.187, HBR Layout, Bangalore",560024,26000.0,Active,False,2023-03-24
+OL000092,Raghavendra Medicals HBR Layout,Chemist,B,BT004,DS001,TS001,AS001,RS001,CL001,DB001,17,13.02651,77.591597,"No.150, HBR Layout, Bangalore",560024,7149.0,Active,False,2024-12-05
+OL000093,Sri Balaji Medicals HBR Layout,Chemist,C,BT004,DS001,TS001,AS001,RS001,CL001,DB001,18,13.034516,77.586468,"No.50, HBR Layout, Bangalore",560024,6886.0,Active,False,2025-05-16
+OL000094,Basava Kirana HBR Layout,Kirana,C,BT004,DS001,TS001,AS001,RS001,CL001,DB001,19,13.033493,77.583215,"No.170, HBR Layout, Bangalore",560024,5840.0,Active,False,2025-05-17
+OL000095,Annapoorna General Stores HBR Layout,General Store,B,BT004,DS001,TS001,AS001,RS001,CL001,DB001,20,13.035564,77.579295,"No.85, HBR Layout, Bangalore",560024,16897.0,Active,False,2025-07-01
+OL000096,Venkateshwara Kirana HBR Layout,Kirana,A,BT004,DS001,TS001,AS001,RS001,CL001,DB001,21,13.034059,77.576638,"No.109, HBR Layout, Bangalore",560024,30612.0,Active,False,2024-05-23
+OL000097,Murugan Mart HBR Layout,Supermarket,A,BT004,DS001,TS001,AS001,RS001,CL001,DB001,22,13.031097,77.578288,"No.173, HBR Layout, Bangalore",560024,24884.0,Active,False,2025-01-17
+OL000098,Bharat General Stores HBR Layout,General Store,C,BT004,DS001,TS001,AS001,RS001,CL001,DB001,23,13.03061,77.576649,"No.5, HBR Layout, Bangalore",560024,5665.0,Active,False,2025-02-21
+OL000099,Chamundi General Stores HBR Layout,General Store,B,BT004,DS001,TS001,AS001,RS001,CL001,DB001,24,13.038342,77.584148,"No.162, HBR Layout, Bangalore",560024,14371.0,Active,False,2025-10-15
+OL000100,Ganesha General Stores HBR Layout,General Store,C,BT004,DS001,TS001,AS001,RS001,CL001,DB001,25,13.03896,77.583865,"No.48, HBR Layout, Bangalore",560024,5083.0,Active,False,2023-01-25
+OL000101,Chamundi Paan Corner Nagawara Ring Road,Paan Plus,C,BT005,DS001,TS001,AS001,RS001,CL001,DB001,1,13.046296,77.585511,"No.6, Nagawara Ring Road, Bangalore",560024,2197.0,Active,False,2024-01-21
+OL000102,Gowda Mart Nagawara Ring Road,Supermarket,C,BT005,DS001,TS001,AS001,RS001,CL001,DB001,2,13.04695,77.584845,"No.90, Nagawara Ring Road, Bangalore",560024,5215.0,Active,False,2023-02-17
+OL000103,Shree Durga Kirana Nagawara Ring Road,Kirana,C,BT005,DS001,TS001,AS001,RS001,CL001,DB001,3,13.045608,77.583755,"No.49, Nagawara Ring Road, Bangalore",560024,4774.0,Active,False,2024-12-03
+OL000104,Kaveri Kirana Nagawara Ring Road,Kirana,C,BT005,DS001,TS001,AS001,RS001,CL001,DB001,4,13.046527,77.581114,"No.102, Nagawara Ring Road, Bangalore",560024,3697.0,Active,False,2023-04-05
+OL000105,Om Shakti Bakery Nagawara Ring Road,Bakery,B,BT005,DS001,TS001,AS001,RS001,CL001,DB001,5,13.04722,77.581352,"No.192, Nagawara Ring Road, Bangalore",560024,13685.0,Active,False,2025-02-26
+OL000106,Anand Paan Corner Nagawara Ring Road,Paan Plus,B,BT005,DS001,TS001,AS001,RS001,CL001,DB001,6,13.047404,77.578781,"No.34, Nagawara Ring Road, Bangalore",560024,14785.0,Active,False,2025-02-02
+OL000107,Sapthagiri Kirana Nagawara Ring Road,Kirana,A,BT005,DS001,TS001,AS001,RS001,CL001,DB001,7,13.047135,77.578264,"No.52, Nagawara Ring Road, Bangalore",560024,25278.0,Active,False,2024-02-13
+OL000108,Raghavendra Kirana Nagawara Ring Road,Kirana,B,BT005,DS001,TS001,AS001,RS001,CL001,DB001,8,13.044374,77.578589,"No.80, Nagawara Ring Road, Bangalore",560024,10422.0,Active,False,2023-06-12
+OL000109,Lakshmi General Stores Nagawara Ring Road,General Store,C,BT005,DS001,TS001,AS001,RS001,CL001,DB001,9,13.044584,77.5749,"No.129, Nagawara Ring Road, Bangalore",560024,6402.0,Active,False,2023-10-14
+OL000110,Srinivasa Kirana Nagawara Ring Road,Kirana,B,BT005,DS001,TS001,AS001,RS001,CL001,DB001,10,13.0449,77.573495,"No.128, Nagawara Ring Road, Bangalore",560024,16525.0,Active,False,2025-09-04
+OL000111,Nandini Mart Nagawara Ring Road,Supermarket,C,BT005,DS001,TS001,AS001,RS001,CL001,DB001,11,13.045513,77.573197,"No.165, Nagawara Ring Road, Bangalore",560024,3273.0,Active,False,2024-01-14
+OL000112,Murugan General Stores Nagawara Ring Road,General Store,B,BT005,DS001,TS001,AS001,RS001,CL001,DB001,12,13.046251,77.574215,"No.25, Nagawara Ring Road, Bangalore",560024,17846.0,Active,False,2025-03-16
+OL000113,Vinayaka Bakery Nagawara Ring Road,Bakery,B,BT005,DS001,TS001,AS001,RS001,CL001,DB001,13,13.048851,77.574364,"No.45, Nagawara Ring Road, Bangalore",560024,8183.0,Active,False,2024-12-10
+OL000114,Annapoorna General Stores Nagawara Ring Road,General Store,C,BT005,DS001,TS001,AS001,RS001,CL001,DB001,14,13.049781,77.573268,"No.163, Nagawara Ring Road, Bangalore",560024,6002.0,Active,False,2025-07-03
+OL000115,Manjunatha Paan Corner Nagawara Ring Road,Paan Plus,B,BT005,DS001,TS001,AS001,RS001,CL001,DB001,15,13.049983,77.570661,"No.46, Nagawara Ring Road, Bangalore",560024,16282.0,Active,False,2024-05-09
+OL000116,Ganesha Kirana Nagawara Ring Road,Kirana,C,BT005,DS001,TS001,AS001,RS001,CL001,DB001,16,13.049072,77.569141,"No.166, Nagawara Ring Road, Bangalore",560024,3091.0,Active,False,2025-12-10
+OL000117,Mahalakshmi Kirana Nagawara Ring Road,Kirana,C,BT005,DS001,TS001,AS001,RS001,CL001,DB001,17,13.047593,77.571316,"No.91, Nagawara Ring Road, Bangalore",560024,2382.0,Active,False,2025-09-18
+OL000118,Sri Balaji Kirana Nagawara Ring Road,Kirana,A,BT005,DS001,TS001,AS001,RS001,CL001,DB001,18,13.053208,77.576364,"No.148, Nagawara Ring Road, Bangalore",560024,31638.0,Active,False,2024-08-06
+OL000119,Basava Kirana Nagawara Ring Road,Kirana,C,BT005,DS001,TS001,AS001,RS001,CL001,DB001,19,13.056627,77.575689,"No.70, Nagawara Ring Road, Bangalore",560024,3372.0,Active,False,2024-06-11
+OL000120,Bharat Kirana Nagawara Ring Road,Kirana,A,BT005,DS001,TS001,AS001,RS001,CL001,DB001,20,13.058504,77.577404,"No.94, Nagawara Ring Road, Bangalore",560024,19690.0,Active,False,2025-02-16
+OL000121,Namma Kirana Nagawara Ring Road,Kirana,B,BT005,DS001,TS001,AS001,RS001,CL001,DB001,21,13.059146,77.579363,"No.75, Nagawara Ring Road, Bangalore",560024,10612.0,Active,False,2023-09-08
+OL000122,Royal Bakery Nagawara Ring Road,Bakery,A,BT005,DS001,TS001,AS001,RS001,CL001,DB001,22,13.0583,77.581487,"No.46, Nagawara Ring Road, Bangalore",560024,23013.0,Active,False,2024-05-02
+OL000123,Sai Ram Kirana Nagawara Ring Road,Kirana,B,BT005,DS001,TS001,AS001,RS001,CL001,DB001,23,13.057517,77.581498,"No.144, Nagawara Ring Road, Bangalore",560024,7125.0,Active,False,2023-11-01
+OL000124,Venkateshwara Medicals Nagawara Ring Road,Chemist,C,BT005,DS001,TS001,AS001,RS001,CL001,DB001,24,13.0551,77.582215,"No.52, Nagawara Ring Road, Bangalore",560024,2259.0,Active,False,2023-09-27
+OL000125,New Krishna Kirana Nagawara Ring Road,Kirana,C,BT005,DS001,TS001,AS001,RS001,CL001,DB001,25,13.053036,77.582585,"No.11, Nagawara Ring Road, Bangalore",560024,4766.0,Active,False,2025-02-22
+OL000126,Royal Kirana Yelahanka Old Town,Kirana,B,BT006,DS002,TS001,AS001,RS001,CL001,DB001,1,13.112093,77.595246,"No.111, Yelahanka Old Town, Bangalore",560064,12673.0,Active,False,2024-09-27
+OL000127,Manjunatha Kirana Yelahanka Old Town,Kirana,C,BT006,DS002,TS001,AS001,RS001,CL001,DB001,2,13.112245,77.597003,"No.175, Yelahanka Old Town, Bangalore",560064,5590.0,Active,False,2023-11-20
+OL000128,Raghavendra Kirana Yelahanka Old Town,Kirana,C,BT006,DS002,TS001,AS001,RS001,CL001,DB001,3,13.114603,77.596684,"No.126, Yelahanka Old Town, Bangalore",560064,6085.0,Active,False,2025-03-16
+OL000129,Shree Durga Kirana Yelahanka Old Town,Kirana,B,BT006,DS002,TS001,AS001,RS001,CL001,DB001,4,13.115875,77.594071,"No.1, Yelahanka Old Town, Bangalore",560064,8719.0,Active,False,2023-03-11
+OL000130,Anand General Stores Yelahanka Old Town,General Store,A,BT006,DS002,TS001,AS001,RS001,CL001,DB001,5,13.11774,77.59618,"No.132, Yelahanka Old Town, Bangalore",560064,29646.0,Active,False,2024-05-15
+OL000131,Mahalakshmi Medicals Yelahanka Old Town,Chemist,B,BT006,DS002,TS001,AS001,RS001,CL001,DB001,6,13.119565,77.596615,"No.49, Yelahanka Old Town, Bangalore",560064,17809.0,Active,False,2023-10-10
+OL000132,Namma Kirana Yelahanka Old Town,Kirana,C,BT006,DS002,TS001,AS001,RS001,CL001,DB001,7,13.121595,77.59587,"No.124, Yelahanka Old Town, Bangalore",560064,6006.0,Active,False,2024-11-08
+OL000133,New Krishna General Stores Yelahanka Old Town,General Store,C,BT006,DS002,TS001,AS001,RS001,CL001,DB001,8,13.122074,77.596928,"No.100, Yelahanka Old Town, Bangalore",560064,4083.0,Active,False,2025-12-10
+OL000134,Sri Balaji Kirana Yelahanka Old Town,Kirana,A,BT006,DS002,TS001,AS001,RS001,CL001,DB001,9,13.124749,77.598086,"No.48, Yelahanka Old Town, Bangalore",560064,25730.0,Active,False,2025-09-09
+OL000135,Chamundi Kirana Yelahanka Old Town,Kirana,B,BT006,DS002,TS001,AS001,RS001,CL001,DB001,10,13.125598,77.598074,"No.41, Yelahanka Old Town, Bangalore",560064,7166.0,Active,False,2025-08-27
+OL000136,Basava Kirana Yelahanka Old Town,Kirana,C,BT006,DS002,TS001,AS001,RS001,CL001,DB001,11,13.125345,77.599523,"No.113, Yelahanka Old Town, Bangalore",560064,4903.0,Active,False,2024-05-16
+OL000137,Kaveri Kirana Yelahanka Old Town,Kirana,C,BT006,DS002,TS001,AS001,RS001,CL001,DB001,12,13.119544,77.59964,"No.26, Yelahanka Old Town, Bangalore",560064,4149.0,Active,False,2025-10-23
+OL000138,Annapoorna Kirana Yelahanka Old Town,Kirana,A,BT006,DS002,TS001,AS001,RS001,CL001,DB001,13,13.118515,77.600452,"No.199, Yelahanka Old Town, Bangalore",560064,22592.0,Active,False,2023-12-20
+OL000139,Sai Ram General Stores Yelahanka Old Town,General Store,B,BT006,DS002,TS001,AS001,RS001,CL001,DB001,14,13.1176,77.60226,"No.66, Yelahanka Old Town, Bangalore",560064,8817.0,Active,False,2025-04-10
+OL000140,Vinayaka Kirana Yelahanka Old Town,Kirana,A,BT006,DS002,TS001,AS001,RS001,CL001,DB001,15,13.120207,77.603218,"No.43, Yelahanka Old Town, Bangalore",560064,26592.0,Active,False,2025-06-23
+OL000141,Venkateshwara Medicals Yelahanka Old Town,Chemist,B,BT006,DS002,TS001,AS001,RS001,CL001,DB001,16,13.112707,77.603012,"No.48, Yelahanka Old Town, Bangalore",560064,14132.0,Active,False,2023-08-07
+OL000142,Murugan Kirana Yelahanka Old Town,Kirana,C,BT006,DS002,TS001,AS001,RS001,CL001,DB001,17,13.118582,77.592409,"No.176, Yelahanka Old Town, Bangalore",560064,6824.0,Active,False,2023-03-05
+OL000143,Ganesha Kirana Yelahanka Old Town,Kirana,B,BT006,DS002,TS001,AS001,RS001,CL001,DB001,18,13.119254,77.589578,"No.74, Yelahanka Old Town, Bangalore",560064,14862.0,Active,False,2023-10-02
+OL000144,Lakshmi Kirana Yelahanka Old Town,Kirana,B,BT006,DS002,TS001,AS001,RS001,CL001,DB001,19,13.123139,77.589244,"No.62, Yelahanka Old Town, Bangalore",560064,12625.0,Active,False,2024-05-23
+OL000145,Nandini Paan Corner Yelahanka Old Town,Paan Plus,C,BT006,DS002,TS001,AS001,RS001,CL001,DB001,20,13.125148,77.59028,"No.10, Yelahanka Old Town, Bangalore",560064,2839.0,Active,False,2025-08-11
+OL000146,Bharat Kirana Yelahanka Old Town,Kirana,C,BT006,DS002,TS001,AS001,RS001,CL001,DB001,21,13.123739,77.591587,"No.34, Yelahanka Old Town, Bangalore",560064,5225.0,Active,False,2024-02-12
+OL000147,Sapthagiri Kirana Yelahanka Old Town,Kirana,C,BT006,DS002,TS001,AS001,RS001,CL001,DB001,22,13.122196,77.59225,"No.95, Yelahanka Old Town, Bangalore",560064,2799.0,Active,False,2025-06-08
+OL000148,Gowda Bakery Yelahanka Old Town,Bakery,C,BT006,DS002,TS001,AS001,RS001,CL001,DB001,23,13.122252,77.593335,"No.126, Yelahanka Old Town, Bangalore",560064,4358.0,Active,False,2023-07-11
+OL000149,Srinivasa Kirana Yelahanka Old Town,Kirana,C,BT006,DS002,TS001,AS001,RS001,CL001,DB001,24,13.125063,77.593226,"No.59, Yelahanka Old Town, Bangalore",560064,3148.0,Active,False,2025-07-11
+OL000150,Om Shakti Mart Yelahanka Old Town,Supermarket,B,BT006,DS002,TS001,AS001,RS001,CL001,DB001,25,13.113799,77.590222,"No.4, Yelahanka Old Town, Bangalore",560064,13874.0,Active,False,2023-07-11
+OL000151,Shree Durga General Stores Jakkur Main Road,General Store,C,BT007,DS002,TS001,AS001,RS001,CL001,DB001,1,13.103548,77.606056,"No.64, Jakkur Main Road, Bangalore",560064,2298.0,Active,False,2025-01-22
+OL000152,Manjunatha Medicals Jakkur Main Road,Chemist,C,BT007,DS002,TS001,AS001,RS001,CL001,DB001,2,13.101841,77.608698,"No.57, Jakkur Main Road, Bangalore",560064,5099.0,Active,False,2023-03-24
+OL000153,Anand Kirana Jakkur Main Road,Kirana,C,BT007,DS002,TS001,AS001,RS001,CL001,DB001,3,13.103485,77.610823,"No.52, Jakkur Main Road, Bangalore",560064,3901.0,Active,False,2024-06-09
+OL000154,Lakshmi Kirana Jakkur Main Road,Kirana,A,BT007,DS002,TS001,AS001,RS001,CL001,DB001,4,13.102431,77.612451,"No.23, Jakkur Main Road, Bangalore",560064,27826.0,Active,False,2025-05-07
+OL000155,Royal Paan Corner Jakkur Main Road,Paan Plus,C,BT007,DS002,TS001,AS001,RS001,CL001,DB001,5,13.102823,77.614578,"No.8, Jakkur Main Road, Bangalore",560064,4382.0,Active,False,2024-05-13
+OL000156,Bharat Kirana Jakkur Main Road,Kirana,B,BT007,DS002,TS001,AS001,RS001,CL001,DB001,6,13.104689,77.614179,"No.30, Jakkur Main Road, Bangalore",560064,16507.0,Active,False,2024-03-11
+OL000157,Venkateshwara Paan Corner Jakkur Main Road,Paan Plus,B,BT007,DS002,TS001,AS001,RS001,CL001,DB001,7,13.104738,77.613341,"No.102, Jakkur Main Road, Bangalore",560064,11443.0,Active,False,2025-01-28
+OL000158,Sapthagiri Mart Jakkur Main Road,Supermarket,B,BT007,DS002,TS001,AS001,RS001,CL001,DB001,8,13.108053,77.612756,"No.134, Jakkur Main Road, Bangalore",560064,17877.0,Active,False,2025-11-01
+OL000159,Gowda Bakery Jakkur Main Road,Bakery,B,BT007,DS002,TS001,AS001,RS001,CL001,DB001,9,13.10949,77.614461,"No.89, Jakkur Main Road, Bangalore",560064,10965.0,Active,False,2024-08-28
+OL000160,Raghavendra General Stores Jakkur Main Road,General Store,B,BT007,DS002,TS001,AS001,RS001,CL001,DB001,10,13.109249,77.615143,"No.128, Jakkur Main Road, Bangalore",560064,7327.0,Active,False,2025-07-07
+OL000161,Namma Kirana Jakkur Main Road,Kirana,C,BT007,DS002,TS001,AS001,RS001,CL001,DB001,11,13.10995,77.615435,"No.50, Jakkur Main Road, Bangalore",560064,2695.0,Active,False,2023-08-08
+OL000162,Sai Ram Bakery Jakkur Main Road,Bakery,B,BT007,DS002,TS001,AS001,RS001,CL001,DB001,12,13.109785,77.616077,"No.99, Jakkur Main Road, Bangalore",560064,13187.0,Active,False,2024-09-24
+OL000163,Om Shakti Mart Jakkur Main Road,Supermarket,C,BT007,DS002,TS001,AS001,RS001,CL001,DB001,13,13.111459,77.613498,"No.148, Jakkur Main Road, Bangalore",560064,2406.0,Active,False,2023-09-13
+OL000164,Murugan General Stores Jakkur Main Road,General Store,A,BT007,DS002,TS001,AS001,RS001,CL001,DB001,14,13.110622,77.611975,"No.23, Jakkur Main Road, Bangalore",560064,21791.0,Active,False,2023-11-04
+OL000165,Nandini Kirana Jakkur Main Road,Kirana,C,BT007,DS002,TS001,AS001,RS001,CL001,DB001,15,13.111326,77.611524,"No.72, Jakkur Main Road, Bangalore",560064,5096.0,Active,False,2024-08-17
+OL000166,Srinivasa Bakery Jakkur Main Road,Bakery,A,BT007,DS002,TS001,AS001,RS001,CL001,DB001,16,13.113877,77.610986,"No.118, Jakkur Main Road, Bangalore",560064,20424.0,Active,False,2023-08-19
+OL000167,Annapoorna General Stores Jakkur Main Road,General Store,C,BT007,DS002,TS001,AS001,RS001,CL001,DB001,17,13.112113,77.607635,"No.171, Jakkur Main Road, Bangalore",560064,6043.0,Active,False,2023-07-22
+OL000168,Ganesha Paan Corner Jakkur Main Road,Paan Plus,B,BT007,DS002,TS001,AS001,RS001,CL001,DB001,18,13.111349,77.606407,"No.192, Jakkur Main Road, Bangalore",560064,17703.0,Active,False,2024-05-20
+OL000169,Vinayaka General Stores Jakkur Main Road,General Store,A,BT007,DS002,TS001,AS001,RS001,CL001,DB001,19,13.113825,77.61752,"No.61, Jakkur Main Road, Bangalore",560064,34081.0,Active,False,2024-07-16
+OL000170,Mahalakshmi Mart Jakkur Main Road,Supermarket,C,BT007,DS002,TS001,AS001,RS001,CL001,DB001,20,13.108369,77.619348,"No.99, Jakkur Main Road, Bangalore",560064,5467.0,Active,False,2024-12-06
+OL000171,New Krishna Kirana Jakkur Main Road,Kirana,C,BT007,DS002,TS001,AS001,RS001,CL001,DB001,21,13.10671,77.619996,"No.36, Jakkur Main Road, Bangalore",560064,4022.0,Active,False,2025-10-08
+OL000172,Chamundi Kirana Jakkur Main Road,Kirana,C,BT007,DS002,TS001,AS001,RS001,CL001,DB001,22,13.103078,77.621196,"No.47, Jakkur Main Road, Bangalore",560064,2645.0,Active,False,2025-10-11
+OL000173,Kaveri Kirana Jakkur Main Road,Kirana,C,BT007,DS002,TS001,AS001,RS001,CL001,DB001,23,13.100571,77.619218,"No.183, Jakkur Main Road, Bangalore",560064,5616.0,Active,False,2025-03-02
+OL000174,Sri Balaji Mart Jakkur Main Road,Supermarket,B,BT007,DS002,TS001,AS001,RS001,CL001,DB001,24,13.100711,77.618825,"No.163, Jakkur Main Road, Bangalore",560064,15910.0,Active,False,2024-06-27
+OL000175,Basava Kirana Jakkur Main Road,Kirana,B,BT007,DS002,TS001,AS001,RS001,CL001,DB001,25,13.097592,77.612871,"No.155, Jakkur Main Road, Bangalore",560064,12768.0,Active,False,2023-05-03
+OL000176,Murugan Medicals Bagalur Road,Chemist,C,BT008,DS002,TS001,AS001,RS001,CL001,DB001,1,13.089997,77.600511,"No.169, Bagalur Road, Bangalore",560064,4348.0,Active,False,2025-10-02
+OL000177,Bharat Kirana Bagalur Road,Kirana,B,BT008,DS002,TS001,AS001,RS001,CL001,DB001,2,13.08757,77.598303,"No.164, Bagalur Road, Bangalore",560064,13136.0,Active,False,2023-07-13
+OL000178,Raghavendra Kirana Bagalur Road,Kirana,B,BT008,DS002,TS001,AS001,RS001,CL001,DB001,3,13.086354,77.601879,"No.97, Bagalur Road, Bangalore",560064,15582.0,Active,False,2024-05-26
+OL000179,Venkateshwara Paan Corner Bagalur Road,Paan Plus,C,BT008,DS002,TS001,AS001,RS001,CL001,DB001,4,13.086855,77.602241,"No.59, Bagalur Road, Bangalore",560064,4773.0,Active,False,2025-04-04
+OL000180,Namma Paan Corner Bagalur Road,Paan Plus,B,BT008,DS002,TS001,AS001,RS001,CL001,DB001,5,13.086347,77.603188,"No.60, Bagalur Road, Bangalore",560064,7809.0,Active,False,2025-09-17
+OL000181,Ganesha Kirana Bagalur Road,Kirana,C,BT008,DS002,TS001,AS001,RS001,CL001,DB001,6,13.085273,77.602905,"No.143, Bagalur Road, Bangalore",560064,5213.0,Active,False,2025-05-19
+OL000182,Kaveri Kirana Bagalur Road,Kirana,B,BT008,DS002,TS001,AS001,RS001,CL001,DB001,7,13.087597,77.604059,"No.160, Bagalur Road, Bangalore",560064,10995.0,Active,False,2024-01-10
+OL000183,Sai Ram General Stores Bagalur Road,General Store,C,BT008,DS002,TS001,AS001,RS001,CL001,DB001,8,13.086681,77.607567,"No.3, Bagalur Road, Bangalore",560064,2392.0,Active,False,2025-07-06
+OL000184,Vinayaka General Stores Bagalur Road,General Store,C,BT008,DS002,TS001,AS001,RS001,CL001,DB001,9,13.085436,77.608605,"No.161, Bagalur Road, Bangalore",560064,4646.0,Active,False,2025-10-09
+OL000185,Lakshmi Medicals Bagalur Road,Chemist,A,BT008,DS002,TS001,AS001,RS001,CL001,DB001,10,13.085569,77.609619,"No.174, Bagalur Road, Bangalore",560064,33526.0,Active,False,2025-08-16
+OL000186,Om Shakti Bakery Bagalur Road,Bakery,B,BT008,DS002,TS001,AS001,RS001,CL001,DB001,11,13.085367,77.613009,"No.28, Bagalur Road, Bangalore",560064,11950.0,Active,False,2024-03-12
+OL000187,Sri Balaji Paan Corner Bagalur Road,Paan Plus,B,BT008,DS002,TS001,AS001,RS001,CL001,DB001,12,13.080841,77.612832,"No.89, Bagalur Road, Bangalore",560064,11964.0,Active,False,2025-08-09
+OL000188,Nandini Medicals Bagalur Road,Chemist,B,BT008,DS002,TS001,AS001,RS001,CL001,DB001,13,13.0798,77.608971,"No.195, Bagalur Road, Bangalore",560064,8574.0,Active,False,2025-02-04
+OL000189,Sapthagiri Mart Bagalur Road,Supermarket,B,BT008,DS002,TS001,AS001,RS001,CL001,DB001,14,13.080571,77.608745,"No.142, Bagalur Road, Bangalore",560064,9671.0,Active,False,2025-05-20
+OL000190,Srinivasa General Stores Bagalur Road,General Store,B,BT008,DS002,TS001,AS001,RS001,CL001,DB001,15,13.082075,77.607281,"No.43, Bagalur Road, Bangalore",560064,14510.0,Active,False,2024-07-28
+OL000191,New Krishna Kirana Bagalur Road,Kirana,C,BT008,DS002,TS001,AS001,RS001,CL001,DB001,16,13.081599,77.603841,"No.175, Bagalur Road, Bangalore",560064,4013.0,Active,False,2023-02-25
+OL000192,Royal Kirana Bagalur Road,Kirana,C,BT008,DS002,TS001,AS001,RS001,CL001,DB001,17,13.079957,77.600502,"No.158, Bagalur Road, Bangalore",560064,6953.0,Active,False,2025-07-23
+OL000193,Gowda Kirana Bagalur Road,Kirana,A,BT008,DS002,TS001,AS001,RS001,CL001,DB001,18,13.083425,77.599753,"No.198, Bagalur Road, Bangalore",560064,25703.0,Active,False,2024-08-15
+OL000194,Mahalakshmi Medicals Bagalur Road,Chemist,C,BT008,DS002,TS001,AS001,RS001,CL001,DB001,19,13.090982,77.605453,"No.109, Bagalur Road, Bangalore",560064,3052.0,Active,False,2024-11-16
+OL000195,Chamundi Bakery Bagalur Road,Bakery,C,BT008,DS002,TS001,AS001,RS001,CL001,DB001,20,13.09186,77.606433,"No.192, Bagalur Road, Bangalore",560064,4663.0,Active,False,2024-07-11
+OL000196,Basava Bakery Bagalur Road,Bakery,C,BT008,DS002,TS001,AS001,RS001,CL001,DB001,21,13.091171,77.609298,"No.188, Bagalur Road, Bangalore",560064,5943.0,Active,False,2023-06-19
+OL000197,Anand Kirana Bagalur Road,Kirana,A,BT008,DS002,TS001,AS001,RS001,CL001,DB001,22,13.091733,77.611379,"No.76, Bagalur Road, Bangalore",560064,23200.0,Active,False,2024-03-18
+OL000198,Shree Durga Kirana Bagalur Road,Kirana,C,BT008,DS002,TS001,AS001,RS001,CL001,DB001,23,13.092391,77.613441,"No.147, Bagalur Road, Bangalore",560064,2499.0,Active,False,2024-05-25
+OL000199,Manjunatha Medicals Bagalur Road,Chemist,C,BT008,DS002,TS001,AS001,RS001,CL001,DB001,24,13.093605,77.609322,"No.40, Bagalur Road, Bangalore",560064,4734.0,Active,False,2025-12-24
+OL000200,Annapoorna Kirana Bagalur Road,Kirana,A,BT008,DS002,TS001,AS001,RS001,CL001,DB001,25,13.095023,77.608109,"No.142, Bagalur Road, Bangalore",560064,31959.0,Active,False,2023-05-15
+OL000201,New Krishna General Stores KSRTC Layout,General Store,C,BT009,DS002,TS001,AS001,RS001,CL001,DB001,1,13.09035,77.592303,"No.33, KSRTC Layout, Bangalore",560064,4180.0,Active,False,2023-08-10
+OL000202,Manjunatha Paan Corner KSRTC Layout,Paan Plus,B,BT009,DS002,TS001,AS001,RS001,CL001,DB001,2,13.088842,77.590667,"No.129, KSRTC Layout, Bangalore",560064,17910.0,Active,False,2023-04-10
+OL000203,Om Shakti Mart KSRTC Layout,Supermarket,A,BT009,DS002,TS001,AS001,RS001,CL001,DB001,3,13.091435,77.589137,"No.138, KSRTC Layout, Bangalore",560064,30100.0,Active,False,2024-10-17
+OL000204,Lakshmi Kirana KSRTC Layout,Kirana,C,BT009,DS002,TS001,AS001,RS001,CL001,DB001,4,13.091455,77.587402,"No.178, KSRTC Layout, Bangalore",560064,6407.0,Active,False,2023-07-07
+OL000205,Sapthagiri Paan Corner KSRTC Layout,Paan Plus,C,BT009,DS002,TS001,AS001,RS001,CL001,DB001,5,13.091619,77.587353,"No.162, KSRTC Layout, Bangalore",560064,5477.0,Active,False,2023-05-21
+OL000206,Ganesha Kirana KSRTC Layout,Kirana,C,BT009,DS002,TS001,AS001,RS001,CL001,DB001,6,13.092439,77.586526,"No.142, KSRTC Layout, Bangalore",560064,2338.0,Active,False,2023-12-27
+OL000207,Kaveri Kirana KSRTC Layout,Kirana,C,BT009,DS002,TS001,AS001,RS001,CL001,DB001,7,13.088089,77.587216,"No.52, KSRTC Layout, Bangalore",560064,3003.0,Active,False,2025-05-01
+OL000208,Nandini Kirana KSRTC Layout,Kirana,B,BT009,DS002,TS001,AS001,RS001,CL001,DB001,8,13.086506,77.588107,"No.172, KSRTC Layout, Bangalore",560064,15492.0,Active,False,2023-07-14
+OL000209,Chamundi General Stores KSRTC Layout,General Store,C,BT009,DS002,TS001,AS001,RS001,CL001,DB001,9,13.085883,77.583556,"No.186, KSRTC Layout, Bangalore",560064,5208.0,Active,False,2024-04-21
+OL000210,Bharat General Stores KSRTC Layout,General Store,C,BT009,DS002,TS001,AS001,RS001,CL001,DB001,10,13.082747,77.583488,"No.186, KSRTC Layout, Bangalore",560064,3831.0,Active,False,2024-04-02
+OL000211,Sri Balaji Kirana KSRTC Layout,Kirana,B,BT009,DS002,TS001,AS001,RS001,CL001,DB001,11,13.080947,77.58584,"No.193, KSRTC Layout, Bangalore",560064,13769.0,Active,False,2025-09-15
+OL000212,Namma Kirana KSRTC Layout,Kirana,B,BT009,DS002,TS001,AS001,RS001,CL001,DB001,12,13.078389,77.5847,"No.141, KSRTC Layout, Bangalore",560064,8776.0,Active,False,2024-01-15
+OL000213,Gowda Kirana KSRTC Layout,Kirana,C,BT009,DS002,TS001,AS001,RS001,CL001,DB001,13,13.08135,77.588751,"No.144, KSRTC Layout, Bangalore",560064,4451.0,Active,False,2025-04-07
+OL000214,Venkateshwara Medicals KSRTC Layout,Chemist,A,BT009,DS002,TS001,AS001,RS001,CL001,DB001,14,13.080143,77.589977,"No.178, KSRTC Layout, Bangalore",560064,25875.0,Active,False,2025-08-16
+OL000215,Basava Kirana KSRTC Layout,Kirana,B,BT009,DS002,TS001,AS001,RS001,CL001,DB001,15,13.080031,77.589858,"No.48, KSRTC Layout, Bangalore",560064,12795.0,Active,False,2025-07-04
+OL000216,Raghavendra Medicals KSRTC Layout,Chemist,B,BT009,DS002,TS001,AS001,RS001,CL001,DB001,16,13.08334,77.593606,"No.43, KSRTC Layout, Bangalore",560064,12637.0,Active,False,2023-03-18
+OL000217,Shree Durga General Stores KSRTC Layout,General Store,B,BT009,DS002,TS001,AS001,RS001,CL001,DB001,17,13.086341,77.593055,"No.116, KSRTC Layout, Bangalore",560064,7473.0,Active,False,2024-09-15
+OL000218,Anand Kirana KSRTC Layout,Kirana,C,BT009,DS002,TS001,AS001,RS001,CL001,DB001,18,13.089201,77.581537,"No.50, KSRTC Layout, Bangalore",560064,2423.0,Active,False,2024-06-25
+OL000219,Sai Ram Kirana KSRTC Layout,Kirana,C,BT009,DS002,TS001,AS001,RS001,CL001,DB001,19,13.08974,77.581082,"No.63, KSRTC Layout, Bangalore",560064,4333.0,Active,False,2025-12-25
+OL000220,Royal General Stores KSRTC Layout,General Store,C,BT009,DS002,TS001,AS001,RS001,CL001,DB001,20,13.090375,77.5805,"No.173, KSRTC Layout, Bangalore",560064,6659.0,Active,False,2024-09-09
+OL000221,Srinivasa Paan Corner KSRTC Layout,Paan Plus,A,BT009,DS002,TS001,AS001,RS001,CL001,DB001,21,13.091447,77.581487,"No.144, KSRTC Layout, Bangalore",560064,24825.0,Active,False,2023-01-25
+OL000222,Mahalakshmi General Stores KSRTC Layout,General Store,A,BT009,DS002,TS001,AS001,RS001,CL001,DB001,22,13.092984,77.580233,"No.189, KSRTC Layout, Bangalore",560064,33155.0,Active,False,2024-02-07
+OL000223,Murugan Kirana KSRTC Layout,Kirana,C,BT009,DS002,TS001,AS001,RS001,CL001,DB001,23,13.089446,77.578504,"No.51, KSRTC Layout, Bangalore",560064,6476.0,Active,False,2025-08-19
+OL000224,Vinayaka General Stores KSRTC Layout,General Store,B,BT009,DS002,TS001,AS001,RS001,CL001,DB001,24,13.08793,77.579181,"No.34, KSRTC Layout, Bangalore",560064,17773.0,Active,False,2025-03-20
+OL000225,Annapoorna Paan Corner KSRTC Layout,Paan Plus,B,BT009,DS002,TS001,AS001,RS001,CL001,DB001,25,13.084961,77.576953,"No.141, KSRTC Layout, Bangalore",560064,8374.0,Active,False,2023-03-27
+OL000226,Royal Paan Corner Attur Layout,Paan Plus,C,BT010,DS002,TS001,AS001,RS001,CL001,DB001,1,13.107064,77.585481,"No.155, Attur Layout, Bangalore",560064,4332.0,Active,False,2023-06-22
+OL000227,Srinivasa Bakery Attur Layout,Bakery,C,BT010,DS002,TS001,AS001,RS001,CL001,DB001,2,13.10893,77.585491,"No.2, Attur Layout, Bangalore",560064,4333.0,Active,False,2023-04-26
+OL000228,Sai Ram Kirana Attur Layout,Kirana,B,BT010,DS002,TS001,AS001,RS001,CL001,DB001,3,13.108009,77.580333,"No.172, Attur Layout, Bangalore",560064,12140.0,Active,False,2023-08-22
+OL000229,Lakshmi Kirana Attur Layout,Kirana,C,BT010,DS002,TS001,AS001,RS001,CL001,DB001,4,13.109251,77.578817,"No.192, Attur Layout, Bangalore",560064,5918.0,Active,False,2023-02-27
+OL000230,Murugan Bakery Attur Layout,Bakery,C,BT010,DS002,TS001,AS001,RS001,CL001,DB001,5,13.110522,77.57811,"No.7, Attur Layout, Bangalore",560064,5821.0,Active,False,2024-09-24
+OL000231,Nandini General Stores Attur Layout,General Store,C,BT010,DS002,TS001,AS001,RS001,CL001,DB001,6,13.111976,77.577648,"No.99, Attur Layout, Bangalore",560064,6648.0,Active,False,2023-09-24
+OL000232,Bharat General Stores Attur Layout,General Store,C,BT010,DS002,TS001,AS001,RS001,CL001,DB001,7,13.114579,77.578282,"No.120, Attur Layout, Bangalore",560064,6838.0,Active,False,2024-03-02
+OL000233,New Krishna Kirana Attur Layout,Kirana,C,BT010,DS002,TS001,AS001,RS001,CL001,DB001,8,13.111068,77.572542,"No.150, Attur Layout, Bangalore",560064,2282.0,Active,False,2024-11-18
+OL000234,Anand Medicals Attur Layout,Chemist,A,BT010,DS002,TS001,AS001,RS001,CL001,DB001,9,13.110187,77.570988,"No.51, Attur Layout, Bangalore",560064,30860.0,Active,False,2025-03-06
+OL000235,Ganesha Kirana Attur Layout,Kirana,C,BT010,DS002,TS001,AS001,RS001,CL001,DB001,10,13.109002,77.572965,"No.100, Attur Layout, Bangalore",560064,6654.0,Active,False,2023-06-22
+OL000236,Shree Durga General Stores Attur Layout,General Store,B,BT010,DS002,TS001,AS001,RS001,CL001,DB001,11,13.107866,77.570804,"No.105, Attur Layout, Bangalore",560064,12443.0,Active,False,2025-12-26
+OL000237,Om Shakti Medicals Attur Layout,Chemist,A,BT010,DS002,TS001,AS001,RS001,CL001,DB001,12,13.105198,77.573428,"No.177, Attur Layout, Bangalore",560064,23987.0,Active,False,2023-05-19
+OL000238,Mahalakshmi Kirana Attur Layout,Kirana,C,BT010,DS002,TS001,AS001,RS001,CL001,DB001,13,13.102155,77.570996,"No.38, Attur Layout, Bangalore",560064,5776.0,Active,False,2024-06-27
+OL000239,Basava General Stores Attur Layout,General Store,B,BT010,DS002,TS001,AS001,RS001,CL001,DB001,14,13.100941,77.573763,"No.122, Attur Layout, Bangalore",560064,15402.0,Active,False,2025-02-20
+OL000240,Vinayaka General Stores Attur Layout,General Store,B,BT010,DS002,TS001,AS001,RS001,CL001,DB001,15,13.101208,77.574585,"No.143, Attur Layout, Bangalore",560064,11244.0,Active,False,2024-03-17
+OL000241,Sri Balaji Mart Attur Layout,Supermarket,A,BT010,DS002,TS001,AS001,RS001,CL001,DB001,16,13.102154,77.576203,"No.10, Attur Layout, Bangalore",560064,18452.0,Active,False,2025-10-21
+OL000242,Namma Kirana Attur Layout,Kirana,B,BT010,DS002,TS001,AS001,RS001,CL001,DB001,17,13.101101,77.576603,"No.147, Attur Layout, Bangalore",560064,13168.0,Active,False,2024-11-18
+OL000243,Gowda General Stores Attur Layout,General Store,B,BT010,DS002,TS001,AS001,RS001,CL001,DB001,18,13.101924,77.578701,"No.165, Attur Layout, Bangalore",560064,14470.0,Active,False,2023-12-06
+OL000244,Kaveri Paan Corner Attur Layout,Paan Plus,C,BT010,DS002,TS001,AS001,RS001,CL001,DB001,19,13.101861,77.580041,"No.56, Attur Layout, Bangalore",560064,2347.0,Active,False,2024-12-04
+OL000245,Sapthagiri General Stores Attur Layout,General Store,A,BT010,DS002,TS001,AS001,RS001,CL001,DB001,20,13.101332,77.581425,"No.39, Attur Layout, Bangalore",560064,33071.0,Active,False,2023-10-14
+OL000246,Manjunatha General Stores Attur Layout,General Store,B,BT010,DS002,TS001,AS001,RS001,CL001,DB001,21,13.100773,77.582952,"No.124, Attur Layout, Bangalore",560064,13365.0,Active,False,2025-12-27
+OL000247,Venkateshwara Paan Corner Attur Layout,Paan Plus,B,BT010,DS002,TS001,AS001,RS001,CL001,DB001,22,13.105421,77.57999,"No.95, Attur Layout, Bangalore",560064,15580.0,Active,False,2023-08-03
+OL000248,Raghavendra Kirana Attur Layout,Kirana,B,BT010,DS002,TS001,AS001,RS001,CL001,DB001,23,13.105367,77.579721,"No.26, Attur Layout, Bangalore",560064,11223.0,Active,False,2023-12-12
+OL000249,Chamundi Kirana Attur Layout,Kirana,C,BT010,DS002,TS001,AS001,RS001,CL001,DB001,24,13.106654,77.577959,"No.195, Attur Layout, Bangalore",560064,2620.0,Active,False,2025-06-17
+OL000250,Annapoorna Mart Attur Layout,Supermarket,C,BT010,DS002,TS001,AS001,RS001,CL001,DB001,25,13.10822,77.576213,"No.3, Attur Layout, Bangalore",560064,3163.0,Active,False,2024-05-16
+OL000251,Royal Mart Whitefield Main Road,Supermarket,B,BT011,DS003,TS002,AS002,RS002,CL001,DB002,1,12.980261,77.753173,"No.191, Whitefield Main Road, Bangalore",560066,11846.0,Active,False,2025-02-11
+OL000252,Kaveri Paan Corner Whitefield Main Road,Paan Plus,C,BT011,DS003,TS002,AS002,RS002,CL001,DB002,2,12.980591,77.751872,"No.53, Whitefield Main Road, Bangalore",560066,3152.0,Active,False,2023-11-20
+OL000253,Om Shakti Mart Whitefield Main Road,Supermarket,B,BT011,DS003,TS002,AS002,RS002,CL001,DB002,3,12.983849,77.752781,"No.38, Whitefield Main Road, Bangalore",560066,17831.0,Active,False,2023-03-20
+OL000254,Sri Balaji General Stores Whitefield Main Road,General Store,B,BT011,DS003,TS002,AS002,RS002,CL001,DB002,4,12.984053,77.752796,"No.110, Whitefield Main Road, Bangalore",560066,17462.0,Active,False,2024-02-26
+OL000255,New Krishna General Stores Whitefield Main Road,General Store,A,BT011,DS003,TS002,AS002,RS002,CL001,DB002,5,12.983945,77.753856,"No.118, Whitefield Main Road, Bangalore",560066,32263.0,Active,False,2025-05-01
+OL000256,Lakshmi Paan Corner Whitefield Main Road,Paan Plus,B,BT011,DS003,TS002,AS002,RS002,CL001,DB002,6,12.984475,77.758084,"No.83, Whitefield Main Road, Bangalore",560066,15878.0,Active,False,2024-09-25
+OL000257,Mahalakshmi Mart Whitefield Main Road,Supermarket,B,BT011,DS003,TS002,AS002,RS002,CL001,DB002,7,12.990666,77.756982,"No.99, Whitefield Main Road, Bangalore",560066,10170.0,Active,False,2024-04-24
+OL000258,Venkateshwara General Stores Whitefield Main Road,General Store,C,BT011,DS003,TS002,AS002,RS002,CL001,DB002,8,12.990893,77.757671,"No.197, Whitefield Main Road, Bangalore",560066,2689.0,Active,False,2025-03-18
+OL000259,Gowda Mart Whitefield Main Road,Supermarket,C,BT011,DS003,TS002,AS002,RS002,CL001,DB002,9,12.990337,77.753592,"No.129, Whitefield Main Road, Bangalore",560066,6111.0,Active,False,2023-01-15
+OL000260,Shree Durga General Stores Whitefield Main Road,General Store,C,BT011,DS003,TS002,AS002,RS002,CL001,DB002,10,12.989714,77.753654,"No.87, Whitefield Main Road, Bangalore",560066,3362.0,Active,False,2023-03-12
+OL000261,Manjunatha Medicals Whitefield Main Road,Chemist,C,BT011,DS003,TS002,AS002,RS002,CL001,DB002,11,12.991986,77.751939,"No.55, Whitefield Main Road, Bangalore",560066,5906.0,Active,False,2025-08-12
+OL000262,Basava Kirana Whitefield Main Road,Kirana,C,BT011,DS003,TS002,AS002,RS002,CL001,DB002,12,12.995791,77.750053,"No.98, Whitefield Main Road, Bangalore",560066,3360.0,Active,False,2024-03-10
+OL000263,Srinivasa Kirana Whitefield Main Road,Kirana,A,BT011,DS003,TS002,AS002,RS002,CL001,DB002,13,12.993256,77.747704,"No.176, Whitefield Main Road, Bangalore",560066,24511.0,Active,False,2024-06-17
+OL000264,Nandini General Stores Whitefield Main Road,General Store,B,BT011,DS003,TS002,AS002,RS002,CL001,DB002,14,12.991974,77.745267,"No.199, Whitefield Main Road, Bangalore",560066,14315.0,Active,False,2023-03-22
+OL000265,Ganesha Medicals Whitefield Main Road,Chemist,C,BT011,DS003,TS002,AS002,RS002,CL001,DB002,15,12.991095,77.74589,"No.25, Whitefield Main Road, Bangalore",560066,6951.0,Active,False,2024-02-28
+OL000266,Anand Kirana Whitefield Main Road,Kirana,C,BT011,DS003,TS002,AS002,RS002,CL001,DB002,16,12.988911,77.746875,"No.157, Whitefield Main Road, Bangalore",560066,4388.0,Active,False,2023-09-25
+OL000267,Sapthagiri Kirana Whitefield Main Road,Kirana,C,BT011,DS003,TS002,AS002,RS002,CL001,DB002,17,12.987159,77.748404,"No.93, Whitefield Main Road, Bangalore",560066,4479.0,Active,False,2023-05-07
+OL000268,Annapoorna General Stores Whitefield Main Road,General Store,C,BT011,DS003,TS002,AS002,RS002,CL001,DB002,18,12.986483,77.7479,"No.183, Whitefield Main Road, Bangalore",560066,3232.0,Active,False,2023-10-01
+OL000269,Bharat Paan Corner Whitefield Main Road,Paan Plus,B,BT011,DS003,TS002,AS002,RS002,CL001,DB002,19,12.984583,77.748819,"No.134, Whitefield Main Road, Bangalore",560066,15614.0,Active,False,2025-06-12
+OL000270,Murugan General Stores Whitefield Main Road,General Store,A,BT011,DS003,TS002,AS002,RS002,CL001,DB002,20,12.98061,77.747429,"No.184, Whitefield Main Road, Bangalore",560066,29097.0,Active,False,2024-04-20
+OL000271,Namma Paan Corner Whitefield Main Road,Paan Plus,B,BT011,DS003,TS002,AS002,RS002,CL001,DB002,21,12.984354,77.744485,"No.139, Whitefield Main Road, Bangalore",560066,12876.0,Active,False,2024-04-16
+OL000272,Raghavendra General Stores Whitefield Main Road,General Store,C,BT011,DS003,TS002,AS002,RS002,CL001,DB002,22,12.984134,77.743376,"No.174, Whitefield Main Road, Bangalore",560066,4688.0,Active,False,2023-03-16
+OL000273,Chamundi General Stores Whitefield Main Road,General Store,C,BT011,DS003,TS002,AS002,RS002,CL001,DB002,23,12.987923,77.743706,"No.185, Whitefield Main Road, Bangalore",560066,2227.0,Active,False,2025-03-13
+OL000274,Vinayaka Kirana Whitefield Main Road,Kirana,A,BT011,DS003,TS002,AS002,RS002,CL001,DB002,24,12.989431,77.744127,"No.35, Whitefield Main Road, Bangalore",560066,23180.0,Active,False,2023-07-21
+OL000275,Sai Ram Medicals Whitefield Main Road,Chemist,B,BT011,DS003,TS002,AS002,RS002,CL001,DB002,25,12.988608,77.741992,"No.67, Whitefield Main Road, Bangalore",560066,15764.0,Active,False,2024-02-18
+OL000276,Chamundi Kirana ITPL Road,Kirana,C,BT012,DS003,TS002,AS002,RS002,CL001,DB002,1,12.972225,77.759192,"No.153, ITPL Road, Bangalore",560066,3647.0,Active,False,2025-09-13
+OL000277,Murugan Kirana ITPL Road,Kirana,A,BT012,DS003,TS002,AS002,RS002,CL001,DB002,2,12.97398,77.759994,"No.17, ITPL Road, Bangalore",560066,25281.0,Active,False,2023-05-18
+OL000278,Sapthagiri Mart ITPL Road,Supermarket,B,BT012,DS003,TS002,AS002,RS002,CL001,DB002,3,12.976721,77.760318,"No.39, ITPL Road, Bangalore",560066,14108.0,Active,False,2025-10-15
+OL000279,Raghavendra Kirana ITPL Road,Kirana,B,BT012,DS003,TS002,AS002,RS002,CL001,DB002,4,12.977176,77.761438,"No.98, ITPL Road, Bangalore",560066,8557.0,Active,False,2025-02-24
+OL000280,Manjunatha Bakery ITPL Road,Bakery,B,BT012,DS003,TS002,AS002,RS002,CL001,DB002,5,12.979738,77.761477,"No.193, ITPL Road, Bangalore",560066,9648.0,Active,False,2023-12-28
+OL000281,Annapoorna Kirana ITPL Road,Kirana,A,BT012,DS003,TS002,AS002,RS002,CL001,DB002,6,12.980057,77.765778,"No.129, ITPL Road, Bangalore",560066,31365.0,Active,False,2024-06-08
+OL000282,Lakshmi Kirana ITPL Road,Kirana,A,BT012,DS003,TS002,AS002,RS002,CL001,DB002,7,12.980194,77.766161,"No.118, ITPL Road, Bangalore",560066,33428.0,Active,False,2023-05-16
+OL000283,Kaveri Kirana ITPL Road,Kirana,C,BT012,DS003,TS002,AS002,RS002,CL001,DB002,8,12.978552,77.767311,"No.146, ITPL Road, Bangalore",560066,2157.0,Active,False,2023-12-10
+OL000284,Venkateshwara Kirana ITPL Road,Kirana,B,BT012,DS003,TS002,AS002,RS002,CL001,DB002,9,12.977852,77.768233,"No.43, ITPL Road, Bangalore",560066,17359.0,Active,False,2024-01-22
+OL000285,Vinayaka Bakery ITPL Road,Bakery,C,BT012,DS003,TS002,AS002,RS002,CL001,DB002,10,12.976867,77.768322,"No.10, ITPL Road, Bangalore",560066,6898.0,Active,False,2023-02-19
+OL000286,Basava Medicals ITPL Road,Chemist,C,BT012,DS003,TS002,AS002,RS002,CL001,DB002,11,12.976031,77.76825,"No.187, ITPL Road, Bangalore",560066,4853.0,Active,False,2024-02-24
+OL000287,Shree Durga Medicals ITPL Road,Chemist,B,BT012,DS003,TS002,AS002,RS002,CL001,DB002,12,12.975347,77.767772,"No.140, ITPL Road, Bangalore",560066,14674.0,Active,False,2025-07-04
+OL000288,Mahalakshmi General Stores ITPL Road,General Store,C,BT012,DS003,TS002,AS002,RS002,CL001,DB002,13,12.973793,77.767753,"No.8, ITPL Road, Bangalore",560066,5868.0,Active,False,2025-12-09
+OL000289,Anand Paan Corner ITPL Road,Paan Plus,C,BT012,DS003,TS002,AS002,RS002,CL001,DB002,14,12.972269,77.768395,"No.84, ITPL Road, Bangalore",560066,6384.0,Active,False,2025-01-11
+OL000290,Royal Kirana ITPL Road,Kirana,B,BT012,DS003,TS002,AS002,RS002,CL001,DB002,15,12.973759,77.769838,"No.89, ITPL Road, Bangalore",560066,16088.0,Active,False,2024-11-04
+OL000291,Sai Ram Kirana ITPL Road,Kirana,C,BT012,DS003,TS002,AS002,RS002,CL001,DB002,16,12.976568,77.770987,"No.98, ITPL Road, Bangalore",560066,2266.0,Active,False,2025-11-16
+OL000292,New Krishna Kirana ITPL Road,Kirana,B,BT012,DS003,TS002,AS002,RS002,CL001,DB002,17,12.978268,77.770164,"No.40, ITPL Road, Bangalore",560066,11943.0,Active,False,2024-12-11
+OL000293,Sri Balaji Paan Corner ITPL Road,Paan Plus,C,BT012,DS003,TS002,AS002,RS002,CL001,DB002,18,12.978458,77.770979,"No.37, ITPL Road, Bangalore",560066,2840.0,Active,False,2024-08-21
+OL000294,Bharat Kirana ITPL Road,Kirana,C,BT012,DS003,TS002,AS002,RS002,CL001,DB002,19,12.97902,77.772115,"No.106, ITPL Road, Bangalore",560066,3526.0,Active,False,2025-05-21
+OL000295,Om Shakti Medicals ITPL Road,Chemist,C,BT012,DS003,TS002,AS002,RS002,CL001,DB002,20,12.98096,77.772381,"No.185, ITPL Road, Bangalore",560066,4473.0,Active,False,2024-01-15
+OL000296,Srinivasa Bakery ITPL Road,Bakery,B,BT012,DS003,TS002,AS002,RS002,CL001,DB002,21,12.972851,77.773203,"No.84, ITPL Road, Bangalore",560066,10362.0,Active,False,2025-11-17
+OL000297,Nandini Kirana ITPL Road,Kirana,A,BT012,DS003,TS002,AS002,RS002,CL001,DB002,22,12.966543,77.767483,"No.177, ITPL Road, Bangalore",560066,34079.0,Active,False,2024-01-28
+OL000298,Ganesha Kirana ITPL Road,Kirana,C,BT012,DS003,TS002,AS002,RS002,CL001,DB002,23,12.970176,77.763916,"No.120, ITPL Road, Bangalore",560066,3218.0,Active,False,2025-04-25
+OL000299,Namma Kirana ITPL Road,Kirana,C,BT012,DS003,TS002,AS002,RS002,CL001,DB002,24,12.973323,77.764368,"No.141, ITPL Road, Bangalore",560066,6645.0,Active,False,2025-10-26
+OL000300,Gowda General Stores ITPL Road,General Store,B,BT012,DS003,TS002,AS002,RS002,CL001,DB002,25,12.975365,77.76345,"No.62, ITPL Road, Bangalore",560066,10480.0,Active,False,2025-04-13
+OL000301,Mahalakshmi Kirana Varthur Road,Kirana,C,BT013,DS003,TS002,AS002,RS002,CL001,DB002,1,12.963899,77.759898,"No.153, Varthur Road, Bangalore",560066,2531.0,Active,False,2025-03-16
+OL000302,Sri Balaji Kirana Varthur Road,Kirana,C,BT013,DS003,TS002,AS002,RS002,CL001,DB002,2,12.962563,77.760345,"No.85, Varthur Road, Bangalore",560066,2640.0,Active,False,2024-01-20
+OL000303,Annapoorna Kirana Varthur Road,Kirana,B,BT013,DS003,TS002,AS002,RS002,CL001,DB002,3,12.961626,77.7608,"No.156, Varthur Road, Bangalore",560066,10261.0,Active,False,2023-03-18
+OL000304,Sai Ram Kirana Varthur Road,Kirana,A,BT013,DS003,TS002,AS002,RS002,CL001,DB002,4,12.959806,77.760015,"No.106, Varthur Road, Bangalore",560066,21329.0,Active,False,2023-02-02
+OL000305,Murugan General Stores Varthur Road,General Store,C,BT013,DS003,TS002,AS002,RS002,CL001,DB002,5,12.959472,77.757514,"No.139, Varthur Road, Bangalore",560066,4035.0,Active,False,2024-08-14
+OL000306,Srinivasa Kirana Varthur Road,Kirana,C,BT013,DS003,TS002,AS002,RS002,CL001,DB002,6,12.956476,77.75846,"No.184, Varthur Road, Bangalore",560066,2020.0,Active,False,2025-01-13
+OL000307,Ganesha Paan Corner Varthur Road,Paan Plus,C,BT013,DS003,TS002,AS002,RS002,CL001,DB002,7,12.955678,77.758402,"No.109, Varthur Road, Bangalore",560066,5284.0,Active,False,2024-03-02
+OL000308,Gowda Kirana Varthur Road,Kirana,C,BT013,DS003,TS002,AS002,RS002,CL001,DB002,8,12.954727,77.760206,"No.90, Varthur Road, Bangalore",560066,2491.0,Active,False,2023-06-11
+OL000309,Nandini Mart Varthur Road,Supermarket,B,BT013,DS003,TS002,AS002,RS002,CL001,DB002,9,12.955349,77.760947,"No.6, Varthur Road, Bangalore",560066,11936.0,Active,False,2025-01-18
+OL000310,Shree Durga Kirana Varthur Road,Kirana,B,BT013,DS003,TS002,AS002,RS002,CL001,DB002,10,12.956022,77.762547,"No.129, Varthur Road, Bangalore",560066,10316.0,Active,False,2025-01-11
+OL000311,Sapthagiri Kirana Varthur Road,Kirana,C,BT013,DS003,TS002,AS002,RS002,CL001,DB002,11,12.954146,77.76518,"No.62, Varthur Road, Bangalore",560066,5011.0,Active,False,2025-07-08
+OL000312,Namma Mart Varthur Road,Supermarket,C,BT013,DS003,TS002,AS002,RS002,CL001,DB002,12,12.952463,77.764673,"No.106, Varthur Road, Bangalore",560066,6635.0,Active,False,2023-07-06
+OL000313,Om Shakti Kirana Varthur Road,Kirana,B,BT013,DS003,TS002,AS002,RS002,CL001,DB002,13,12.9511,77.764903,"No.32, Varthur Road, Bangalore",560066,15491.0,Active,False,2024-06-07
+OL000314,Kaveri Kirana Varthur Road,Kirana,B,BT013,DS003,TS002,AS002,RS002,CL001,DB002,14,12.951476,77.765796,"No.85, Varthur Road, Bangalore",560066,14162.0,Active,False,2023-07-07
+OL000315,Manjunatha Medicals Varthur Road,Chemist,B,BT013,DS003,TS002,AS002,RS002,CL001,DB002,15,12.950719,77.763919,"No.41, Varthur Road, Bangalore",560066,11828.0,Active,False,2023-01-19
+OL000316,New Krishna Paan Corner Varthur Road,Paan Plus,C,BT013,DS003,TS002,AS002,RS002,CL001,DB002,16,12.948234,77.764067,"No.128, Varthur Road, Bangalore",560066,3404.0,Active,False,2023-12-18
+OL000317,Vinayaka Bakery Varthur Road,Bakery,A,BT013,DS003,TS002,AS002,RS002,CL001,DB002,17,12.947046,77.761084,"No.155, Varthur Road, Bangalore",560066,22852.0,Active,False,2025-12-17
+OL000318,Venkateshwara Kirana Varthur Road,Kirana,B,BT013,DS003,TS002,AS002,RS002,CL001,DB002,18,12.949143,77.75746,"No.119, Varthur Road, Bangalore",560066,15302.0,Active,False,2023-09-27
+OL000319,Chamundi Bakery Varthur Road,Bakery,A,BT013,DS003,TS002,AS002,RS002,CL001,DB002,19,12.948667,77.754221,"No.69, Varthur Road, Bangalore",560066,33616.0,Active,False,2025-04-04
+OL000320,Basava Bakery Varthur Road,Bakery,C,BT013,DS003,TS002,AS002,RS002,CL001,DB002,20,12.950864,77.753189,"No.95, Varthur Road, Bangalore",560066,2171.0,Active,False,2024-10-12
+OL000321,Anand Medicals Varthur Road,Chemist,B,BT013,DS003,TS002,AS002,RS002,CL001,DB002,21,12.955007,77.753139,"No.39, Varthur Road, Bangalore",560066,14205.0,Active,False,2024-05-24
+OL000322,Royal Kirana Varthur Road,Kirana,A,BT013,DS003,TS002,AS002,RS002,CL001,DB002,22,12.955818,77.752989,"No.143, Varthur Road, Bangalore",560066,31006.0,Active,False,2025-11-03
+OL000323,Raghavendra Kirana Varthur Road,Kirana,B,BT013,DS003,TS002,AS002,RS002,CL001,DB002,23,12.952443,77.760804,"No.188, Varthur Road, Bangalore",560066,7985.0,Active,False,2025-07-22
+OL000324,Bharat Kirana Varthur Road,Kirana,C,BT013,DS003,TS002,AS002,RS002,CL001,DB002,24,12.961632,77.764605,"No.191, Varthur Road, Bangalore",560066,6265.0,Active,False,2023-07-14
+OL000325,Lakshmi Bakery Varthur Road,Bakery,C,BT013,DS003,TS002,AS002,RS002,CL001,DB002,25,12.963225,77.762744,"No.83, Varthur Road, Bangalore",560066,2565.0,Active,False,2023-08-25
+OL000326,Royal Paan Corner Kadugodi,Paan Plus,B,BT014,DS003,TS002,AS002,RS002,CL001,DB002,1,12.962081,77.741682,"No.124, Kadugodi, Bangalore",560066,9083.0,Active,False,2023-01-12
+OL000327,Basava Kirana Kadugodi,Kirana,A,BT014,DS003,TS002,AS002,RS002,CL001,DB002,2,12.961142,77.742353,"No.21, Kadugodi, Bangalore",560066,27778.0,Active,False,2023-09-19
+OL000328,Sai Ram Medicals Kadugodi,Chemist,C,BT014,DS003,TS002,AS002,RS002,CL001,DB002,3,12.963304,77.740074,"No.80, Kadugodi, Bangalore",560066,2058.0,Active,False,2023-08-09
+OL000329,Murugan Kirana Kadugodi,Kirana,A,BT014,DS003,TS002,AS002,RS002,CL001,DB002,4,12.961988,77.735656,"No.148, Kadugodi, Bangalore",560066,28036.0,Active,False,2024-04-20
+OL000330,Annapoorna Bakery Kadugodi,Bakery,A,BT014,DS003,TS002,AS002,RS002,CL001,DB002,5,12.961636,77.73538,"No.149, Kadugodi, Bangalore",560066,18372.0,Active,False,2023-10-14
+OL000331,Lakshmi Kirana Kadugodi,Kirana,B,BT014,DS003,TS002,AS002,RS002,CL001,DB002,6,12.958864,77.733529,"No.93, Kadugodi, Bangalore",560066,8240.0,Active,False,2023-05-23
+OL000332,New Krishna Medicals Kadugodi,Chemist,C,BT014,DS003,TS002,AS002,RS002,CL001,DB002,7,12.959817,77.731736,"No.132, Kadugodi, Bangalore",560066,2714.0,Active,False,2025-04-21
+OL000333,Sri Balaji Kirana Kadugodi,Kirana,A,BT014,DS003,TS002,AS002,RS002,CL001,DB002,8,12.954997,77.732023,"No.182, Kadugodi, Bangalore",560066,32834.0,Active,False,2025-01-07
+OL000334,Manjunatha Kirana Kadugodi,Kirana,C,BT014,DS003,TS002,AS002,RS002,CL001,DB002,9,12.953016,77.732553,"No.162, Kadugodi, Bangalore",560066,3042.0,Active,False,2024-12-28
+OL000335,Om Shakti Kirana Kadugodi,Kirana,C,BT014,DS003,TS002,AS002,RS002,CL001,DB002,10,12.951454,77.734443,"No.129, Kadugodi, Bangalore",560066,6298.0,Active,False,2024-12-28
+OL000336,Shree Durga Medicals Kadugodi,Chemist,C,BT014,DS003,TS002,AS002,RS002,CL001,DB002,11,12.955179,77.734931,"No.100, Kadugodi, Bangalore",560066,6843.0,Active,False,2024-11-03
+OL000337,Srinivasa Kirana Kadugodi,Kirana,B,BT014,DS003,TS002,AS002,RS002,CL001,DB002,12,12.956252,77.737995,"No.109, Kadugodi, Bangalore",560066,16184.0,Active,False,2024-05-05
+OL000338,Kaveri Medicals Kadugodi,Chemist,B,BT014,DS003,TS002,AS002,RS002,CL001,DB002,13,12.956437,77.737968,"No.157, Kadugodi, Bangalore",560066,16788.0,Active,False,2025-01-12
+OL000339,Anand Kirana Kadugodi,Kirana,C,BT014,DS003,TS002,AS002,RS002,CL001,DB002,14,12.955839,77.742248,"No.126, Kadugodi, Bangalore",560066,3638.0,Active,False,2024-02-18
+OL000340,Bharat Kirana Kadugodi,Kirana,B,BT014,DS003,TS002,AS002,RS002,CL001,DB002,15,12.957911,77.742202,"No.49, Kadugodi, Bangalore",560066,13621.0,Active,False,2025-10-22
+OL000341,Namma General Stores Kadugodi,General Store,C,BT014,DS003,TS002,AS002,RS002,CL001,DB002,16,12.955085,77.746321,"No.35, Kadugodi, Bangalore",560066,3505.0,Active,False,2023-05-17
+OL000342,Sapthagiri Paan Corner Kadugodi,Paan Plus,C,BT014,DS003,TS002,AS002,RS002,CL001,DB002,17,12.957439,77.747441,"No.134, Kadugodi, Bangalore",560066,3097.0,Active,False,2025-12-06
+OL000343,Ganesha Kirana Kadugodi,Kirana,C,BT014,DS003,TS002,AS002,RS002,CL001,DB002,18,12.951085,77.741991,"No.17, Kadugodi, Bangalore",560066,4648.0,Active,False,2023-08-14
+OL000344,Vinayaka Kirana Kadugodi,Kirana,B,BT014,DS003,TS002,AS002,RS002,CL001,DB002,19,12.950301,77.742068,"No.130, Kadugodi, Bangalore",560066,13208.0,Active,False,2023-06-02
+OL000345,Raghavendra Kirana Kadugodi,Kirana,C,BT014,DS003,TS002,AS002,RS002,CL001,DB002,20,12.948337,77.740778,"No.165, Kadugodi, Bangalore",560066,3050.0,Active,False,2025-09-13
+OL000346,Venkateshwara Kirana Kadugodi,Kirana,C,BT014,DS003,TS002,AS002,RS002,CL001,DB002,21,12.95158,77.739627,"No.159, Kadugodi, Bangalore",560066,2069.0,Active,False,2025-09-26
+OL000347,Nandini Paan Corner Kadugodi,Paan Plus,C,BT014,DS003,TS002,AS002,RS002,CL001,DB002,22,12.952383,77.739543,"No.44, Kadugodi, Bangalore",560066,2314.0,Active,False,2025-07-25
+OL000348,Mahalakshmi Mart Kadugodi,Supermarket,B,BT014,DS003,TS002,AS002,RS002,CL001,DB002,23,12.946945,77.737438,"No.22, Kadugodi, Bangalore",560066,13002.0,Active,False,2025-07-16
+OL000349,Chamundi Kirana Kadugodi,Kirana,B,BT014,DS003,TS002,AS002,RS002,CL001,DB002,24,12.946803,77.736151,"No.3, Kadugodi, Bangalore",560066,7586.0,Active,False,2023-04-11
+OL000350,Gowda Paan Corner Kadugodi,Paan Plus,B,BT014,DS003,TS002,AS002,RS002,CL001,DB002,25,12.949302,77.745514,"No.90, Kadugodi, Bangalore",560066,12319.0,Active,False,2023-02-24
+OL000351,Anand Paan Corner Brookefield,Paan Plus,C,BT015,DS003,TS002,AS002,RS002,CL001,DB002,1,12.974896,77.738098,"No.148, Brookefield, Bangalore",560066,4443.0,Active,False,2023-10-09
+OL000352,Sri Balaji Mart Brookefield,Supermarket,C,BT015,DS003,TS002,AS002,RS002,CL001,DB002,2,12.97306,77.737284,"No.34, Brookefield, Bangalore",560066,2835.0,Active,False,2024-03-19
+OL000353,Mahalakshmi Kirana Brookefield,Kirana,C,BT015,DS003,TS002,AS002,RS002,CL001,DB002,3,12.974718,77.734471,"No.135, Brookefield, Bangalore",560066,4279.0,Active,False,2023-01-17
+OL000354,Nandini General Stores Brookefield,General Store,B,BT015,DS003,TS002,AS002,RS002,CL001,DB002,4,12.976402,77.73227,"No.134, Brookefield, Bangalore",560066,8185.0,Active,False,2025-04-20
+OL000355,Vinayaka Kirana Brookefield,Kirana,B,BT015,DS003,TS002,AS002,RS002,CL001,DB002,5,12.977208,77.730093,"No.162, Brookefield, Bangalore",560066,16446.0,Active,False,2025-03-03
+OL000356,Gowda Paan Corner Brookefield,Paan Plus,B,BT015,DS003,TS002,AS002,RS002,CL001,DB002,6,12.977678,77.729064,"No.144, Brookefield, Bangalore",560066,14984.0,Active,False,2023-01-12
+OL000357,Murugan General Stores Brookefield,General Store,B,BT015,DS003,TS002,AS002,RS002,CL001,DB002,7,12.975259,77.727845,"No.46, Brookefield, Bangalore",560066,11907.0,Active,False,2023-10-25
+OL000358,Venkateshwara Kirana Brookefield,Kirana,B,BT015,DS003,TS002,AS002,RS002,CL001,DB002,8,12.973225,77.728661,"No.114, Brookefield, Bangalore",560066,7994.0,Active,False,2023-03-21
+OL000359,Royal Kirana Brookefield,Kirana,C,BT015,DS003,TS002,AS002,RS002,CL001,DB002,9,12.972151,77.730015,"No.60, Brookefield, Bangalore",560066,6747.0,Active,False,2025-08-19
+OL000360,Om Shakti Kirana Brookefield,Kirana,C,BT015,DS003,TS002,AS002,RS002,CL001,DB002,10,12.971548,77.729236,"No.126, Brookefield, Bangalore",560066,5166.0,Active,False,2023-02-05
+OL000361,Shree Durga Medicals Brookefield,Chemist,C,BT015,DS003,TS002,AS002,RS002,CL001,DB002,11,12.973581,77.730887,"No.30, Brookefield, Bangalore",560066,3603.0,Active,False,2024-06-04
+OL000362,Srinivasa Paan Corner Brookefield,Paan Plus,A,BT015,DS003,TS002,AS002,RS002,CL001,DB002,12,12.973955,77.73056,"No.160, Brookefield, Bangalore",560066,29010.0,Active,False,2023-09-11
+OL000363,New Krishna Kirana Brookefield,Kirana,B,BT015,DS003,TS002,AS002,RS002,CL001,DB002,13,12.97097,77.734487,"No.57, Brookefield, Bangalore",560066,7899.0,Active,False,2023-12-19
+OL000364,Lakshmi Medicals Brookefield,Chemist,C,BT015,DS003,TS002,AS002,RS002,CL001,DB002,14,12.969106,77.734069,"No.8, Brookefield, Bangalore",560066,6540.0,Active,False,2024-08-11
+OL000365,Sai Ram Mart Brookefield,Supermarket,C,BT015,DS003,TS002,AS002,RS002,CL001,DB002,15,12.968381,77.734989,"No.153, Brookefield, Bangalore",560066,3977.0,Active,False,2025-11-11
+OL000366,Annapoorna Paan Corner Brookefield,Paan Plus,A,BT015,DS003,TS002,AS002,RS002,CL001,DB002,16,12.972819,77.724594,"No.149, Brookefield, Bangalore",560066,26887.0,Active,False,2023-07-13
+OL000367,Basava Kirana Brookefield,Kirana,C,BT015,DS003,TS002,AS002,RS002,CL001,DB002,17,12.977084,77.724409,"No.55, Brookefield, Bangalore",560066,5088.0,Active,False,2024-08-16
+OL000368,Manjunatha Paan Corner Brookefield,Paan Plus,B,BT015,DS003,TS002,AS002,RS002,CL001,DB002,18,12.982333,77.727535,"No.163, Brookefield, Bangalore",560066,9279.0,Active,False,2023-12-05
+OL000369,Namma Kirana Brookefield,Kirana,C,BT015,DS003,TS002,AS002,RS002,CL001,DB002,19,12.981678,77.735724,"No.112, Brookefield, Bangalore",560066,6897.0,Active,False,2023-05-15
+OL000370,Chamundi General Stores Brookefield,General Store,C,BT015,DS003,TS002,AS002,RS002,CL001,DB002,20,12.981897,77.737198,"No.149, Brookefield, Bangalore",560066,4718.0,Active,False,2024-05-10
+OL000371,Ganesha General Stores Brookefield,General Store,B,BT015,DS003,TS002,AS002,RS002,CL001,DB002,21,12.981655,77.738001,"No.151, Brookefield, Bangalore",560066,14403.0,Active,False,2025-04-07
+OL000372,Sapthagiri Kirana Brookefield,Kirana,A,BT015,DS003,TS002,AS002,RS002,CL001,DB002,22,12.98189,77.738094,"No.130, Brookefield, Bangalore",560066,25935.0,Active,False,2025-02-01
+OL000373,Raghavendra Medicals Brookefield,Chemist,A,BT015,DS003,TS002,AS002,RS002,CL001,DB002,23,12.980242,77.736723,"No.146, Brookefield, Bangalore",560066,22151.0,Active,False,2025-03-03
+OL000374,Bharat General Stores Brookefield,General Store,C,BT015,DS003,TS002,AS002,RS002,CL001,DB002,24,12.978951,77.739213,"No.92, Brookefield, Bangalore",560066,3332.0,Active,False,2025-09-22
+OL000375,Kaveri Mart Brookefield,Supermarket,B,BT015,DS003,TS002,AS002,RS002,CL001,DB002,25,12.97862,77.739325,"No.161, Brookefield, Bangalore",560066,11796.0,Active,False,2024-10-11
+OL000376,Mahalakshmi Kirana Marathahalli Bridge,Kirana,B,BT016,DS004,TS002,AS002,RS002,CL001,DB002,1,12.971501,77.69701,"No.168, Marathahalli Bridge, Bangalore",560037,7825.0,Active,False,2023-10-24
+OL000377,Anand General Stores Marathahalli Bridge,General Store,C,BT016,DS004,TS002,AS002,RS002,CL001,DB002,2,12.974124,77.698441,"No.86, Marathahalli Bridge, Bangalore",560037,6083.0,Active,False,2023-12-19
+OL000378,Sapthagiri Kirana Marathahalli Bridge,Kirana,A,BT016,DS004,TS002,AS002,RS002,CL001,DB002,3,12.974765,77.69745,"No.42, Marathahalli Bridge, Bangalore",560037,21742.0,Active,False,2023-02-12
+OL000379,Sai Ram Kirana Marathahalli Bridge,Kirana,B,BT016,DS004,TS002,AS002,RS002,CL001,DB002,4,12.975545,77.696402,"No.88, Marathahalli Bridge, Bangalore",560037,15194.0,Active,False,2024-11-19
+OL000380,Raghavendra Medicals Marathahalli Bridge,Chemist,C,BT016,DS004,TS002,AS002,RS002,CL001,DB002,5,12.975878,77.696218,"No.95, Marathahalli Bridge, Bangalore",560037,6695.0,Active,False,2025-09-19
+OL000381,Vinayaka General Stores Marathahalli Bridge,General Store,B,BT016,DS004,TS002,AS002,RS002,CL001,DB002,6,12.976569,77.697437,"No.20, Marathahalli Bridge, Bangalore",560037,11370.0,Active,False,2025-05-22
+OL000382,Nandini Kirana Marathahalli Bridge,Kirana,B,BT016,DS004,TS002,AS002,RS002,CL001,DB002,7,12.974566,77.699597,"No.151, Marathahalli Bridge, Bangalore",560037,15734.0,Active,False,2024-08-05
+OL000383,Om Shakti Medicals Marathahalli Bridge,Chemist,A,BT016,DS004,TS002,AS002,RS002,CL001,DB002,8,12.977639,77.701648,"No.64, Marathahalli Bridge, Bangalore",560037,31418.0,Active,False,2023-10-08
+OL000384,Manjunatha General Stores Marathahalli Bridge,General Store,C,BT016,DS004,TS002,AS002,RS002,CL001,DB002,9,12.979374,77.701838,"No.58, Marathahalli Bridge, Bangalore",560037,3538.0,Active,False,2025-08-05
+OL000385,Srinivasa Kirana Marathahalli Bridge,Kirana,C,BT016,DS004,TS002,AS002,RS002,CL001,DB002,10,12.979904,77.701102,"No.77, Marathahalli Bridge, Bangalore",560037,2287.0,Active,False,2024-06-20
+OL000386,Ganesha Kirana Marathahalli Bridge,Kirana,B,BT016,DS004,TS002,AS002,RS002,CL001,DB002,11,12.981025,77.702652,"No.188, Marathahalli Bridge, Bangalore",560037,17112.0,Active,False,2023-06-06
+OL000387,Shree Durga Bakery Marathahalli Bridge,Bakery,B,BT016,DS004,TS002,AS002,RS002,CL001,DB002,12,12.981861,77.705068,"No.96, Marathahalli Bridge, Bangalore",560037,10019.0,Active,False,2025-02-05
+OL000388,Royal Mart Marathahalli Bridge,Supermarket,C,BT016,DS004,TS002,AS002,RS002,CL001,DB002,13,12.981413,77.698655,"No.9, Marathahalli Bridge, Bangalore",560037,4049.0,Active,False,2024-05-01
+OL000389,Namma Kirana Marathahalli Bridge,Kirana,C,BT016,DS004,TS002,AS002,RS002,CL001,DB002,14,12.980104,77.695647,"No.38, Marathahalli Bridge, Bangalore",560037,6129.0,Active,False,2025-11-15
+OL000390,Murugan General Stores Marathahalli Bridge,General Store,C,BT016,DS004,TS002,AS002,RS002,CL001,DB002,15,12.983228,77.693209,"No.65, Marathahalli Bridge, Bangalore",560037,3162.0,Active,False,2023-04-10
+OL000391,Annapoorna Medicals Marathahalli Bridge,Chemist,B,BT016,DS004,TS002,AS002,RS002,CL001,DB002,16,12.984304,77.692207,"No.10, Marathahalli Bridge, Bangalore",560037,17209.0,Active,False,2024-04-08
+OL000392,Basava Medicals Marathahalli Bridge,Chemist,C,BT016,DS004,TS002,AS002,RS002,CL001,DB002,17,12.98528,77.694973,"No.88, Marathahalli Bridge, Bangalore",560037,2317.0,Active,False,2023-08-14
+OL000393,Lakshmi Kirana Marathahalli Bridge,Kirana,A,BT016,DS004,TS002,AS002,RS002,CL001,DB002,18,12.985405,77.695868,"No.187, Marathahalli Bridge, Bangalore",560037,31315.0,Active,False,2025-05-26
+OL000394,Venkateshwara Mart Marathahalli Bridge,Supermarket,C,BT016,DS004,TS002,AS002,RS002,CL001,DB002,19,12.98563,77.698403,"No.173, Marathahalli Bridge, Bangalore",560037,5402.0,Active,False,2023-02-08
+OL000395,Bharat Kirana Marathahalli Bridge,Kirana,B,BT016,DS004,TS002,AS002,RS002,CL001,DB002,20,12.979239,77.691028,"No.162, Marathahalli Bridge, Bangalore",560037,17009.0,Active,False,2025-01-16
+OL000396,Kaveri Kirana Marathahalli Bridge,Kirana,C,BT016,DS004,TS002,AS002,RS002,CL001,DB002,21,12.976651,77.691684,"No.169, Marathahalli Bridge, Bangalore",560037,3270.0,Active,False,2024-03-22
+OL000397,Sri Balaji Kirana Marathahalli Bridge,Kirana,C,BT016,DS004,TS002,AS002,RS002,CL001,DB002,22,12.976787,77.689315,"No.65, Marathahalli Bridge, Bangalore",560037,5339.0,Active,False,2024-02-15
+OL000398,New Krishna Paan Corner Marathahalli Bridge,Paan Plus,B,BT016,DS004,TS002,AS002,RS002,CL001,DB002,23,12.973215,77.691197,"No.28, Marathahalli Bridge, Bangalore",560037,14298.0,Active,False,2025-11-22
+OL000399,Chamundi Kirana Marathahalli Bridge,Kirana,C,BT016,DS004,TS002,AS002,RS002,CL001,DB002,24,12.971174,77.692047,"No.143, Marathahalli Bridge, Bangalore",560037,5485.0,Active,False,2023-03-23
+OL000400,Gowda Medicals Marathahalli Bridge,Chemist,A,BT016,DS004,TS002,AS002,RS002,CL001,DB002,25,12.975192,77.693816,"No.117, Marathahalli Bridge, Bangalore",560037,21004.0,Active,False,2023-02-20
+OL000401,Venkateshwara Paan Corner Bellandur Road,Paan Plus,C,BT017,DS004,TS002,AS002,RS002,CL001,DB002,1,12.959848,77.707374,"No.148, Bellandur Road, Bangalore",560037,2026.0,Active,False,2025-04-12
+OL000402,Basava Kirana Bellandur Road,Kirana,C,BT017,DS004,TS002,AS002,RS002,CL001,DB002,2,12.96252,77.707078,"No.78, Bellandur Road, Bangalore",560037,5490.0,Active,False,2023-04-22
+OL000403,Mahalakshmi Mart Bellandur Road,Supermarket,C,BT017,DS004,TS002,AS002,RS002,CL001,DB002,3,12.962397,77.709886,"No.115, Bellandur Road, Bangalore",560037,6831.0,Active,False,2023-01-15
+OL000404,Bharat General Stores Bellandur Road,General Store,B,BT017,DS004,TS002,AS002,RS002,CL001,DB002,4,12.961384,77.710893,"No.16, Bellandur Road, Bangalore",560037,12085.0,Active,False,2025-07-18
+OL000405,Gowda Mart Bellandur Road,Supermarket,C,BT017,DS004,TS002,AS002,RS002,CL001,DB002,5,12.959282,77.710827,"No.136, Bellandur Road, Bangalore",560037,5022.0,Active,False,2024-08-24
+OL000406,Kaveri Paan Corner Bellandur Road,Paan Plus,B,BT017,DS004,TS002,AS002,RS002,CL001,DB002,6,12.957979,77.713751,"No.137, Bellandur Road, Bangalore",560037,17264.0,Active,False,2025-08-24
+OL000407,Murugan Paan Corner Bellandur Road,Paan Plus,B,BT017,DS004,TS002,AS002,RS002,CL001,DB002,7,12.960071,77.714547,"No.92, Bellandur Road, Bangalore",560037,10974.0,Active,False,2025-03-13
+OL000408,Namma Bakery Bellandur Road,Bakery,B,BT017,DS004,TS002,AS002,RS002,CL001,DB002,8,12.961045,77.714261,"No.16, Bellandur Road, Bangalore",560037,9344.0,Active,False,2024-06-25
+OL000409,Shree Durga Kirana Bellandur Road,Kirana,C,BT017,DS004,TS002,AS002,RS002,CL001,DB002,9,12.961418,77.714918,"No.22, Bellandur Road, Bangalore",560037,6933.0,Active,False,2023-09-23
+OL000410,Om Shakti Kirana Bellandur Road,Kirana,B,BT017,DS004,TS002,AS002,RS002,CL001,DB002,10,12.96212,77.715391,"No.108, Bellandur Road, Bangalore",560037,8551.0,Active,False,2024-10-03
+OL000411,Manjunatha Kirana Bellandur Road,Kirana,A,BT017,DS004,TS002,AS002,RS002,CL001,DB002,11,12.962633,77.714875,"No.102, Bellandur Road, Bangalore",560037,31627.0,Active,False,2023-12-09
+OL000412,Sai Ram Bakery Bellandur Road,Bakery,A,BT017,DS004,TS002,AS002,RS002,CL001,DB002,12,12.964831,77.714128,"No.115, Bellandur Road, Bangalore",560037,31851.0,Active,False,2023-12-10
+OL000413,Lakshmi Kirana Bellandur Road,Kirana,C,BT017,DS004,TS002,AS002,RS002,CL001,DB002,13,12.965478,77.712778,"No.94, Bellandur Road, Bangalore",560037,3758.0,Active,False,2025-01-14
+OL000414,New Krishna General Stores Bellandur Road,General Store,C,BT017,DS004,TS002,AS002,RS002,CL001,DB002,14,12.966877,77.711718,"No.157, Bellandur Road, Bangalore",560037,5314.0,Active,False,2023-03-06
+OL000415,Sapthagiri General Stores Bellandur Road,General Store,B,BT017,DS004,TS002,AS002,RS002,CL001,DB002,15,12.968568,77.713239,"No.5, Bellandur Road, Bangalore",560037,14126.0,Active,False,2024-09-14
+OL000416,Annapoorna Kirana Bellandur Road,Kirana,C,BT017,DS004,TS002,AS002,RS002,CL001,DB002,16,12.97109,77.714061,"No.10, Bellandur Road, Bangalore",560037,3032.0,Active,False,2024-12-07
+OL000417,Ganesha Mart Bellandur Road,Supermarket,B,BT017,DS004,TS002,AS002,RS002,CL001,DB002,17,12.973611,77.714564,"No.109, Bellandur Road, Bangalore",560037,7419.0,Active,False,2024-07-22
+OL000418,Raghavendra Bakery Bellandur Road,Bakery,C,BT017,DS004,TS002,AS002,RS002,CL001,DB002,18,12.973586,77.715176,"No.168, Bellandur Road, Bangalore",560037,5049.0,Active,False,2025-09-27
+OL000419,Anand Paan Corner Bellandur Road,Paan Plus,A,BT017,DS004,TS002,AS002,RS002,CL001,DB002,19,12.968263,77.722446,"No.54, Bellandur Road, Bangalore",560037,29286.0,Active,False,2024-06-11
+OL000420,Srinivasa Kirana Bellandur Road,Kirana,C,BT017,DS004,TS002,AS002,RS002,CL001,DB002,20,12.965893,77.72191,"No.76, Bellandur Road, Bangalore",560037,6616.0,Active,False,2023-07-11
+OL000421,Royal Kirana Bellandur Road,Kirana,C,BT017,DS004,TS002,AS002,RS002,CL001,DB002,21,12.963747,77.718387,"No.4, Bellandur Road, Bangalore",560037,4736.0,Active,False,2025-02-24
+OL000422,Nandini Bakery Bellandur Road,Bakery,B,BT017,DS004,TS002,AS002,RS002,CL001,DB002,22,12.959717,77.71945,"No.12, Bellandur Road, Bangalore",560037,7969.0,Active,False,2025-10-07
+OL000423,Sri Balaji Kirana Bellandur Road,Kirana,A,BT017,DS004,TS002,AS002,RS002,CL001,DB002,23,12.958095,77.718813,"No.72, Bellandur Road, Bangalore",560037,23730.0,Active,False,2024-10-10
+OL000424,Vinayaka Medicals Bellandur Road,Chemist,C,BT017,DS004,TS002,AS002,RS002,CL001,DB002,24,12.959657,77.721478,"No.73, Bellandur Road, Bangalore",560037,3208.0,Active,False,2025-03-12
+OL000425,Chamundi Paan Corner Bellandur Road,Paan Plus,B,BT017,DS004,TS002,AS002,RS002,CL001,DB002,25,12.956236,77.715399,"No.14, Bellandur Road, Bangalore",560037,8281.0,Active,False,2023-12-15
+OL000426,Srinivasa Bakery Sarjapur Road,Bakery,C,BT018,DS004,TS002,AS002,RS002,CL001,DB002,1,12.950975,77.703919,"No.195, Sarjapur Road, Bangalore",560037,4243.0,Active,False,2023-01-04
+OL000427,Gowda Kirana Sarjapur Road,Kirana,A,BT018,DS004,TS002,AS002,RS002,CL001,DB002,2,12.950983,77.704608,"No.180, Sarjapur Road, Bangalore",560037,23295.0,Active,False,2023-05-03
+OL000428,Om Shakti Mart Sarjapur Road,Supermarket,B,BT018,DS004,TS002,AS002,RS002,CL001,DB002,3,12.949267,77.704515,"No.184, Sarjapur Road, Bangalore",560037,14163.0,Active,False,2024-06-27
+OL000429,Raghavendra Mart Sarjapur Road,Supermarket,B,BT018,DS004,TS002,AS002,RS002,CL001,DB002,4,12.947865,77.701289,"No.171, Sarjapur Road, Bangalore",560037,15968.0,Active,False,2024-04-14
+OL000430,Ganesha General Stores Sarjapur Road,General Store,C,BT018,DS004,TS002,AS002,RS002,CL001,DB002,5,12.94402,77.702496,"No.3, Sarjapur Road, Bangalore",560037,4305.0,Active,False,2024-05-16
+OL000431,Shree Durga Paan Corner Sarjapur Road,Paan Plus,A,BT018,DS004,TS002,AS002,RS002,CL001,DB002,6,12.94412,77.703312,"No.104, Sarjapur Road, Bangalore",560037,30447.0,Active,False,2023-03-01
+OL000432,Nandini General Stores Sarjapur Road,General Store,C,BT018,DS004,TS002,AS002,RS002,CL001,DB002,7,12.943773,77.703781,"No.171, Sarjapur Road, Bangalore",560037,4886.0,Active,False,2024-04-01
+OL000433,Sapthagiri Bakery Sarjapur Road,Bakery,B,BT018,DS004,TS002,AS002,RS002,CL001,DB002,8,12.941334,77.70412,"No.49, Sarjapur Road, Bangalore",560037,8764.0,Active,False,2025-07-14
+OL000434,Lakshmi General Stores Sarjapur Road,General Store,C,BT018,DS004,TS002,AS002,RS002,CL001,DB002,9,12.940953,77.704418,"No.54, Sarjapur Road, Bangalore",560037,3350.0,Active,False,2023-03-20
+OL000435,Kaveri Paan Corner Sarjapur Road,Paan Plus,A,BT018,DS004,TS002,AS002,RS002,CL001,DB002,10,12.939331,77.706266,"No.161, Sarjapur Road, Bangalore",560037,30343.0,Active,False,2024-01-15
+OL000436,Manjunatha Medicals Sarjapur Road,Chemist,B,BT018,DS004,TS002,AS002,RS002,CL001,DB002,11,12.938113,77.706322,"No.196, Sarjapur Road, Bangalore",560037,13400.0,Active,False,2023-04-22
+OL000437,Venkateshwara Paan Corner Sarjapur Road,Paan Plus,C,BT018,DS004,TS002,AS002,RS002,CL001,DB002,12,12.935805,77.706431,"No.63, Sarjapur Road, Bangalore",560037,3855.0,Active,False,2023-03-11
+OL000438,Anand Kirana Sarjapur Road,Kirana,C,BT018,DS004,TS002,AS002,RS002,CL001,DB002,13,12.93589,77.705584,"No.17, Sarjapur Road, Bangalore",560037,2942.0,Active,False,2024-01-13
+OL000439,Royal Medicals Sarjapur Road,Chemist,C,BT018,DS004,TS002,AS002,RS002,CL001,DB002,14,12.937171,77.709492,"No.99, Sarjapur Road, Bangalore",560037,5970.0,Active,False,2025-09-12
+OL000440,Sri Balaji General Stores Sarjapur Road,General Store,B,BT018,DS004,TS002,AS002,RS002,CL001,DB002,15,12.94129,77.712136,"No.177, Sarjapur Road, Bangalore",560037,10573.0,Active,False,2023-07-20
+OL000441,Chamundi Paan Corner Sarjapur Road,Paan Plus,C,BT018,DS004,TS002,AS002,RS002,CL001,DB002,16,12.941885,77.710994,"No.53, Sarjapur Road, Bangalore",560037,2549.0,Active,False,2024-12-22
+OL000442,Mahalakshmi Medicals Sarjapur Road,Chemist,A,BT018,DS004,TS002,AS002,RS002,CL001,DB002,17,12.943202,77.709269,"No.48, Sarjapur Road, Bangalore",560037,33333.0,Active,False,2023-11-17
+OL000443,Murugan Paan Corner Sarjapur Road,Paan Plus,C,BT018,DS004,TS002,AS002,RS002,CL001,DB002,18,12.944505,77.710132,"No.16, Sarjapur Road, Bangalore",560037,6203.0,Active,False,2024-03-07
+OL000444,Sai Ram Kirana Sarjapur Road,Kirana,B,BT018,DS004,TS002,AS002,RS002,CL001,DB002,19,12.94555,77.708194,"No.147, Sarjapur Road, Bangalore",560037,12991.0,Active,False,2024-07-17
+OL000445,Annapoorna Kirana Sarjapur Road,Kirana,C,BT018,DS004,TS002,AS002,RS002,CL001,DB002,20,12.943582,77.707671,"No.109, Sarjapur Road, Bangalore",560037,3934.0,Active,False,2025-06-13
+OL000446,Vinayaka General Stores Sarjapur Road,General Store,B,BT018,DS004,TS002,AS002,RS002,CL001,DB002,21,12.948132,77.709473,"No.97, Sarjapur Road, Bangalore",560037,17014.0,Active,False,2023-10-22
+OL000447,Basava General Stores Sarjapur Road,General Store,B,BT018,DS004,TS002,AS002,RS002,CL001,DB002,22,12.951391,77.709787,"No.55, Sarjapur Road, Bangalore",560037,13009.0,Active,False,2025-12-18
+OL000448,New Krishna General Stores Sarjapur Road,General Store,C,BT018,DS004,TS002,AS002,RS002,CL001,DB002,23,12.952289,77.707239,"No.58, Sarjapur Road, Bangalore",560037,4280.0,Active,False,2024-03-08
+OL000449,Namma General Stores Sarjapur Road,General Store,C,BT018,DS004,TS002,AS002,RS002,CL001,DB002,24,12.949296,77.712947,"No.9, Sarjapur Road, Bangalore",560037,4253.0,Active,False,2024-07-17
+OL000450,Bharat Kirana Sarjapur Road,Kirana,B,BT018,DS004,TS002,AS002,RS002,CL001,DB002,25,12.947869,77.716204,"No.200, Sarjapur Road, Bangalore",560037,9852.0,Active,False,2025-04-09
+OL000451,Bharat Medicals Outer Ring Road,Chemist,C,BT019,DS004,TS002,AS002,RS002,CL001,DB002,1,12.950709,77.693228,"No.197, Outer Ring Road, Bangalore",560037,4280.0,Active,False,2024-08-10
+OL000452,Nandini Paan Corner Outer Ring Road,Paan Plus,C,BT019,DS004,TS002,AS002,RS002,CL001,DB002,2,12.951761,77.691223,"No.195, Outer Ring Road, Bangalore",560037,4140.0,Active,False,2023-10-14
+OL000453,Gowda Kirana Outer Ring Road,Kirana,C,BT019,DS004,TS002,AS002,RS002,CL001,DB002,3,12.948493,77.689927,"No.87, Outer Ring Road, Bangalore",560037,3620.0,Active,False,2024-02-04
+OL000454,Royal General Stores Outer Ring Road,General Store,A,BT019,DS004,TS002,AS002,RS002,CL001,DB002,4,12.947129,77.69071,"No.172, Outer Ring Road, Bangalore",560037,34872.0,Active,False,2025-05-02
+OL000455,Sapthagiri Medicals Outer Ring Road,Chemist,C,BT019,DS004,TS002,AS002,RS002,CL001,DB002,5,12.945837,77.690853,"No.197, Outer Ring Road, Bangalore",560037,6703.0,Active,False,2024-03-13
+OL000456,Srinivasa Mart Outer Ring Road,Supermarket,C,BT019,DS004,TS002,AS002,RS002,CL001,DB002,6,12.944423,77.690534,"No.94, Outer Ring Road, Bangalore",560037,5621.0,Active,False,2023-06-12
+OL000457,Mahalakshmi Paan Corner Outer Ring Road,Paan Plus,B,BT019,DS004,TS002,AS002,RS002,CL001,DB002,7,12.944228,77.690915,"No.90, Outer Ring Road, Bangalore",560037,8692.0,Active,False,2023-04-12
+OL000458,Namma Bakery Outer Ring Road,Bakery,B,BT019,DS004,TS002,AS002,RS002,CL001,DB002,8,12.943457,77.691031,"No.189, Outer Ring Road, Bangalore",560037,15114.0,Active,False,2025-09-25
+OL000459,Annapoorna General Stores Outer Ring Road,General Store,C,BT019,DS004,TS002,AS002,RS002,CL001,DB002,9,12.944082,77.692423,"No.40, Outer Ring Road, Bangalore",560037,2358.0,Active,False,2025-07-07
+OL000460,Sai Ram Kirana Outer Ring Road,Kirana,C,BT019,DS004,TS002,AS002,RS002,CL001,DB002,10,12.946981,77.693232,"No.189, Outer Ring Road, Bangalore",560037,6786.0,Active,False,2024-12-11
+OL000461,Murugan Bakery Outer Ring Road,Bakery,B,BT019,DS004,TS002,AS002,RS002,CL001,DB002,11,12.941305,77.694137,"No.175, Outer Ring Road, Bangalore",560037,15373.0,Active,False,2023-05-04
+OL000462,Raghavendra Kirana Outer Ring Road,Kirana,B,BT019,DS004,TS002,AS002,RS002,CL001,DB002,12,12.936955,77.690554,"No.22, Outer Ring Road, Bangalore",560037,15849.0,Active,False,2025-04-26
+OL000463,Basava General Stores Outer Ring Road,General Store,B,BT019,DS004,TS002,AS002,RS002,CL001,DB002,13,12.942052,77.687088,"No.162, Outer Ring Road, Bangalore",560037,9343.0,Active,False,2024-01-27
+OL000464,Vinayaka Medicals Outer Ring Road,Chemist,C,BT019,DS004,TS002,AS002,RS002,CL001,DB002,14,12.942221,77.683807,"No.4, Outer Ring Road, Bangalore",560037,4352.0,Active,False,2023-06-21
+OL000465,Om Shakti General Stores Outer Ring Road,General Store,B,BT019,DS004,TS002,AS002,RS002,CL001,DB002,15,12.942534,77.68299,"No.187, Outer Ring Road, Bangalore",560037,12201.0,Active,False,2023-03-02
+OL000466,Kaveri Kirana Outer Ring Road,Kirana,B,BT019,DS004,TS002,AS002,RS002,CL001,DB002,16,12.941562,77.681153,"No.128, Outer Ring Road, Bangalore",560037,7562.0,Active,False,2025-10-28
+OL000467,Manjunatha Mart Outer Ring Road,Supermarket,C,BT019,DS004,TS002,AS002,RS002,CL001,DB002,17,12.939425,77.680663,"No.134, Outer Ring Road, Bangalore",560037,5942.0,Active,False,2025-11-04
+OL000468,Sri Balaji Kirana Outer Ring Road,Kirana,C,BT019,DS004,TS002,AS002,RS002,CL001,DB002,18,12.944493,77.67988,"No.24, Outer Ring Road, Bangalore",560037,3369.0,Active,False,2023-10-04
+OL000469,Venkateshwara Kirana Outer Ring Road,Kirana,C,BT019,DS004,TS002,AS002,RS002,CL001,DB002,19,12.946476,77.679843,"No.157, Outer Ring Road, Bangalore",560037,5959.0,Active,False,2025-12-15
+OL000470,Anand Paan Corner Outer Ring Road,Paan Plus,B,BT019,DS004,TS002,AS002,RS002,CL001,DB002,20,12.946848,77.680593,"No.89, Outer Ring Road, Bangalore",560037,15446.0,Active,False,2024-04-15
+OL000471,Chamundi Kirana Outer Ring Road,Kirana,A,BT019,DS004,TS002,AS002,RS002,CL001,DB002,21,12.945996,77.685641,"No.131, Outer Ring Road, Bangalore",560037,28661.0,Active,False,2024-08-13
+OL000472,New Krishna Kirana Outer Ring Road,Kirana,B,BT019,DS004,TS002,AS002,RS002,CL001,DB002,22,12.946465,77.685921,"No.85, Outer Ring Road, Bangalore",560037,13382.0,Active,False,2024-07-25
+OL000473,Ganesha Bakery Outer Ring Road,Bakery,A,BT019,DS004,TS002,AS002,RS002,CL001,DB002,23,12.948633,77.686133,"No.115, Outer Ring Road, Bangalore",560037,27190.0,Active,False,2023-01-07
+OL000474,Lakshmi Kirana Outer Ring Road,Kirana,A,BT019,DS004,TS002,AS002,RS002,CL001,DB002,24,12.949085,77.687603,"No.116, Outer Ring Road, Bangalore",560037,30942.0,Active,False,2024-10-25
+OL000475,Shree Durga Paan Corner Outer Ring Road,Paan Plus,C,BT019,DS004,TS002,AS002,RS002,CL001,DB002,25,12.950724,77.685378,"No.159, Outer Ring Road, Bangalore",560037,3033.0,Active,False,2025-11-03
+OL000476,Basava Medicals Haralur Road,Chemist,C,BT020,DS004,TS002,AS002,RS002,CL001,DB002,1,12.960931,77.68428,"No.103, Haralur Road, Bangalore",560037,6922.0,Active,False,2023-01-16
+OL000477,Annapoorna Mart Haralur Road,Supermarket,B,BT020,DS004,TS002,AS002,RS002,CL001,DB002,2,12.962224,77.681761,"No.24, Haralur Road, Bangalore",560037,7289.0,Active,False,2024-10-26
+OL000478,Bharat Bakery Haralur Road,Bakery,C,BT020,DS004,TS002,AS002,RS002,CL001,DB002,3,12.96397,77.683658,"No.15, Haralur Road, Bangalore",560037,4310.0,Active,False,2025-12-28
+OL000479,Mahalakshmi Kirana Haralur Road,Kirana,B,BT020,DS004,TS002,AS002,RS002,CL001,DB002,4,12.964712,77.682971,"No.171, Haralur Road, Bangalore",560037,17939.0,Active,False,2023-09-26
+OL000480,Royal Kirana Haralur Road,Kirana,C,BT020,DS004,TS002,AS002,RS002,CL001,DB002,5,12.9647,77.684395,"No.77, Haralur Road, Bangalore",560037,5265.0,Active,False,2024-10-23
+OL000481,Manjunatha General Stores Haralur Road,General Store,B,BT020,DS004,TS002,AS002,RS002,CL001,DB002,6,12.967142,77.683804,"No.136, Haralur Road, Bangalore",560037,15458.0,Active,False,2025-02-27
+OL000482,New Krishna Kirana Haralur Road,Kirana,C,BT020,DS004,TS002,AS002,RS002,CL001,DB002,7,12.966778,77.680694,"No.6, Haralur Road, Bangalore",560037,6214.0,Active,False,2024-10-01
+OL000483,Sapthagiri General Stores Haralur Road,General Store,C,BT020,DS004,TS002,AS002,RS002,CL001,DB002,8,12.964336,77.676281,"No.86, Haralur Road, Bangalore",560037,3055.0,Active,False,2025-10-23
+OL000484,Om Shakti Kirana Haralur Road,Kirana,B,BT020,DS004,TS002,AS002,RS002,CL001,DB002,9,12.96302,77.673841,"No.84, Haralur Road, Bangalore",560037,7318.0,Active,False,2025-06-21
+OL000485,Venkateshwara Medicals Haralur Road,Chemist,B,BT020,DS004,TS002,AS002,RS002,CL001,DB002,10,12.96472,77.672723,"No.50, Haralur Road, Bangalore",560037,15241.0,Active,False,2024-02-01
+OL000486,Anand Medicals Haralur Road,Chemist,C,BT020,DS004,TS002,AS002,RS002,CL001,DB002,11,12.966676,77.671791,"No.86, Haralur Road, Bangalore",560037,3641.0,Active,False,2023-11-14
+OL000487,Gowda General Stores Haralur Road,General Store,A,BT020,DS004,TS002,AS002,RS002,CL001,DB002,12,12.968705,77.673831,"No.121, Haralur Road, Bangalore",560037,33834.0,Active,False,2023-10-13
+OL000488,Namma Kirana Haralur Road,Kirana,C,BT020,DS004,TS002,AS002,RS002,CL001,DB002,13,12.968995,77.674994,"No.56, Haralur Road, Bangalore",560037,4785.0,Active,False,2023-07-26
+OL000489,Chamundi Kirana Haralur Road,Kirana,C,BT020,DS004,TS002,AS002,RS002,CL001,DB002,14,12.970823,77.675421,"No.97, Haralur Road, Bangalore",560037,2366.0,Active,False,2024-08-03
+OL000490,Sai Ram Bakery Haralur Road,Bakery,A,BT020,DS004,TS002,AS002,RS002,CL001,DB002,15,12.972202,77.675471,"No.39, Haralur Road, Bangalore",560037,21575.0,Active,False,2025-06-09
+OL000491,Nandini General Stores Haralur Road,General Store,A,BT020,DS004,TS002,AS002,RS002,CL001,DB002,16,12.972087,77.676683,"No.200, Haralur Road, Bangalore",560037,30564.0,Active,False,2023-10-07
+OL000492,Murugan Bakery Haralur Road,Bakery,C,BT020,DS004,TS002,AS002,RS002,CL001,DB002,17,12.96146,77.678332,"No.10, Haralur Road, Bangalore",560037,6481.0,Active,False,2025-01-21
+OL000493,Kaveri General Stores Haralur Road,General Store,B,BT020,DS004,TS002,AS002,RS002,CL001,DB002,18,12.959504,77.677968,"No.115, Haralur Road, Bangalore",560037,9787.0,Active,False,2025-06-28
+OL000494,Srinivasa Paan Corner Haralur Road,Paan Plus,B,BT020,DS004,TS002,AS002,RS002,CL001,DB002,19,12.960851,77.675533,"No.39, Haralur Road, Bangalore",560037,7916.0,Active,False,2023-09-03
+OL000495,Shree Durga General Stores Haralur Road,General Store,A,BT020,DS004,TS002,AS002,RS002,CL001,DB002,20,12.958662,77.674326,"No.173, Haralur Road, Bangalore",560037,18139.0,Active,False,2024-07-01
+OL000496,Raghavendra Medicals Haralur Road,Chemist,C,BT020,DS004,TS002,AS002,RS002,CL001,DB002,21,12.958363,77.681959,"No.20, Haralur Road, Bangalore",560037,2748.0,Active,False,2025-09-14
+OL000497,Vinayaka Medicals Haralur Road,Chemist,C,BT020,DS004,TS002,AS002,RS002,CL001,DB002,22,12.957191,77.683103,"No.138, Haralur Road, Bangalore",560037,2519.0,Active,False,2024-04-03
+OL000498,Ganesha Bakery Haralur Road,Bakery,C,BT020,DS004,TS002,AS002,RS002,CL001,DB002,23,12.956589,77.683367,"No.114, Haralur Road, Bangalore",560037,6737.0,Active,False,2023-07-06
+OL000499,Lakshmi Kirana Haralur Road,Kirana,B,BT020,DS004,TS002,AS002,RS002,CL001,DB002,24,12.95644,77.683273,"No.80, Haralur Road, Bangalore",560037,17557.0,Active,False,2024-06-27
+OL000500,Sri Balaji Mart Haralur Road,Supermarket,B,BT020,DS004,TS002,AS002,RS002,CL001,DB002,25,12.967246,77.686959,"No.190, Haralur Road, Bangalore",560037,12778.0,Active,False,2025-11-19
+OL000501,Annapoorna General Stores Jayanagar 4th Block,General Store,C,BT021,DS005,TS003,AS003,RS003,CL002,DB003,1,12.934425,77.591159,"No.133, Jayanagar 4th Block, Bangalore",560041,2098.0,Active,False,2025-02-11
+OL000502,Sapthagiri Bakery Jayanagar 4th Block,Bakery,C,BT021,DS005,TS003,AS003,RS003,CL002,DB003,2,12.935903,77.588859,"No.91, Jayanagar 4th Block, Bangalore",560041,2134.0,Active,False,2025-07-28
+OL000503,Gowda Mart Jayanagar 4th Block,Supermarket,C,BT021,DS005,TS003,AS003,RS003,CL002,DB003,3,12.938503,77.588336,"No.130, Jayanagar 4th Block, Bangalore",560041,3884.0,Active,False,2023-10-10
+OL000504,Kaveri Mart Jayanagar 4th Block,Supermarket,B,BT021,DS005,TS003,AS003,RS003,CL002,DB003,4,12.938961,77.589873,"No.71, Jayanagar 4th Block, Bangalore",560041,13439.0,Active,False,2024-02-11
+OL000505,Anand Kirana Jayanagar 4th Block,Kirana,C,BT021,DS005,TS003,AS003,RS003,CL002,DB003,5,12.941479,77.591676,"No.193, Jayanagar 4th Block, Bangalore",560041,5276.0,Active,False,2024-04-27
+OL000506,New Krishna Kirana Jayanagar 4th Block,Kirana,C,BT021,DS005,TS003,AS003,RS003,CL002,DB003,6,12.941811,77.591614,"No.93, Jayanagar 4th Block, Bangalore",560041,4285.0,Active,False,2024-04-12
+OL000507,Manjunatha Kirana Jayanagar 4th Block,Kirana,B,BT021,DS005,TS003,AS003,RS003,CL002,DB003,7,12.942588,77.593343,"No.52, Jayanagar 4th Block, Bangalore",560041,12044.0,Active,False,2023-08-13
+OL000508,Vinayaka General Stores Jayanagar 4th Block,General Store,B,BT021,DS005,TS003,AS003,RS003,CL002,DB003,8,12.942445,77.594826,"No.94, Jayanagar 4th Block, Bangalore",560041,15588.0,Active,False,2023-05-22
+OL000509,Murugan General Stores Jayanagar 4th Block,General Store,A,BT021,DS005,TS003,AS003,RS003,CL002,DB003,9,12.942101,77.596272,"No.93, Jayanagar 4th Block, Bangalore",560041,34892.0,Active,False,2024-10-27
+OL000510,Mahalakshmi General Stores Jayanagar 4th Block,General Store,C,BT021,DS005,TS003,AS003,RS003,CL002,DB003,10,12.939588,77.595449,"No.145, Jayanagar 4th Block, Bangalore",560041,6070.0,Active,False,2024-10-23
+OL000511,Bharat Kirana Jayanagar 4th Block,Kirana,B,BT021,DS005,TS003,AS003,RS003,CL002,DB003,11,12.938222,77.593661,"No.199, Jayanagar 4th Block, Bangalore",560041,7774.0,Active,False,2023-10-24
+OL000512,Srinivasa Kirana Jayanagar 4th Block,Kirana,C,BT021,DS005,TS003,AS003,RS003,CL002,DB003,12,12.936917,77.596875,"No.166, Jayanagar 4th Block, Bangalore",560041,3902.0,Active,False,2023-08-15
+OL000513,Lakshmi General Stores Jayanagar 4th Block,General Store,B,BT021,DS005,TS003,AS003,RS003,CL002,DB003,13,12.936566,77.59684,"No.162, Jayanagar 4th Block, Bangalore",560041,9453.0,Active,False,2025-04-07
+OL000514,Sri Balaji Kirana Jayanagar 4th Block,Kirana,C,BT021,DS005,TS003,AS003,RS003,CL002,DB003,14,12.941082,77.60272,"No.86, Jayanagar 4th Block, Bangalore",560041,5853.0,Active,False,2024-04-26
+OL000515,Shree Durga Kirana Jayanagar 4th Block,Kirana,C,BT021,DS005,TS003,AS003,RS003,CL002,DB003,15,12.943353,77.600399,"No.61, Jayanagar 4th Block, Bangalore",560041,2199.0,Active,False,2023-08-26
+OL000516,Basava General Stores Jayanagar 4th Block,General Store,C,BT021,DS005,TS003,AS003,RS003,CL002,DB003,16,12.944695,77.598234,"No.192, Jayanagar 4th Block, Bangalore",560041,5754.0,Active,False,2023-08-22
+OL000517,Chamundi Kirana Jayanagar 4th Block,Kirana,B,BT021,DS005,TS003,AS003,RS003,CL002,DB003,17,12.945612,77.599018,"No.99, Jayanagar 4th Block, Bangalore",560041,9884.0,Active,False,2023-12-19
+OL000518,Namma Medicals Jayanagar 4th Block,Chemist,B,BT021,DS005,TS003,AS003,RS003,CL002,DB003,18,12.948549,77.597062,"No.77, Jayanagar 4th Block, Bangalore",560041,11333.0,Active,False,2024-01-08
+OL000519,Raghavendra General Stores Jayanagar 4th Block,General Store,C,BT021,DS005,TS003,AS003,RS003,CL002,DB003,19,12.948944,77.596061,"No.41, Jayanagar 4th Block, Bangalore",560041,2295.0,Active,False,2024-05-22
+OL000520,Om Shakti Bakery Jayanagar 4th Block,Bakery,C,BT021,DS005,TS003,AS003,RS003,CL002,DB003,20,12.948385,77.593845,"No.171, Jayanagar 4th Block, Bangalore",560041,5469.0,Active,False,2024-02-04
+OL000521,Royal Medicals Jayanagar 4th Block,Chemist,A,BT021,DS005,TS003,AS003,RS003,CL002,DB003,21,12.947072,77.592691,"No.45, Jayanagar 4th Block, Bangalore",560041,19065.0,Active,False,2023-06-08
+OL000522,Nandini General Stores Jayanagar 4th Block,General Store,A,BT021,DS005,TS003,AS003,RS003,CL002,DB003,22,12.947843,77.590794,"No.47, Jayanagar 4th Block, Bangalore",560041,32304.0,Active,False,2025-10-06
+OL000523,Venkateshwara Kirana Jayanagar 4th Block,Kirana,B,BT021,DS005,TS003,AS003,RS003,CL002,DB003,23,12.949822,77.590787,"No.71, Jayanagar 4th Block, Bangalore",560041,13882.0,Active,False,2023-01-24
+OL000524,Ganesha General Stores Jayanagar 4th Block,General Store,A,BT021,DS005,TS003,AS003,RS003,CL002,DB003,24,12.944059,77.589461,"No.112, Jayanagar 4th Block, Bangalore",560041,30627.0,Active,False,2024-01-15
+OL000525,Sai Ram General Stores Jayanagar 4th Block,General Store,B,BT021,DS005,TS003,AS003,RS003,CL002,DB003,25,12.941074,77.585683,"No.191, Jayanagar 4th Block, Bangalore",560041,12461.0,Active,False,2025-11-19
+OL000526,Chamundi Kirana BTM 1st Stage,Kirana,B,BT022,DS005,TS003,AS003,RS003,CL002,DB003,1,12.927086,77.60359,"No.90, BTM 1st Stage, Bangalore",560041,14738.0,Active,False,2025-09-03
+OL000527,Om Shakti Paan Corner BTM 1st Stage,Paan Plus,B,BT022,DS005,TS003,AS003,RS003,CL002,DB003,2,12.92859,77.603956,"No.57, BTM 1st Stage, Bangalore",560041,11704.0,Active,False,2025-09-16
+OL000528,Srinivasa Kirana BTM 1st Stage,Kirana,C,BT022,DS005,TS003,AS003,RS003,CL002,DB003,3,12.9301,77.604061,"No.31, BTM 1st Stage, Bangalore",560041,4165.0,Active,False,2025-11-12
+OL000529,Basava General Stores BTM 1st Stage,General Store,A,BT022,DS005,TS003,AS003,RS003,CL002,DB003,4,12.930791,77.604017,"No.121, BTM 1st Stage, Bangalore",560041,27202.0,Active,False,2024-03-04
+OL000530,Vinayaka Medicals BTM 1st Stage,Chemist,C,BT022,DS005,TS003,AS003,RS003,CL002,DB003,5,12.932689,77.604681,"No.193, BTM 1st Stage, Bangalore",560041,3059.0,Active,False,2023-12-19
+OL000531,Nandini Mart BTM 1st Stage,Supermarket,C,BT022,DS005,TS003,AS003,RS003,CL002,DB003,6,12.933634,77.604006,"No.121, BTM 1st Stage, Bangalore",560041,6353.0,Active,False,2023-09-19
+OL000532,Anand General Stores BTM 1st Stage,General Store,B,BT022,DS005,TS003,AS003,RS003,CL002,DB003,7,12.93718,77.604862,"No.183, BTM 1st Stage, Bangalore",560041,9204.0,Active,False,2025-06-02
+OL000533,Raghavendra Kirana BTM 1st Stage,Kirana,C,BT022,DS005,TS003,AS003,RS003,CL002,DB003,8,12.931894,77.610883,"No.110, BTM 1st Stage, Bangalore",560041,2136.0,Active,False,2024-08-05
+OL000534,Namma General Stores BTM 1st Stage,General Store,C,BT022,DS005,TS003,AS003,RS003,CL002,DB003,9,12.930535,77.609701,"No.147, BTM 1st Stage, Bangalore",560041,6956.0,Active,False,2025-05-10
+OL000535,Gowda Kirana BTM 1st Stage,Kirana,C,BT022,DS005,TS003,AS003,RS003,CL002,DB003,10,12.929567,77.612096,"No.3, BTM 1st Stage, Bangalore",560041,3549.0,Active,False,2025-05-19
+OL000536,Annapoorna General Stores BTM 1st Stage,General Store,C,BT022,DS005,TS003,AS003,RS003,CL002,DB003,11,12.931605,77.614294,"No.118, BTM 1st Stage, Bangalore",560041,5463.0,Active,False,2023-12-27
+OL000537,Murugan General Stores BTM 1st Stage,General Store,A,BT022,DS005,TS003,AS003,RS003,CL002,DB003,12,12.930403,77.61567,"No.30, BTM 1st Stage, Bangalore",560041,28032.0,Active,False,2024-07-17
+OL000538,Sai Ram Paan Corner BTM 1st Stage,Paan Plus,B,BT022,DS005,TS003,AS003,RS003,CL002,DB003,13,12.930357,77.61647,"No.173, BTM 1st Stage, Bangalore",560041,7755.0,Active,False,2025-04-16
+OL000539,Venkateshwara General Stores BTM 1st Stage,General Store,A,BT022,DS005,TS003,AS003,RS003,CL002,DB003,14,12.928679,77.615958,"No.156, BTM 1st Stage, Bangalore",560041,28128.0,Active,False,2023-12-10
+OL000540,New Krishna Paan Corner BTM 1st Stage,Paan Plus,B,BT022,DS005,TS003,AS003,RS003,CL002,DB003,15,12.927017,77.617076,"No.36, BTM 1st Stage, Bangalore",560041,12234.0,Active,False,2025-11-17
+OL000541,Kaveri Paan Corner BTM 1st Stage,Paan Plus,C,BT022,DS005,TS003,AS003,RS003,CL002,DB003,16,12.927042,77.618223,"No.1, BTM 1st Stage, Bangalore",560041,4464.0,Active,False,2023-12-10
+OL000542,Shree Durga Kirana BTM 1st Stage,Kirana,C,BT022,DS005,TS003,AS003,RS003,CL002,DB003,17,12.924079,77.616392,"No.60, BTM 1st Stage, Bangalore",560041,5056.0,Active,False,2025-11-16
+OL000543,Mahalakshmi General Stores BTM 1st Stage,General Store,B,BT022,DS005,TS003,AS003,RS003,CL002,DB003,18,12.923846,77.607203,"No.186, BTM 1st Stage, Bangalore",560041,17821.0,Active,False,2023-03-16
+OL000544,Bharat Bakery BTM 1st Stage,Bakery,B,BT022,DS005,TS003,AS003,RS003,CL002,DB003,19,12.924197,77.605433,"No.112, BTM 1st Stage, Bangalore",560041,7604.0,Active,False,2025-07-21
+OL000545,Sri Balaji Paan Corner BTM 1st Stage,Paan Plus,B,BT022,DS005,TS003,AS003,RS003,CL002,DB003,20,12.926939,77.60533,"No.10, BTM 1st Stage, Bangalore",560041,10642.0,Active,False,2025-09-16
+OL000546,Sapthagiri Kirana BTM 1st Stage,Kirana,B,BT022,DS005,TS003,AS003,RS003,CL002,DB003,21,12.934899,77.612657,"No.194, BTM 1st Stage, Bangalore",560041,13193.0,Active,False,2024-03-27
+OL000547,Lakshmi Bakery BTM 1st Stage,Bakery,A,BT022,DS005,TS003,AS003,RS003,CL002,DB003,22,12.934901,77.614742,"No.170, BTM 1st Stage, Bangalore",560041,34386.0,Active,False,2024-06-19
+OL000548,Ganesha Bakery BTM 1st Stage,Bakery,C,BT022,DS005,TS003,AS003,RS003,CL002,DB003,23,12.934819,77.617267,"No.36, BTM 1st Stage, Bangalore",560041,3425.0,Active,False,2024-06-17
+OL000549,Manjunatha Bakery BTM 1st Stage,Bakery,C,BT022,DS005,TS003,AS003,RS003,CL002,DB003,24,12.937684,77.614441,"No.146, BTM 1st Stage, Bangalore",560041,2072.0,Active,False,2023-08-26
+OL000550,Royal General Stores BTM 1st Stage,General Store,C,BT022,DS005,TS003,AS003,RS003,CL002,DB003,25,12.93694,77.613046,"No.129, BTM 1st Stage, Bangalore",560041,5740.0,Active,False,2024-04-14
+OL000551,Nandini Bakery Banashankari 2nd Stage,Bakery,C,BT023,DS005,TS003,AS003,RS003,CL002,DB003,1,12.917516,77.603408,"No.119, Banashankari 2nd Stage, Bangalore",560041,3035.0,Active,False,2025-08-05
+OL000552,Sai Ram Kirana Banashankari 2nd Stage,Kirana,B,BT023,DS005,TS003,AS003,RS003,CL002,DB003,2,12.913647,77.600914,"No.179, Banashankari 2nd Stage, Bangalore",560041,10848.0,Active,False,2025-10-17
+OL000553,Raghavendra Kirana Banashankari 2nd Stage,Kirana,C,BT023,DS005,TS003,AS003,RS003,CL002,DB003,3,12.911978,77.600967,"No.176, Banashankari 2nd Stage, Bangalore",560041,6891.0,Active,False,2024-03-16
+OL000554,Om Shakti General Stores Banashankari 2nd Stage,General Store,C,BT023,DS005,TS003,AS003,RS003,CL002,DB003,4,12.91044,77.600577,"No.9, Banashankari 2nd Stage, Bangalore",560041,2208.0,Active,False,2024-09-23
+OL000555,Sapthagiri Kirana Banashankari 2nd Stage,Kirana,C,BT023,DS005,TS003,AS003,RS003,CL002,DB003,5,12.909703,77.600346,"No.81, Banashankari 2nd Stage, Bangalore",560041,6735.0,Active,False,2024-12-07
+OL000556,Venkateshwara General Stores Banashankari 2nd Stage,General Store,B,BT023,DS005,TS003,AS003,RS003,CL002,DB003,6,12.911211,77.602716,"No.13, Banashankari 2nd Stage, Bangalore",560041,11727.0,Active,False,2024-12-02
+OL000557,Murugan Mart Banashankari 2nd Stage,Supermarket,A,BT023,DS005,TS003,AS003,RS003,CL002,DB003,7,12.912032,77.602925,"No.99, Banashankari 2nd Stage, Bangalore",560041,33384.0,Active,False,2023-07-22
+OL000558,Namma General Stores Banashankari 2nd Stage,General Store,C,BT023,DS005,TS003,AS003,RS003,CL002,DB003,8,12.907642,77.603025,"No.148, Banashankari 2nd Stage, Bangalore",560041,5643.0,Active,False,2025-10-07
+OL000559,Lakshmi Kirana Banashankari 2nd Stage,Kirana,C,BT023,DS005,TS003,AS003,RS003,CL002,DB003,9,12.907513,77.604549,"No.146, Banashankari 2nd Stage, Bangalore",560041,5051.0,Active,False,2024-02-22
+OL000560,Gowda Kirana Banashankari 2nd Stage,Kirana,A,BT023,DS005,TS003,AS003,RS003,CL002,DB003,10,12.907813,77.60576,"No.180, Banashankari 2nd Stage, Bangalore",560041,24698.0,Active,False,2024-10-21
+OL000561,Kaveri Mart Banashankari 2nd Stage,Supermarket,B,BT023,DS005,TS003,AS003,RS003,CL002,DB003,11,12.906564,77.609088,"No.180, Banashankari 2nd Stage, Bangalore",560041,8824.0,Active,False,2023-12-28
+OL000562,Bharat Mart Banashankari 2nd Stage,Supermarket,C,BT023,DS005,TS003,AS003,RS003,CL002,DB003,12,12.908995,77.609328,"No.60, Banashankari 2nd Stage, Bangalore",560041,6954.0,Active,False,2023-07-02
+OL000563,Chamundi Kirana Banashankari 2nd Stage,Kirana,C,BT023,DS005,TS003,AS003,RS003,CL002,DB003,13,12.907736,77.612678,"No.20, Banashankari 2nd Stage, Bangalore",560041,2857.0,Active,False,2023-01-27
+OL000564,Mahalakshmi General Stores Banashankari 2nd Stage,General Store,B,BT023,DS005,TS003,AS003,RS003,CL002,DB003,14,12.910481,77.612669,"No.5, Banashankari 2nd Stage, Bangalore",560041,12920.0,Active,False,2024-09-07
+OL000565,Royal Mart Banashankari 2nd Stage,Supermarket,B,BT023,DS005,TS003,AS003,RS003,CL002,DB003,15,12.915587,77.610994,"No.5, Banashankari 2nd Stage, Bangalore",560041,12279.0,Active,False,2024-01-21
+OL000566,Ganesha Medicals Banashankari 2nd Stage,Chemist,B,BT023,DS005,TS003,AS003,RS003,CL002,DB003,16,12.91597,77.610965,"No.151, Banashankari 2nd Stage, Bangalore",560041,15736.0,Active,False,2024-02-17
+OL000567,Basava Paan Corner Banashankari 2nd Stage,Paan Plus,A,BT023,DS005,TS003,AS003,RS003,CL002,DB003,17,12.913971,77.598828,"No.19, Banashankari 2nd Stage, Bangalore",560041,18364.0,Active,False,2025-10-14
+OL000568,Sri Balaji Kirana Banashankari 2nd Stage,Kirana,B,BT023,DS005,TS003,AS003,RS003,CL002,DB003,18,12.912532,77.598137,"No.127, Banashankari 2nd Stage, Bangalore",560041,17318.0,Active,False,2023-08-22
+OL000569,New Krishna Kirana Banashankari 2nd Stage,Kirana,B,BT023,DS005,TS003,AS003,RS003,CL002,DB003,19,12.912674,77.596631,"No.85, Banashankari 2nd Stage, Bangalore",560041,12016.0,Active,False,2023-04-15
+OL000570,Anand Kirana Banashankari 2nd Stage,Kirana,C,BT023,DS005,TS003,AS003,RS003,CL002,DB003,20,12.910624,77.59543,"No.6, Banashankari 2nd Stage, Bangalore",560041,2230.0,Active,False,2025-02-15
+OL000571,Shree Durga Kirana Banashankari 2nd Stage,Kirana,C,BT023,DS005,TS003,AS003,RS003,CL002,DB003,21,12.909328,77.595578,"No.77, Banashankari 2nd Stage, Bangalore",560041,5223.0,Active,False,2024-01-23
+OL000572,Srinivasa Kirana Banashankari 2nd Stage,Kirana,C,BT023,DS005,TS003,AS003,RS003,CL002,DB003,22,12.907699,77.595917,"No.89, Banashankari 2nd Stage, Bangalore",560041,5805.0,Active,False,2023-12-16
+OL000573,Annapoorna Kirana Banashankari 2nd Stage,Kirana,A,BT023,DS005,TS003,AS003,RS003,CL002,DB003,23,12.903552,77.601045,"No.119, Banashankari 2nd Stage, Bangalore",560041,23726.0,Active,False,2024-06-14
+OL000574,Vinayaka Medicals Banashankari 2nd Stage,Chemist,C,BT023,DS005,TS003,AS003,RS003,CL002,DB003,24,12.904005,77.606113,"No.182, Banashankari 2nd Stage, Bangalore",560041,3355.0,Active,False,2025-09-24
+OL000575,Manjunatha Kirana Banashankari 2nd Stage,Kirana,B,BT023,DS005,TS003,AS003,RS003,CL002,DB003,25,12.90373,77.607936,"No.192, Banashankari 2nd Stage, Bangalore",560041,13292.0,Active,False,2024-06-01
+OL000576,Srinivasa Kirana JP Nagar 5th Phase,Kirana,C,BT024,DS005,TS003,AS003,RS003,CL002,DB003,1,12.918038,77.586605,"No.49, JP Nagar 5th Phase, Bangalore",560041,4205.0,Active,False,2025-12-16
+OL000577,Bharat Mart JP Nagar 5th Phase,Supermarket,A,BT024,DS005,TS003,AS003,RS003,CL002,DB003,2,12.918794,77.583814,"No.111, JP Nagar 5th Phase, Bangalore",560041,26530.0,Active,False,2025-12-10
+OL000578,Vinayaka Bakery JP Nagar 5th Phase,Bakery,C,BT024,DS005,TS003,AS003,RS003,CL002,DB003,3,12.915792,77.58304,"No.53, JP Nagar 5th Phase, Bangalore",560041,4601.0,Active,False,2025-06-28
+OL000579,Raghavendra Kirana JP Nagar 5th Phase,Kirana,B,BT024,DS005,TS003,AS003,RS003,CL002,DB003,4,12.915703,77.581889,"No.78, JP Nagar 5th Phase, Bangalore",560041,10527.0,Active,False,2024-03-05
+OL000580,Ganesha Kirana JP Nagar 5th Phase,Kirana,B,BT024,DS005,TS003,AS003,RS003,CL002,DB003,5,12.91403,77.583282,"No.127, JP Nagar 5th Phase, Bangalore",560041,11611.0,Active,False,2023-02-14
+OL000581,Chamundi Medicals JP Nagar 5th Phase,Chemist,A,BT024,DS005,TS003,AS003,RS003,CL002,DB003,6,12.914694,77.584414,"No.55, JP Nagar 5th Phase, Bangalore",560041,23366.0,Active,False,2023-02-07
+OL000582,Basava Kirana JP Nagar 5th Phase,Kirana,B,BT024,DS005,TS003,AS003,RS003,CL002,DB003,7,12.912634,77.588561,"No.14, JP Nagar 5th Phase, Bangalore",560041,11649.0,Active,False,2024-06-18
+OL000583,Nandini Bakery JP Nagar 5th Phase,Bakery,C,BT024,DS005,TS003,AS003,RS003,CL002,DB003,8,12.91029,77.586303,"No.184, JP Nagar 5th Phase, Bangalore",560041,2543.0,Active,False,2024-07-26
+OL000584,Lakshmi Paan Corner JP Nagar 5th Phase,Paan Plus,C,BT024,DS005,TS003,AS003,RS003,CL002,DB003,9,12.908528,77.585878,"No.41, JP Nagar 5th Phase, Bangalore",560041,5396.0,Active,False,2025-04-25
+OL000585,Anand Kirana JP Nagar 5th Phase,Kirana,C,BT024,DS005,TS003,AS003,RS003,CL002,DB003,10,12.908627,77.58986,"No.58, JP Nagar 5th Phase, Bangalore",560041,2139.0,Active,False,2024-10-05
+OL000586,Venkateshwara Kirana JP Nagar 5th Phase,Kirana,B,BT024,DS005,TS003,AS003,RS003,CL002,DB003,11,12.909319,77.59111,"No.124, JP Nagar 5th Phase, Bangalore",560041,16364.0,Active,False,2023-03-15
+OL000587,Mahalakshmi Paan Corner JP Nagar 5th Phase,Paan Plus,B,BT024,DS005,TS003,AS003,RS003,CL002,DB003,12,12.907731,77.591787,"No.173, JP Nagar 5th Phase, Bangalore",560041,8876.0,Active,False,2025-06-12
+OL000588,Om Shakti Kirana JP Nagar 5th Phase,Kirana,B,BT024,DS005,TS003,AS003,RS003,CL002,DB003,13,12.905876,77.590739,"No.166, JP Nagar 5th Phase, Bangalore",560041,8836.0,Active,False,2025-04-17
+OL000589,Shree Durga Kirana JP Nagar 5th Phase,Kirana,B,BT024,DS005,TS003,AS003,RS003,CL002,DB003,14,12.903933,77.584676,"No.147, JP Nagar 5th Phase, Bangalore",560041,13907.0,Active,False,2023-10-20
+OL000590,Sri Balaji General Stores JP Nagar 5th Phase,General Store,A,BT024,DS005,TS003,AS003,RS003,CL002,DB003,15,12.904714,77.577484,"No.1, JP Nagar 5th Phase, Bangalore",560041,34226.0,Active,False,2023-06-23
+OL000591,Gowda Medicals JP Nagar 5th Phase,Chemist,C,BT024,DS005,TS003,AS003,RS003,CL002,DB003,16,12.907707,77.577905,"No.124, JP Nagar 5th Phase, Bangalore",560041,3246.0,Active,False,2024-12-06
+OL000592,Namma Kirana JP Nagar 5th Phase,Kirana,B,BT024,DS005,TS003,AS003,RS003,CL002,DB003,17,12.907569,77.574652,"No.53, JP Nagar 5th Phase, Bangalore",560041,16563.0,Active,False,2024-01-07
+OL000593,New Krishna Medicals JP Nagar 5th Phase,Chemist,C,BT024,DS005,TS003,AS003,RS003,CL002,DB003,18,12.909033,77.574546,"No.106, JP Nagar 5th Phase, Bangalore",560041,2057.0,Active,False,2025-06-27
+OL000594,Murugan Kirana JP Nagar 5th Phase,Kirana,C,BT024,DS005,TS003,AS003,RS003,CL002,DB003,19,12.911575,77.576423,"No.97, JP Nagar 5th Phase, Bangalore",560041,3137.0,Active,False,2023-04-21
+OL000595,Sapthagiri Kirana JP Nagar 5th Phase,Kirana,C,BT024,DS005,TS003,AS003,RS003,CL002,DB003,20,12.912424,77.577514,"No.160, JP Nagar 5th Phase, Bangalore",560041,4306.0,Active,False,2025-05-22
+OL000596,Annapoorna Medicals JP Nagar 5th Phase,Chemist,C,BT024,DS005,TS003,AS003,RS003,CL002,DB003,21,12.913477,77.578081,"No.63, JP Nagar 5th Phase, Bangalore",560041,5312.0,Active,False,2025-12-24
+OL000597,Royal Paan Corner JP Nagar 5th Phase,Paan Plus,B,BT024,DS005,TS003,AS003,RS003,CL002,DB003,22,12.914617,77.579323,"No.31, JP Nagar 5th Phase, Bangalore",560041,8621.0,Active,False,2024-09-28
+OL000598,Kaveri General Stores JP Nagar 5th Phase,General Store,C,BT024,DS005,TS003,AS003,RS003,CL002,DB003,23,12.912494,77.580334,"No.9, JP Nagar 5th Phase, Bangalore",560041,2849.0,Active,False,2025-10-12
+OL000599,Manjunatha General Stores JP Nagar 5th Phase,General Store,C,BT024,DS005,TS003,AS003,RS003,CL002,DB003,24,12.917517,77.580638,"No.40, JP Nagar 5th Phase, Bangalore",560041,6725.0,Active,False,2025-09-09
+OL000600,Sai Ram Paan Corner JP Nagar 5th Phase,Paan Plus,A,BT024,DS005,TS003,AS003,RS003,CL002,DB003,25,12.914125,77.574908,"No.13, JP Nagar 5th Phase, Bangalore",560041,26521.0,Active,False,2023-11-20
+OL000601,Gowda Medicals Kumaraswamy Layout,Chemist,B,BT025,DS005,TS003,AS003,RS003,CL002,DB003,1,12.92768,77.584222,"No.60, Kumaraswamy Layout, Bangalore",560041,15485.0,Active,False,2024-10-07
+OL000602,Manjunatha Bakery Kumaraswamy Layout,Bakery,C,BT025,DS005,TS003,AS003,RS003,CL002,DB003,2,12.929346,77.582106,"No.126, Kumaraswamy Layout, Bangalore",560041,4365.0,Active,False,2024-06-19
+OL000603,Sapthagiri Bakery Kumaraswamy Layout,Bakery,B,BT025,DS005,TS003,AS003,RS003,CL002,DB003,3,12.928275,77.580743,"No.63, Kumaraswamy Layout, Bangalore",560041,11377.0,Active,False,2023-07-25
+OL000604,Sri Balaji Paan Corner Kumaraswamy Layout,Paan Plus,C,BT025,DS005,TS003,AS003,RS003,CL002,DB003,4,12.928321,77.578155,"No.150, Kumaraswamy Layout, Bangalore",560041,4538.0,Active,False,2023-11-08
+OL000605,Basava General Stores Kumaraswamy Layout,General Store,C,BT025,DS005,TS003,AS003,RS003,CL002,DB003,5,12.926167,77.576395,"No.152, Kumaraswamy Layout, Bangalore",560041,5113.0,Active,False,2023-08-15
+OL000606,Om Shakti Kirana Kumaraswamy Layout,Kirana,C,BT025,DS005,TS003,AS003,RS003,CL002,DB003,6,12.926288,77.575072,"No.25, Kumaraswamy Layout, Bangalore",560041,2356.0,Active,False,2025-04-24
+OL000607,Raghavendra Mart Kumaraswamy Layout,Supermarket,B,BT025,DS005,TS003,AS003,RS003,CL002,DB003,7,12.924754,77.573962,"No.167, Kumaraswamy Layout, Bangalore",560041,17444.0,Active,False,2025-02-18
+OL000608,Anand Bakery Kumaraswamy Layout,Bakery,B,BT025,DS005,TS003,AS003,RS003,CL002,DB003,8,12.922059,77.575195,"No.103, Kumaraswamy Layout, Bangalore",560041,17459.0,Active,False,2023-05-07
+OL000609,Mahalakshmi Bakery Kumaraswamy Layout,Bakery,A,BT025,DS005,TS003,AS003,RS003,CL002,DB003,9,12.924147,77.58038,"No.130, Kumaraswamy Layout, Bangalore",560041,24285.0,Active,False,2025-02-13
+OL000610,Bharat Medicals Kumaraswamy Layout,Chemist,A,BT025,DS005,TS003,AS003,RS003,CL002,DB003,10,12.925325,77.58297,"No.41, Kumaraswamy Layout, Bangalore",560041,23438.0,Active,False,2024-05-14
+OL000611,Srinivasa Mart Kumaraswamy Layout,Supermarket,C,BT025,DS005,TS003,AS003,RS003,CL002,DB003,11,12.931753,77.579379,"No.111, Kumaraswamy Layout, Bangalore",560041,2049.0,Active,False,2023-06-07
+OL000612,Chamundi General Stores Kumaraswamy Layout,General Store,C,BT025,DS005,TS003,AS003,RS003,CL002,DB003,12,12.932347,77.580643,"No.93, Kumaraswamy Layout, Bangalore",560041,5769.0,Active,False,2023-09-16
+OL000613,Lakshmi General Stores Kumaraswamy Layout,General Store,B,BT025,DS005,TS003,AS003,RS003,CL002,DB003,13,12.935056,77.580974,"No.122, Kumaraswamy Layout, Bangalore",560041,15390.0,Active,False,2024-07-21
+OL000614,Shree Durga Kirana Kumaraswamy Layout,Kirana,C,BT025,DS005,TS003,AS003,RS003,CL002,DB003,14,12.935418,77.582458,"No.38, Kumaraswamy Layout, Bangalore",560041,2516.0,Active,False,2024-05-02
+OL000615,Annapoorna Kirana Kumaraswamy Layout,Kirana,C,BT025,DS005,TS003,AS003,RS003,CL002,DB003,15,12.93677,77.583105,"No.168, Kumaraswamy Layout, Bangalore",560041,3572.0,Active,False,2023-03-08
+OL000616,Venkateshwara Medicals Kumaraswamy Layout,Chemist,A,BT025,DS005,TS003,AS003,RS003,CL002,DB003,16,12.933296,77.584172,"No.156, Kumaraswamy Layout, Bangalore",560041,30233.0,Active,False,2023-09-08
+OL000617,Murugan Bakery Kumaraswamy Layout,Bakery,C,BT025,DS005,TS003,AS003,RS003,CL002,DB003,17,12.933622,77.578091,"No.181, Kumaraswamy Layout, Bangalore",560041,4509.0,Active,False,2023-03-12
+OL000618,Ganesha General Stores Kumaraswamy Layout,General Store,C,BT025,DS005,TS003,AS003,RS003,CL002,DB003,18,12.933863,77.577981,"No.57, Kumaraswamy Layout, Bangalore",560041,3792.0,Active,False,2023-01-15
+OL000619,Vinayaka Kirana Kumaraswamy Layout,Kirana,B,BT025,DS005,TS003,AS003,RS003,CL002,DB003,19,12.931356,77.577463,"No.72, Kumaraswamy Layout, Bangalore",560041,14123.0,Active,False,2023-05-12
+OL000620,Namma Mart Kumaraswamy Layout,Supermarket,C,BT025,DS005,TS003,AS003,RS003,CL002,DB003,20,12.931158,77.575267,"No.182, Kumaraswamy Layout, Bangalore",560041,3622.0,Active,False,2023-05-20
+OL000621,Royal Medicals Kumaraswamy Layout,Chemist,A,BT025,DS005,TS003,AS003,RS003,CL002,DB003,21,12.93412,77.574033,"No.135, Kumaraswamy Layout, Bangalore",560041,29593.0,Active,False,2024-05-16
+OL000622,New Krishna Bakery Kumaraswamy Layout,Bakery,C,BT025,DS005,TS003,AS003,RS003,CL002,DB003,22,12.935997,77.575189,"No.190, Kumaraswamy Layout, Bangalore",560041,6596.0,Active,False,2024-06-14
+OL000623,Sai Ram Kirana Kumaraswamy Layout,Kirana,B,BT025,DS005,TS003,AS003,RS003,CL002,DB003,23,12.936422,77.570049,"No.125, Kumaraswamy Layout, Bangalore",560041,17567.0,Active,False,2024-11-09
+OL000624,Kaveri Kirana Kumaraswamy Layout,Kirana,B,BT025,DS005,TS003,AS003,RS003,CL002,DB003,24,12.930478,77.570361,"No.103, Kumaraswamy Layout, Bangalore",560041,15042.0,Active,False,2023-04-08
+OL000625,Nandini Kirana Kumaraswamy Layout,Kirana,B,BT025,DS005,TS003,AS003,RS003,CL002,DB003,25,12.929891,77.568771,"No.29, Kumaraswamy Layout, Bangalore",560041,13946.0,Active,False,2023-01-13
+OL000626,Venkateshwara General Stores Koramangala 5th Block,General Store,C,BT026,DS006,TS003,AS003,RS003,CL002,DB003,1,12.945478,77.620292,"No.132, Koramangala 5th Block, Bangalore",560034,4305.0,Active,False,2024-12-26
+OL000627,Ganesha Mart Koramangala 5th Block,Supermarket,B,BT026,DS006,TS003,AS003,RS003,CL002,DB003,2,12.947894,77.618999,"No.91, Koramangala 5th Block, Bangalore",560034,12072.0,Active,False,2024-06-15
+OL000628,New Krishna Kirana Koramangala 5th Block,Kirana,B,BT026,DS006,TS003,AS003,RS003,CL002,DB003,3,12.948019,77.618282,"No.186, Koramangala 5th Block, Bangalore",560034,12409.0,Active,False,2023-05-06
+OL000629,Srinivasa Paan Corner Koramangala 5th Block,Paan Plus,A,BT026,DS006,TS003,AS003,RS003,CL002,DB003,4,12.948425,77.61749,"No.69, Koramangala 5th Block, Bangalore",560034,18405.0,Active,False,2025-06-21
+OL000630,Murugan Bakery Koramangala 5th Block,Bakery,C,BT026,DS006,TS003,AS003,RS003,CL002,DB003,5,12.954175,77.617798,"No.129, Koramangala 5th Block, Bangalore",560034,5277.0,Active,False,2024-01-15
+OL000631,Mahalakshmi Medicals Koramangala 5th Block,Chemist,C,BT026,DS006,TS003,AS003,RS003,CL002,DB003,6,12.955289,77.618361,"No.16, Koramangala 5th Block, Bangalore",560034,4829.0,Active,False,2023-07-01
+OL000632,Royal Kirana Koramangala 5th Block,Kirana,C,BT026,DS006,TS003,AS003,RS003,CL002,DB003,7,12.956017,77.61738,"No.150, Koramangala 5th Block, Bangalore",560034,5708.0,Active,False,2024-11-21
+OL000633,Kaveri Medicals Koramangala 5th Block,Chemist,C,BT026,DS006,TS003,AS003,RS003,CL002,DB003,8,12.95637,77.615931,"No.12, Koramangala 5th Block, Bangalore",560034,3573.0,Active,False,2023-05-18
+OL000634,Manjunatha Kirana Koramangala 5th Block,Kirana,C,BT026,DS006,TS003,AS003,RS003,CL002,DB003,9,12.957497,77.619734,"No.81, Koramangala 5th Block, Bangalore",560034,5754.0,Active,False,2023-12-16
+OL000635,Basava Medicals Koramangala 5th Block,Chemist,C,BT026,DS006,TS003,AS003,RS003,CL002,DB003,10,12.957226,77.622607,"No.34, Koramangala 5th Block, Bangalore",560034,3436.0,Active,False,2024-12-10
+OL000636,Raghavendra General Stores Koramangala 5th Block,General Store,C,BT026,DS006,TS003,AS003,RS003,CL002,DB003,11,12.956847,77.624073,"No.154, Koramangala 5th Block, Bangalore",560034,2992.0,Active,False,2023-07-17
+OL000637,Sri Balaji General Stores Koramangala 5th Block,General Store,B,BT026,DS006,TS003,AS003,RS003,CL002,DB003,12,12.956987,77.624978,"No.193, Koramangala 5th Block, Bangalore",560034,8864.0,Active,False,2024-09-19
+OL000638,Chamundi Kirana Koramangala 5th Block,Kirana,B,BT026,DS006,TS003,AS003,RS003,CL002,DB003,13,12.954812,77.626876,"No.167, Koramangala 5th Block, Bangalore",560034,7518.0,Active,False,2025-01-18
+OL000639,Vinayaka Paan Corner Koramangala 5th Block,Paan Plus,B,BT026,DS006,TS003,AS003,RS003,CL002,DB003,14,12.953793,77.626753,"No.173, Koramangala 5th Block, Bangalore",560034,11262.0,Active,False,2023-04-03
+OL000640,Bharat General Stores Koramangala 5th Block,General Store,A,BT026,DS006,TS003,AS003,RS003,CL002,DB003,15,12.952278,77.627884,"No.93, Koramangala 5th Block, Bangalore",560034,27030.0,Active,False,2024-01-02
+OL000641,Annapoorna Mart Koramangala 5th Block,Supermarket,B,BT026,DS006,TS003,AS003,RS003,CL002,DB003,16,12.95342,77.630807,"No.83, Koramangala 5th Block, Bangalore",560034,8714.0,Active,False,2024-06-05
+OL000642,Namma Kirana Koramangala 5th Block,Kirana,B,BT026,DS006,TS003,AS003,RS003,CL002,DB003,17,12.953976,77.630551,"No.199, Koramangala 5th Block, Bangalore",560034,17574.0,Active,False,2024-06-18
+OL000643,Sapthagiri Kirana Koramangala 5th Block,Kirana,C,BT026,DS006,TS003,AS003,RS003,CL002,DB003,18,12.955069,77.632945,"No.106, Koramangala 5th Block, Bangalore",560034,6545.0,Active,False,2025-08-04
+OL000644,Om Shakti General Stores Koramangala 5th Block,General Store,B,BT026,DS006,TS003,AS003,RS003,CL002,DB003,19,12.956893,77.632423,"No.189, Koramangala 5th Block, Bangalore",560034,14389.0,Active,False,2025-12-24
+OL000645,Sai Ram Kirana Koramangala 5th Block,Kirana,A,BT026,DS006,TS003,AS003,RS003,CL002,DB003,20,12.958273,77.630041,"No.74, Koramangala 5th Block, Bangalore",560034,34434.0,Active,False,2023-01-02
+OL000646,Shree Durga Paan Corner Koramangala 5th Block,Paan Plus,A,BT026,DS006,TS003,AS003,RS003,CL002,DB003,21,12.957072,77.628702,"No.107, Koramangala 5th Block, Bangalore",560034,21412.0,Active,False,2024-07-13
+OL000647,Nandini General Stores Koramangala 5th Block,General Store,C,BT026,DS006,TS003,AS003,RS003,CL002,DB003,22,12.961873,77.625364,"No.200, Koramangala 5th Block, Bangalore",560034,6181.0,Active,False,2024-02-11
+OL000648,Lakshmi Kirana Koramangala 5th Block,Kirana,B,BT026,DS006,TS003,AS003,RS003,CL002,DB003,23,12.960679,77.622747,"No.56, Koramangala 5th Block, Bangalore",560034,15815.0,Active,False,2025-12-03
+OL000649,Gowda General Stores Koramangala 5th Block,General Store,C,BT026,DS006,TS003,AS003,RS003,CL002,DB003,24,12.961385,77.621548,"No.24, Koramangala 5th Block, Bangalore",560034,4684.0,Active,False,2025-06-11
+OL000650,Anand Kirana Koramangala 5th Block,Kirana,C,BT026,DS006,TS003,AS003,RS003,CL002,DB003,25,12.954357,77.619693,"No.121, Koramangala 5th Block, Bangalore",560034,6604.0,Active,False,2025-11-18
+OL000651,Sai Ram Kirana HSR Layout Sector 1,Kirana,C,BT027,DS006,TS003,AS003,RS003,CL002,DB003,1,12.938001,77.633326,"No.189, HSR Layout Sector 1, Bangalore",560034,4456.0,Active,False,2023-09-21
+OL000652,Mahalakshmi Medicals HSR Layout Sector 1,Chemist,C,BT027,DS006,TS003,AS003,RS003,CL002,DB003,2,12.939762,77.634633,"No.143, HSR Layout Sector 1, Bangalore",560034,2339.0,Active,False,2025-07-02
+OL000653,Vinayaka Paan Corner HSR Layout Sector 1,Paan Plus,B,BT027,DS006,TS003,AS003,RS003,CL002,DB003,3,12.940373,77.632925,"No.38, HSR Layout Sector 1, Bangalore",560034,14151.0,Active,False,2024-09-15
+OL000654,Bharat General Stores HSR Layout Sector 1,General Store,C,BT027,DS006,TS003,AS003,RS003,CL002,DB003,4,12.941967,77.634369,"No.174, HSR Layout Sector 1, Bangalore",560034,2068.0,Active,False,2025-04-13
+OL000655,Om Shakti Kirana HSR Layout Sector 1,Kirana,A,BT027,DS006,TS003,AS003,RS003,CL002,DB003,5,12.942844,77.633409,"No.138, HSR Layout Sector 1, Bangalore",560034,31168.0,Active,False,2024-02-10
+OL000656,Chamundi Kirana HSR Layout Sector 1,Kirana,B,BT027,DS006,TS003,AS003,RS003,CL002,DB003,6,12.945923,77.636118,"No.172, HSR Layout Sector 1, Bangalore",560034,10035.0,Active,False,2025-01-12
+OL000657,Kaveri Medicals HSR Layout Sector 1,Chemist,B,BT027,DS006,TS003,AS003,RS003,CL002,DB003,7,12.945972,77.640244,"No.97, HSR Layout Sector 1, Bangalore",560034,14234.0,Active,False,2025-03-17
+OL000658,Srinivasa Paan Corner HSR Layout Sector 1,Paan Plus,C,BT027,DS006,TS003,AS003,RS003,CL002,DB003,8,12.947098,77.643228,"No.22, HSR Layout Sector 1, Bangalore",560034,5997.0,Active,False,2024-12-21
+OL000659,Manjunatha Kirana HSR Layout Sector 1,Kirana,C,BT027,DS006,TS003,AS003,RS003,CL002,DB003,9,12.944339,77.643218,"No.96, HSR Layout Sector 1, Bangalore",560034,6539.0,Active,False,2024-01-21
+OL000660,Royal Kirana HSR Layout Sector 1,Kirana,C,BT027,DS006,TS003,AS003,RS003,CL002,DB003,10,12.941811,77.640183,"No.116, HSR Layout Sector 1, Bangalore",560034,4206.0,Active,False,2024-02-27
+OL000661,Anand Medicals HSR Layout Sector 1,Chemist,B,BT027,DS006,TS003,AS003,RS003,CL002,DB003,11,12.941682,77.640264,"No.185, HSR Layout Sector 1, Bangalore",560034,7217.0,Active,False,2025-11-18
+OL000662,Sapthagiri Medicals HSR Layout Sector 1,Chemist,C,BT027,DS006,TS003,AS003,RS003,CL002,DB003,12,12.942449,77.638466,"No.193, HSR Layout Sector 1, Bangalore",560034,5617.0,Active,False,2025-09-08
+OL000663,Sri Balaji Kirana HSR Layout Sector 1,Kirana,C,BT027,DS006,TS003,AS003,RS003,CL002,DB003,13,12.940373,77.638742,"No.120, HSR Layout Sector 1, Bangalore",560034,5219.0,Active,False,2023-05-03
+OL000664,Shree Durga General Stores HSR Layout Sector 1,General Store,A,BT027,DS006,TS003,AS003,RS003,CL002,DB003,14,12.940356,77.638512,"No.141, HSR Layout Sector 1, Bangalore",560034,33832.0,Active,False,2025-02-10
+OL000665,Lakshmi Bakery HSR Layout Sector 1,Bakery,C,BT027,DS006,TS003,AS003,RS003,CL002,DB003,15,12.939591,77.639615,"No.59, HSR Layout Sector 1, Bangalore",560034,5595.0,Active,False,2023-01-04
+OL000666,Raghavendra Mart HSR Layout Sector 1,Supermarket,B,BT027,DS006,TS003,AS003,RS003,CL002,DB003,16,12.939923,77.641425,"No.100, HSR Layout Sector 1, Bangalore",560034,17035.0,Active,False,2025-12-10
+OL000667,Basava Kirana HSR Layout Sector 1,Kirana,B,BT027,DS006,TS003,AS003,RS003,CL002,DB003,17,12.939243,77.641498,"No.47, HSR Layout Sector 1, Bangalore",560034,11658.0,Active,False,2023-09-28
+OL000668,Annapoorna Kirana HSR Layout Sector 1,Kirana,C,BT027,DS006,TS003,AS003,RS003,CL002,DB003,18,12.940007,77.637042,"No.6, HSR Layout Sector 1, Bangalore",560034,2397.0,Active,False,2024-08-26
+OL000669,Gowda General Stores HSR Layout Sector 1,General Store,A,BT027,DS006,TS003,AS003,RS003,CL002,DB003,19,12.934108,77.636413,"No.1, HSR Layout Sector 1, Bangalore",560034,24401.0,Active,False,2023-10-23
+OL000670,Namma Medicals HSR Layout Sector 1,Chemist,C,BT027,DS006,TS003,AS003,RS003,CL002,DB003,20,12.933885,77.638934,"No.135, HSR Layout Sector 1, Bangalore",560034,5064.0,Active,False,2024-09-27
+OL000671,Murugan Bakery HSR Layout Sector 1,Bakery,B,BT027,DS006,TS003,AS003,RS003,CL002,DB003,21,12.932473,77.643861,"No.111, HSR Layout Sector 1, Bangalore",560034,8189.0,Active,False,2023-11-13
+OL000672,Ganesha Bakery HSR Layout Sector 1,Bakery,A,BT027,DS006,TS003,AS003,RS003,CL002,DB003,22,12.93373,77.644161,"No.178, HSR Layout Sector 1, Bangalore",560034,23376.0,Active,False,2025-12-22
+OL000673,Venkateshwara General Stores HSR Layout Sector 1,General Store,B,BT027,DS006,TS003,AS003,RS003,CL002,DB003,23,12.935856,77.648158,"No.87, HSR Layout Sector 1, Bangalore",560034,13624.0,Active,False,2025-12-12
+OL000674,Nandini General Stores HSR Layout Sector 1,General Store,C,BT027,DS006,TS003,AS003,RS003,CL002,DB003,24,12.93751,77.646805,"No.30, HSR Layout Sector 1, Bangalore",560034,5330.0,Active,False,2025-06-19
+OL000675,New Krishna General Stores HSR Layout Sector 1,General Store,B,BT027,DS006,TS003,AS003,RS003,CL002,DB003,25,12.940999,77.649622,"No.178, HSR Layout Sector 1, Bangalore",560034,10775.0,Active,False,2023-09-03
+OL000676,Vinayaka Kirana Bommanahalli Main,Kirana,C,BT028,DS006,TS003,AS003,RS003,CL002,DB003,1,12.92738,77.631211,"No.20, Bommanahalli Main, Bangalore",560034,3058.0,Active,False,2025-09-07
+OL000677,Om Shakti Kirana Bommanahalli Main,Kirana,B,BT028,DS006,TS003,AS003,RS003,CL002,DB003,2,12.926295,77.631142,"No.160, Bommanahalli Main, Bangalore",560034,12848.0,Active,False,2024-02-03
+OL000678,Bharat Kirana Bommanahalli Main,Kirana,A,BT028,DS006,TS003,AS003,RS003,CL002,DB003,3,12.926735,77.633552,"No.33, Bommanahalli Main, Bangalore",560034,27198.0,Active,False,2025-01-23
+OL000679,Royal Paan Corner Bommanahalli Main,Paan Plus,C,BT028,DS006,TS003,AS003,RS003,CL002,DB003,4,12.926507,77.638392,"No.81, Bommanahalli Main, Bangalore",560034,5479.0,Active,False,2025-08-09
+OL000680,Nandini General Stores Bommanahalli Main,General Store,C,BT028,DS006,TS003,AS003,RS003,CL002,DB003,5,12.926986,77.639822,"No.52, Bommanahalli Main, Bangalore",560034,3846.0,Active,False,2025-02-16
+OL000681,Annapoorna Bakery Bommanahalli Main,Bakery,C,BT028,DS006,TS003,AS003,RS003,CL002,DB003,6,12.926441,77.640203,"No.49, Bommanahalli Main, Bangalore",560034,2894.0,Active,False,2023-08-13
+OL000682,Srinivasa Mart Bommanahalli Main,Supermarket,C,BT028,DS006,TS003,AS003,RS003,CL002,DB003,7,12.922168,77.643956,"No.61, Bommanahalli Main, Bangalore",560034,5031.0,Active,False,2023-12-04
+OL000683,Sai Ram Paan Corner Bommanahalli Main,Paan Plus,B,BT028,DS006,TS003,AS003,RS003,CL002,DB003,8,12.920069,77.643128,"No.135, Bommanahalli Main, Bangalore",560034,8854.0,Active,False,2025-12-24
+OL000684,Shree Durga Medicals Bommanahalli Main,Chemist,C,BT028,DS006,TS003,AS003,RS003,CL002,DB003,9,12.919287,77.639682,"No.141, Bommanahalli Main, Bangalore",560034,5663.0,Active,False,2024-06-03
+OL000685,Namma Medicals Bommanahalli Main,Chemist,B,BT028,DS006,TS003,AS003,RS003,CL002,DB003,10,12.919342,77.636776,"No.70, Bommanahalli Main, Bangalore",560034,17336.0,Active,False,2025-11-17
+OL000686,Ganesha Kirana Bommanahalli Main,Kirana,A,BT028,DS006,TS003,AS003,RS003,CL002,DB003,11,12.917796,77.635401,"No.193, Bommanahalli Main, Bangalore",560034,34972.0,Active,False,2025-10-15
+OL000687,Gowda General Stores Bommanahalli Main,General Store,C,BT028,DS006,TS003,AS003,RS003,CL002,DB003,12,12.914603,77.636595,"No.26, Bommanahalli Main, Bangalore",560034,4733.0,Active,False,2023-12-28
+OL000688,Murugan General Stores Bommanahalli Main,General Store,B,BT028,DS006,TS003,AS003,RS003,CL002,DB003,13,12.913404,77.637203,"No.77, Bommanahalli Main, Bangalore",560034,9733.0,Active,False,2023-06-07
+OL000689,Kaveri General Stores Bommanahalli Main,General Store,B,BT028,DS006,TS003,AS003,RS003,CL002,DB003,14,12.912712,77.638157,"No.174, Bommanahalli Main, Bangalore",560034,15769.0,Active,False,2024-07-11
+OL000690,Raghavendra Kirana Bommanahalli Main,Kirana,B,BT028,DS006,TS003,AS003,RS003,CL002,DB003,15,12.912944,77.635118,"No.93, Bommanahalli Main, Bangalore",560034,8618.0,Active,False,2025-05-10
+OL000691,Manjunatha Kirana Bommanahalli Main,Kirana,B,BT028,DS006,TS003,AS003,RS003,CL002,DB003,16,12.914888,77.633111,"No.40, Bommanahalli Main, Bangalore",560034,13191.0,Active,False,2023-10-20
+OL000692,Lakshmi Paan Corner Bommanahalli Main,Paan Plus,A,BT028,DS006,TS003,AS003,RS003,CL002,DB003,17,12.91423,77.629404,"No.195, Bommanahalli Main, Bangalore",560034,30928.0,Active,False,2023-02-21
+OL000693,Mahalakshmi Bakery Bommanahalli Main,Bakery,C,BT028,DS006,TS003,AS003,RS003,CL002,DB003,18,12.920291,77.62744,"No.87, Bommanahalli Main, Bangalore",560034,6814.0,Active,False,2023-06-23
+OL000694,Venkateshwara General Stores Bommanahalli Main,General Store,C,BT028,DS006,TS003,AS003,RS003,CL002,DB003,19,12.920498,77.627491,"No.183, Bommanahalli Main, Bangalore",560034,4844.0,Active,False,2025-01-24
+OL000695,New Krishna Bakery Bommanahalli Main,Bakery,A,BT028,DS006,TS003,AS003,RS003,CL002,DB003,20,12.922091,77.62684,"No.40, Bommanahalli Main, Bangalore",560034,25623.0,Active,False,2023-12-24
+OL000696,Sapthagiri Kirana Bommanahalli Main,Kirana,B,BT028,DS006,TS003,AS003,RS003,CL002,DB003,21,12.922225,77.626639,"No.31, Bommanahalli Main, Bangalore",560034,15152.0,Active,False,2024-04-15
+OL000697,Anand General Stores Bommanahalli Main,General Store,C,BT028,DS006,TS003,AS003,RS003,CL002,DB003,22,12.922766,77.626293,"No.122, Bommanahalli Main, Bangalore",560034,6165.0,Active,False,2025-06-16
+OL000698,Chamundi Bakery Bommanahalli Main,Bakery,C,BT028,DS006,TS003,AS003,RS003,CL002,DB003,23,12.922189,77.628688,"No.132, Bommanahalli Main, Bangalore",560034,2291.0,Active,False,2023-07-06
+OL000699,Sri Balaji Bakery Bommanahalli Main,Bakery,B,BT028,DS006,TS003,AS003,RS003,CL002,DB003,24,12.921183,77.630024,"No.57, Bommanahalli Main, Bangalore",560034,11532.0,Active,False,2023-07-07
+OL000700,Basava Kirana Bommanahalli Main,Kirana,C,BT028,DS006,TS003,AS003,RS003,CL002,DB003,25,12.925754,77.628573,"No.93, Bommanahalli Main, Bangalore",560034,6998.0,Active,False,2024-07-06
+OL000701,Raghavendra General Stores Silk Board Junction,General Store,C,BT029,DS006,TS003,AS003,RS003,CL002,DB003,1,12.926675,77.61863,"No.89, Silk Board Junction, Bangalore",560034,6007.0,Active,False,2025-02-12
+OL000702,Shree Durga Medicals Silk Board Junction,Chemist,C,BT029,DS006,TS003,AS003,RS003,CL002,DB003,2,12.92687,77.616472,"No.20, Silk Board Junction, Bangalore",560034,6711.0,Active,False,2024-07-27
+OL000703,Bharat Kirana Silk Board Junction,Kirana,C,BT029,DS006,TS003,AS003,RS003,CL002,DB003,3,12.925134,77.621063,"No.155, Silk Board Junction, Bangalore",560034,2135.0,Active,False,2025-12-17
+OL000704,Nandini Medicals Silk Board Junction,Chemist,C,BT029,DS006,TS003,AS003,RS003,CL002,DB003,4,12.921419,77.618128,"No.122, Silk Board Junction, Bangalore",560034,3363.0,Active,False,2024-09-27
+OL000705,Srinivasa General Stores Silk Board Junction,General Store,A,BT029,DS006,TS003,AS003,RS003,CL002,DB003,5,12.922261,77.614769,"No.165, Silk Board Junction, Bangalore",560034,22661.0,Active,False,2024-12-22
+OL000706,Anand Mart Silk Board Junction,Supermarket,B,BT029,DS006,TS003,AS003,RS003,CL002,DB003,6,12.921985,77.614584,"No.26, Silk Board Junction, Bangalore",560034,12493.0,Active,False,2024-03-01
+OL000707,Mahalakshmi Medicals Silk Board Junction,Chemist,B,BT029,DS006,TS003,AS003,RS003,CL002,DB003,7,12.922645,77.611407,"No.57, Silk Board Junction, Bangalore",560034,8332.0,Active,False,2025-06-11
+OL000708,Kaveri Kirana Silk Board Junction,Kirana,B,BT029,DS006,TS003,AS003,RS003,CL002,DB003,8,12.918944,77.609748,"No.37, Silk Board Junction, Bangalore",560034,14770.0,Active,False,2023-04-21
+OL000709,Chamundi Paan Corner Silk Board Junction,Paan Plus,B,BT029,DS006,TS003,AS003,RS003,CL002,DB003,9,12.91755,77.609059,"No.152, Silk Board Junction, Bangalore",560034,13484.0,Active,False,2025-04-13
+OL000710,Manjunatha Kirana Silk Board Junction,Kirana,A,BT029,DS006,TS003,AS003,RS003,CL002,DB003,10,12.916439,77.608831,"No.89, Silk Board Junction, Bangalore",560034,31104.0,Active,False,2024-12-15
+OL000711,Venkateshwara Kirana Silk Board Junction,Kirana,C,BT029,DS006,TS003,AS003,RS003,CL002,DB003,11,12.91543,77.608586,"No.156, Silk Board Junction, Bangalore",560034,4695.0,Active,False,2025-12-21
+OL000712,Namma Paan Corner Silk Board Junction,Paan Plus,B,BT029,DS006,TS003,AS003,RS003,CL002,DB003,12,12.914791,77.60906,"No.116, Silk Board Junction, Bangalore",560034,14347.0,Active,False,2023-10-07
+OL000713,Basava General Stores Silk Board Junction,General Store,C,BT029,DS006,TS003,AS003,RS003,CL002,DB003,13,12.916142,77.609871,"No.53, Silk Board Junction, Bangalore",560034,3632.0,Active,False,2023-11-11
+OL000714,Gowda General Stores Silk Board Junction,General Store,B,BT029,DS006,TS003,AS003,RS003,CL002,DB003,14,12.915559,77.611545,"No.14, Silk Board Junction, Bangalore",560034,8341.0,Active,False,2023-04-24
+OL000715,New Krishna Bakery Silk Board Junction,Bakery,C,BT029,DS006,TS003,AS003,RS003,CL002,DB003,15,12.916361,77.613534,"No.15, Silk Board Junction, Bangalore",560034,2659.0,Active,False,2023-09-14
+OL000716,Sai Ram General Stores Silk Board Junction,General Store,C,BT029,DS006,TS003,AS003,RS003,CL002,DB003,16,12.917075,77.613534,"No.14, Silk Board Junction, Bangalore",560034,2048.0,Active,False,2024-10-07
+OL000717,Annapoorna Medicals Silk Board Junction,Chemist,B,BT029,DS006,TS003,AS003,RS003,CL002,DB003,17,12.915706,77.616457,"No.184, Silk Board Junction, Bangalore",560034,8935.0,Active,False,2023-07-08
+OL000718,Lakshmi Bakery Silk Board Junction,Bakery,B,BT029,DS006,TS003,AS003,RS003,CL002,DB003,18,12.914348,77.61653,"No.186, Silk Board Junction, Bangalore",560034,14884.0,Active,False,2023-04-13
+OL000719,Ganesha General Stores Silk Board Junction,General Store,C,BT029,DS006,TS003,AS003,RS003,CL002,DB003,19,12.912438,77.61533,"No.44, Silk Board Junction, Bangalore",560034,2953.0,Active,False,2023-04-18
+OL000720,Royal Kirana Silk Board Junction,Kirana,B,BT029,DS006,TS003,AS003,RS003,CL002,DB003,20,12.911713,77.614342,"No.111, Silk Board Junction, Bangalore",560034,7340.0,Active,False,2024-02-08
+OL000721,Vinayaka General Stores Silk Board Junction,General Store,C,BT029,DS006,TS003,AS003,RS003,CL002,DB003,21,12.912817,77.611518,"No.105, Silk Board Junction, Bangalore",560034,3589.0,Active,False,2023-07-11
+OL000722,Om Shakti Kirana Silk Board Junction,Kirana,A,BT029,DS006,TS003,AS003,RS003,CL002,DB003,22,12.914683,77.607108,"No.80, Silk Board Junction, Bangalore",560034,20594.0,Active,False,2023-05-22
+OL000723,Murugan General Stores Silk Board Junction,General Store,C,BT029,DS006,TS003,AS003,RS003,CL002,DB003,23,12.916448,77.60587,"No.39, Silk Board Junction, Bangalore",560034,2546.0,Active,False,2024-07-27
+OL000724,Sri Balaji Paan Corner Silk Board Junction,Paan Plus,C,BT029,DS006,TS003,AS003,RS003,CL002,DB003,24,12.925733,77.606957,"No.18, Silk Board Junction, Bangalore",560034,3480.0,Active,False,2025-12-23
+OL000725,Sapthagiri Kirana Silk Board Junction,Kirana,A,BT029,DS006,TS003,AS003,RS003,CL002,DB003,25,12.928026,77.609529,"No.22, Silk Board Junction, Bangalore",560034,31304.0,Active,False,2025-10-20
+OL000726,Raghavendra Kirana Hongasandra,Kirana,B,BT030,DS006,TS003,AS003,RS003,CL002,DB003,1,12.939624,77.615586,"No.143, Hongasandra, Bangalore",560034,8826.0,Active,False,2025-02-13
+OL000727,Manjunatha General Stores Hongasandra,General Store,B,BT030,DS006,TS003,AS003,RS003,CL002,DB003,2,12.940774,77.614104,"No.147, Hongasandra, Bangalore",560034,12631.0,Active,False,2025-09-06
+OL000728,Gowda Kirana Hongasandra,Kirana,B,BT030,DS006,TS003,AS003,RS003,CL002,DB003,3,12.941293,77.614023,"No.76, Hongasandra, Bangalore",560034,12656.0,Active,False,2023-12-01
+OL000729,Nandini General Stores Hongasandra,General Store,C,BT030,DS006,TS003,AS003,RS003,CL002,DB003,4,12.939387,77.610993,"No.15, Hongasandra, Bangalore",560034,5688.0,Active,False,2023-03-20
+OL000730,New Krishna Paan Corner Hongasandra,Paan Plus,C,BT030,DS006,TS003,AS003,RS003,CL002,DB003,5,12.938257,77.610464,"No.50, Hongasandra, Bangalore",560034,6404.0,Active,False,2023-01-13
+OL000731,Bharat General Stores Hongasandra,General Store,A,BT030,DS006,TS003,AS003,RS003,CL002,DB003,6,12.937676,77.611252,"No.101, Hongasandra, Bangalore",560034,22041.0,Active,False,2025-02-01
+OL000732,Murugan Mart Hongasandra,Supermarket,C,BT030,DS006,TS003,AS003,RS003,CL002,DB003,7,12.937144,77.61178,"No.191, Hongasandra, Bangalore",560034,6358.0,Active,False,2024-06-13
+OL000733,Kaveri Bakery Hongasandra,Bakery,C,BT030,DS006,TS003,AS003,RS003,CL002,DB003,8,12.93769,77.614131,"No.159, Hongasandra, Bangalore",560034,2570.0,Active,False,2024-02-23
+OL000734,Ganesha Kirana Hongasandra,Kirana,C,BT030,DS006,TS003,AS003,RS003,CL002,DB003,9,12.940151,77.608798,"No.148, Hongasandra, Bangalore",560034,2863.0,Active,False,2025-02-07
+OL000735,Vinayaka Kirana Hongasandra,Kirana,B,BT030,DS006,TS003,AS003,RS003,CL002,DB003,10,12.941803,77.60849,"No.168, Hongasandra, Bangalore",560034,15416.0,Active,False,2025-12-28
+OL000736,Shree Durga Kirana Hongasandra,Kirana,C,BT030,DS006,TS003,AS003,RS003,CL002,DB003,11,12.941385,77.607047,"No.197, Hongasandra, Bangalore",560034,5151.0,Active,False,2025-11-10
+OL000737,Lakshmi Medicals Hongasandra,Chemist,C,BT030,DS006,TS003,AS003,RS003,CL002,DB003,12,12.939288,77.602522,"No.23, Hongasandra, Bangalore",560034,4410.0,Active,False,2024-10-09
+OL000738,Srinivasa Kirana Hongasandra,Kirana,C,BT030,DS006,TS003,AS003,RS003,CL002,DB003,13,12.938029,77.600486,"No.63, Hongasandra, Bangalore",560034,6399.0,Active,False,2025-03-07
+OL000739,Anand Kirana Hongasandra,Kirana,B,BT030,DS006,TS003,AS003,RS003,CL002,DB003,14,12.937531,77.59965,"No.70, Hongasandra, Bangalore",560034,12980.0,Active,False,2025-06-20
+OL000740,Venkateshwara Bakery Hongasandra,Bakery,B,BT030,DS006,TS003,AS003,RS003,CL002,DB003,15,12.938553,77.59939,"No.113, Hongasandra, Bangalore",560034,9028.0,Active,False,2023-11-02
+OL000741,Sapthagiri Medicals Hongasandra,Chemist,C,BT030,DS006,TS003,AS003,RS003,CL002,DB003,16,12.941212,77.599626,"No.111, Hongasandra, Bangalore",560034,3874.0,Active,False,2024-11-18
+OL000742,Mahalakshmi General Stores Hongasandra,General Store,C,BT030,DS006,TS003,AS003,RS003,CL002,DB003,17,12.935078,77.601512,"No.128, Hongasandra, Bangalore",560034,4736.0,Active,False,2025-12-05
+OL000743,Namma Kirana Hongasandra,Kirana,B,BT030,DS006,TS003,AS003,RS003,CL002,DB003,18,12.935048,77.605149,"No.44, Hongasandra, Bangalore",560034,10751.0,Active,False,2023-03-14
+OL000744,Royal Kirana Hongasandra,Kirana,A,BT030,DS006,TS003,AS003,RS003,CL002,DB003,19,12.93367,77.60613,"No.28, Hongasandra, Bangalore",560034,27691.0,Active,False,2024-09-26
+OL000745,Chamundi Paan Corner Hongasandra,Paan Plus,B,BT030,DS006,TS003,AS003,RS003,CL002,DB003,20,12.936127,77.607373,"No.121, Hongasandra, Bangalore",560034,14589.0,Active,False,2024-10-24
+OL000746,Annapoorna Bakery Hongasandra,Bakery,C,BT030,DS006,TS003,AS003,RS003,CL002,DB003,21,12.934172,77.609295,"No.174, Hongasandra, Bangalore",560034,4476.0,Active,False,2024-06-14
+OL000747,Sri Balaji Paan Corner Hongasandra,Paan Plus,B,BT030,DS006,TS003,AS003,RS003,CL002,DB003,22,12.933676,77.609498,"No.155, Hongasandra, Bangalore",560034,7326.0,Active,False,2025-04-28
+OL000748,Basava General Stores Hongasandra,General Store,A,BT030,DS006,TS003,AS003,RS003,CL002,DB003,23,12.946644,77.6098,"No.51, Hongasandra, Bangalore",560034,26440.0,Active,False,2024-01-11
+OL000749,Sai Ram General Stores Hongasandra,General Store,C,BT030,DS006,TS003,AS003,RS003,CL002,DB003,24,12.949225,77.609324,"No.16, Hongasandra, Bangalore",560034,6908.0,Active,False,2024-03-21
+OL000750,Om Shakti Medicals Hongasandra,Chemist,A,BT030,DS006,TS003,AS003,RS003,CL002,DB003,25,12.947712,77.601982,"No.30, Hongasandra, Bangalore",560034,19374.0,Active,False,2024-08-06
+OL000751,Vinayaka Paan Corner Rajajinagar 1st Block,Paan Plus,C,BT031,DS007,TS004,AS004,RS004,CL002,DB004,1,13.000614,77.553382,"No.195, Rajajinagar 1st Block, Bangalore",560010,5723.0,Active,False,2023-09-23
+OL000752,Manjunatha Mart Rajajinagar 1st Block,Supermarket,C,BT031,DS007,TS004,AS004,RS004,CL002,DB004,2,13.001056,77.553502,"No.82, Rajajinagar 1st Block, Bangalore",560010,3610.0,Active,False,2023-07-17
+OL000753,Shree Durga Bakery Rajajinagar 1st Block,Bakery,A,BT031,DS007,TS004,AS004,RS004,CL002,DB004,3,13.001203,77.552256,"No.125, Rajajinagar 1st Block, Bangalore",560010,31903.0,Active,False,2023-06-01
+OL000754,Sri Balaji Medicals Rajajinagar 1st Block,Chemist,C,BT031,DS007,TS004,AS004,RS004,CL002,DB004,4,13.001625,77.549947,"No.79, Rajajinagar 1st Block, Bangalore",560010,3943.0,Active,False,2023-11-08
+OL000755,Gowda Mart Rajajinagar 1st Block,Supermarket,B,BT031,DS007,TS004,AS004,RS004,CL002,DB004,5,13.000472,77.549899,"No.129, Rajajinagar 1st Block, Bangalore",560010,13720.0,Active,False,2025-11-05
+OL000756,Nandini Kirana Rajajinagar 1st Block,Kirana,B,BT031,DS007,TS004,AS004,RS004,CL002,DB004,6,13.002457,77.548135,"No.105, Rajajinagar 1st Block, Bangalore",560010,15381.0,Active,False,2023-05-07
+OL000757,Chamundi Kirana Rajajinagar 1st Block,Kirana,B,BT031,DS007,TS004,AS004,RS004,CL002,DB004,7,13.003427,77.549313,"No.48, Rajajinagar 1st Block, Bangalore",560010,16834.0,Active,False,2025-11-23
+OL000758,Sapthagiri General Stores Rajajinagar 1st Block,General Store,C,BT031,DS007,TS004,AS004,RS004,CL002,DB004,8,13.004087,77.546857,"No.156, Rajajinagar 1st Block, Bangalore",560010,2973.0,Active,False,2025-08-25
+OL000759,Ganesha General Stores Rajajinagar 1st Block,General Store,B,BT031,DS007,TS004,AS004,RS004,CL002,DB004,9,13.003754,77.546664,"No.56, Rajajinagar 1st Block, Bangalore",560010,17975.0,Active,False,2025-02-05
+OL000760,Bharat Kirana Rajajinagar 1st Block,Kirana,C,BT031,DS007,TS004,AS004,RS004,CL002,DB004,10,13.003695,77.545743,"No.46, Rajajinagar 1st Block, Bangalore",560010,6802.0,Active,False,2025-02-10
+OL000761,Srinivasa Paan Corner Rajajinagar 1st Block,Paan Plus,C,BT031,DS007,TS004,AS004,RS004,CL002,DB004,11,13.004622,77.545417,"No.85, Rajajinagar 1st Block, Bangalore",560010,6992.0,Active,False,2024-06-09
+OL000762,Kaveri Mart Rajajinagar 1st Block,Supermarket,C,BT031,DS007,TS004,AS004,RS004,CL002,DB004,12,13.00771,77.547908,"No.134, Rajajinagar 1st Block, Bangalore",560010,2246.0,Active,False,2024-06-14
+OL000763,Royal Kirana Rajajinagar 1st Block,Kirana,B,BT031,DS007,TS004,AS004,RS004,CL002,DB004,13,13.00562,77.552275,"No.14, Rajajinagar 1st Block, Bangalore",560010,15748.0,Active,False,2025-11-20
+OL000764,Venkateshwara Paan Corner Rajajinagar 1st Block,Paan Plus,C,BT031,DS007,TS004,AS004,RS004,CL002,DB004,14,13.00448,77.551929,"No.164, Rajajinagar 1st Block, Bangalore",560010,4090.0,Active,False,2023-11-10
+OL000765,Raghavendra Kirana Rajajinagar 1st Block,Kirana,B,BT031,DS007,TS004,AS004,RS004,CL002,DB004,15,13.007724,77.557078,"No.178, Rajajinagar 1st Block, Bangalore",560010,9403.0,Active,False,2024-01-11
+OL000766,Namma Kirana Rajajinagar 1st Block,Kirana,C,BT031,DS007,TS004,AS004,RS004,CL002,DB004,16,13.007504,77.557523,"No.160, Rajajinagar 1st Block, Bangalore",560010,3849.0,Active,False,2023-08-28
+OL000767,Sai Ram Kirana Rajajinagar 1st Block,Kirana,A,BT031,DS007,TS004,AS004,RS004,CL002,DB004,17,13.005766,77.559975,"No.179, Rajajinagar 1st Block, Bangalore",560010,21383.0,Active,False,2023-05-07
+OL000768,Mahalakshmi Medicals Rajajinagar 1st Block,Chemist,C,BT031,DS007,TS004,AS004,RS004,CL002,DB004,18,13.002866,77.559777,"No.4, Rajajinagar 1st Block, Bangalore",560010,6577.0,Active,False,2023-05-11
+OL000769,Anand Kirana Rajajinagar 1st Block,Kirana,C,BT031,DS007,TS004,AS004,RS004,CL002,DB004,19,13.00171,77.558346,"No.104, Rajajinagar 1st Block, Bangalore",560010,4696.0,Active,False,2023-03-15
+OL000770,Om Shakti General Stores Rajajinagar 1st Block,General Store,A,BT031,DS007,TS004,AS004,RS004,CL002,DB004,20,13.009993,77.555848,"No.170, Rajajinagar 1st Block, Bangalore",560010,34863.0,Active,False,2023-02-18
+OL000771,Murugan Medicals Rajajinagar 1st Block,Chemist,B,BT031,DS007,TS004,AS004,RS004,CL002,DB004,21,13.010482,77.554646,"No.160, Rajajinagar 1st Block, Bangalore",560010,8586.0,Active,False,2023-04-27
+OL000772,Lakshmi Kirana Rajajinagar 1st Block,Kirana,C,BT031,DS007,TS004,AS004,RS004,CL002,DB004,22,13.011985,77.555777,"No.8, Rajajinagar 1st Block, Bangalore",560010,3462.0,Active,False,2025-02-22
+OL000773,Annapoorna Medicals Rajajinagar 1st Block,Chemist,B,BT031,DS007,TS004,AS004,RS004,CL002,DB004,23,13.011486,77.559187,"No.31, Rajajinagar 1st Block, Bangalore",560010,11322.0,Active,False,2025-07-03
+OL000774,Basava Medicals Rajajinagar 1st Block,Chemist,B,BT031,DS007,TS004,AS004,RS004,CL002,DB004,24,13.015691,77.555372,"No.153, Rajajinagar 1st Block, Bangalore",560010,16871.0,Active,False,2025-09-19
+OL000775,New Krishna Paan Corner Rajajinagar 1st Block,Paan Plus,A,BT031,DS007,TS004,AS004,RS004,CL002,DB004,25,13.014999,77.548993,"No.158, Rajajinagar 1st Block, Bangalore",560010,33081.0,Active,False,2024-02-15
+OL000776,Manjunatha Paan Corner Vijayanagar Main Road,Paan Plus,B,BT032,DS007,TS004,AS004,RS004,CL002,DB004,1,12.994337,77.561472,"No.99, Vijayanagar Main Road, Bangalore",560010,10791.0,Active,False,2023-09-28
+OL000777,Gowda Medicals Vijayanagar Main Road,Chemist,C,BT032,DS007,TS004,AS004,RS004,CL002,DB004,2,12.993984,77.562827,"No.132, Vijayanagar Main Road, Bangalore",560010,3129.0,Active,False,2024-08-09
+OL000778,Basava Kirana Vijayanagar Main Road,Kirana,C,BT032,DS007,TS004,AS004,RS004,CL002,DB004,3,12.993528,77.563091,"No.129, Vijayanagar Main Road, Bangalore",560010,2807.0,Active,False,2024-12-05
+OL000779,Kaveri Bakery Vijayanagar Main Road,Bakery,A,BT032,DS007,TS004,AS004,RS004,CL002,DB004,4,12.994494,77.563259,"No.22, Vijayanagar Main Road, Bangalore",560010,29580.0,Active,False,2023-02-21
+OL000780,New Krishna Kirana Vijayanagar Main Road,Kirana,B,BT032,DS007,TS004,AS004,RS004,CL002,DB004,5,12.992112,77.563616,"No.83, Vijayanagar Main Road, Bangalore",560010,13946.0,Active,False,2024-01-26
+OL000781,Sai Ram Kirana Vijayanagar Main Road,Kirana,C,BT032,DS007,TS004,AS004,RS004,CL002,DB004,6,12.990217,77.569037,"No.85, Vijayanagar Main Road, Bangalore",560010,4699.0,Active,False,2024-10-26
+OL000782,Bharat Kirana Vijayanagar Main Road,Kirana,A,BT032,DS007,TS004,AS004,RS004,CL002,DB004,7,12.992739,77.572136,"No.181, Vijayanagar Main Road, Bangalore",560010,22280.0,Active,False,2024-05-24
+OL000783,Chamundi General Stores Vijayanagar Main Road,General Store,C,BT032,DS007,TS004,AS004,RS004,CL002,DB004,8,12.992657,77.573727,"No.74, Vijayanagar Main Road, Bangalore",560010,6861.0,Active,False,2025-03-25
+OL000784,Shree Durga General Stores Vijayanagar Main Road,General Store,B,BT032,DS007,TS004,AS004,RS004,CL002,DB004,9,12.993175,77.575486,"No.190, Vijayanagar Main Road, Bangalore",560010,8821.0,Active,False,2024-08-01
+OL000785,Raghavendra Kirana Vijayanagar Main Road,Kirana,B,BT032,DS007,TS004,AS004,RS004,CL002,DB004,10,12.992566,77.576168,"No.104, Vijayanagar Main Road, Bangalore",560010,11377.0,Active,False,2025-12-11
+OL000786,Royal General Stores Vijayanagar Main Road,General Store,B,BT032,DS007,TS004,AS004,RS004,CL002,DB004,11,12.991276,77.576079,"No.153, Vijayanagar Main Road, Bangalore",560010,15168.0,Active,False,2024-08-09
+OL000787,Namma Paan Corner Vijayanagar Main Road,Paan Plus,C,BT032,DS007,TS004,AS004,RS004,CL002,DB004,12,12.991223,77.575406,"No.104, Vijayanagar Main Road, Bangalore",560010,3957.0,Active,False,2023-01-14
+OL000788,Murugan Paan Corner Vijayanagar Main Road,Paan Plus,B,BT032,DS007,TS004,AS004,RS004,CL002,DB004,13,12.99076,77.573703,"No.26, Vijayanagar Main Road, Bangalore",560010,12614.0,Active,False,2025-05-10
+OL000789,Om Shakti Kirana Vijayanagar Main Road,Kirana,C,BT032,DS007,TS004,AS004,RS004,CL002,DB004,14,12.995082,77.577272,"No.8, Vijayanagar Main Road, Bangalore",560010,2908.0,Active,False,2023-07-22
+OL000790,Anand Kirana Vijayanagar Main Road,Kirana,C,BT032,DS007,TS004,AS004,RS004,CL002,DB004,15,12.997287,77.578476,"No.8, Vijayanagar Main Road, Bangalore",560010,4515.0,Active,False,2025-04-10
+OL000791,Lakshmi Kirana Vijayanagar Main Road,Kirana,A,BT032,DS007,TS004,AS004,RS004,CL002,DB004,16,12.998999,77.57879,"No.139, Vijayanagar Main Road, Bangalore",560010,27460.0,Active,False,2024-06-19
+OL000792,Annapoorna General Stores Vijayanagar Main Road,General Store,C,BT032,DS007,TS004,AS004,RS004,CL002,DB004,17,12.998117,77.574333,"No.194, Vijayanagar Main Road, Bangalore",560010,3910.0,Active,False,2025-09-21
+OL000793,Vinayaka Kirana Vijayanagar Main Road,Kirana,B,BT032,DS007,TS004,AS004,RS004,CL002,DB004,18,12.999242,77.572628,"No.182, Vijayanagar Main Road, Bangalore",560010,10676.0,Active,False,2024-03-09
+OL000794,Venkateshwara Kirana Vijayanagar Main Road,Kirana,C,BT032,DS007,TS004,AS004,RS004,CL002,DB004,19,12.997693,77.570299,"No.122, Vijayanagar Main Road, Bangalore",560010,4069.0,Active,False,2024-01-09
+OL000795,Sri Balaji Paan Corner Vijayanagar Main Road,Paan Plus,C,BT032,DS007,TS004,AS004,RS004,CL002,DB004,20,12.997166,77.566194,"No.56, Vijayanagar Main Road, Bangalore",560010,2330.0,Active,False,2025-05-13
+OL000796,Mahalakshmi Medicals Vijayanagar Main Road,Chemist,B,BT032,DS007,TS004,AS004,RS004,CL002,DB004,21,12.998108,77.566002,"No.127, Vijayanagar Main Road, Bangalore",560010,10694.0,Active,False,2023-01-15
+OL000797,Sapthagiri General Stores Vijayanagar Main Road,General Store,C,BT032,DS007,TS004,AS004,RS004,CL002,DB004,22,13.000238,77.561978,"No.178, Vijayanagar Main Road, Bangalore",560010,5758.0,Active,False,2024-08-10
+OL000798,Srinivasa Kirana Vijayanagar Main Road,Kirana,A,BT032,DS007,TS004,AS004,RS004,CL002,DB004,23,13.00307,77.567606,"No.32, Vijayanagar Main Road, Bangalore",560010,28513.0,Active,False,2024-11-26
+OL000799,Ganesha General Stores Vijayanagar Main Road,General Store,C,BT032,DS007,TS004,AS004,RS004,CL002,DB004,24,13.002458,77.570821,"No.175, Vijayanagar Main Road, Bangalore",560010,4652.0,Active,False,2025-12-20
+OL000800,Nandini Kirana Vijayanagar Main Road,Kirana,B,BT032,DS007,TS004,AS004,RS004,CL002,DB004,25,13.003377,77.573238,"No.161, Vijayanagar Main Road, Bangalore",560010,10878.0,Active,False,2024-10-13
+OL000801,Manjunatha Kirana Basaveshwara Nagar,Kirana,C,BT033,DS007,TS004,AS004,RS004,CL002,DB004,1,12.981476,77.556347,"No.49, Basaveshwara Nagar, Bangalore",560010,3170.0,Active,False,2024-02-23
+OL000802,Murugan General Stores Basaveshwara Nagar,General Store,C,BT033,DS007,TS004,AS004,RS004,CL002,DB004,2,12.980014,77.557023,"No.64, Basaveshwara Nagar, Bangalore",560010,6568.0,Active,False,2025-12-20
+OL000803,Sai Ram Kirana Basaveshwara Nagar,Kirana,C,BT033,DS007,TS004,AS004,RS004,CL002,DB004,3,12.98079,77.559163,"No.38, Basaveshwara Nagar, Bangalore",560010,5115.0,Active,False,2025-03-16
+OL000804,Venkateshwara Paan Corner Basaveshwara Nagar,Paan Plus,C,BT033,DS007,TS004,AS004,RS004,CL002,DB004,4,12.984814,77.562308,"No.22, Basaveshwara Nagar, Bangalore",560010,4363.0,Active,False,2025-01-19
+OL000805,Kaveri General Stores Basaveshwara Nagar,General Store,C,BT033,DS007,TS004,AS004,RS004,CL002,DB004,5,12.983141,77.566826,"No.195, Basaveshwara Nagar, Bangalore",560010,5342.0,Active,False,2025-10-02
+OL000806,Mahalakshmi Kirana Basaveshwara Nagar,Kirana,A,BT033,DS007,TS004,AS004,RS004,CL002,DB004,6,12.981063,77.565402,"No.135, Basaveshwara Nagar, Bangalore",560010,33408.0,Active,False,2024-11-16
+OL000807,Chamundi Kirana Basaveshwara Nagar,Kirana,B,BT033,DS007,TS004,AS004,RS004,CL002,DB004,7,12.977734,77.56387,"No.171, Basaveshwara Nagar, Bangalore",560010,12176.0,Active,False,2023-07-04
+OL000808,New Krishna Kirana Basaveshwara Nagar,Kirana,A,BT033,DS007,TS004,AS004,RS004,CL002,DB004,8,12.97566,77.563868,"No.18, Basaveshwara Nagar, Bangalore",560010,18500.0,Active,False,2025-12-25
+OL000809,Ganesha General Stores Basaveshwara Nagar,General Store,B,BT033,DS007,TS004,AS004,RS004,CL002,DB004,9,12.974382,77.564395,"No.84, Basaveshwara Nagar, Bangalore",560010,12581.0,Active,False,2023-09-19
+OL000810,Namma Kirana Basaveshwara Nagar,Kirana,C,BT033,DS007,TS004,AS004,RS004,CL002,DB004,10,12.972782,77.566561,"No.1, Basaveshwara Nagar, Bangalore",560010,3871.0,Active,False,2025-05-10
+OL000811,Bharat General Stores Basaveshwara Nagar,General Store,C,BT033,DS007,TS004,AS004,RS004,CL002,DB004,11,12.972344,77.568558,"No.168, Basaveshwara Nagar, Bangalore",560010,3385.0,Active,False,2023-06-04
+OL000812,Shree Durga Kirana Basaveshwara Nagar,Kirana,C,BT033,DS007,TS004,AS004,RS004,CL002,DB004,12,12.97291,77.570456,"No.182, Basaveshwara Nagar, Bangalore",560010,5813.0,Active,False,2025-02-06
+OL000813,Sapthagiri Kirana Basaveshwara Nagar,Kirana,C,BT033,DS007,TS004,AS004,RS004,CL002,DB004,13,12.974284,77.570368,"No.16, Basaveshwara Nagar, Bangalore",560010,6810.0,Active,False,2025-06-15
+OL000814,Annapoorna Kirana Basaveshwara Nagar,Kirana,A,BT033,DS007,TS004,AS004,RS004,CL002,DB004,14,12.974611,77.5721,"No.59, Basaveshwara Nagar, Bangalore",560010,32790.0,Active,False,2025-08-05
+OL000815,Srinivasa General Stores Basaveshwara Nagar,General Store,B,BT033,DS007,TS004,AS004,RS004,CL002,DB004,15,12.972246,77.571739,"No.101, Basaveshwara Nagar, Bangalore",560010,9333.0,Active,False,2025-09-21
+OL000816,Gowda Medicals Basaveshwara Nagar,Chemist,B,BT033,DS007,TS004,AS004,RS004,CL002,DB004,16,12.9765,77.568343,"No.181, Basaveshwara Nagar, Bangalore",560010,10112.0,Active,False,2024-12-07
+OL000817,Anand Medicals Basaveshwara Nagar,Chemist,C,BT033,DS007,TS004,AS004,RS004,CL002,DB004,17,12.975797,77.567409,"No.13, Basaveshwara Nagar, Bangalore",560010,2677.0,Active,False,2025-07-22
+OL000818,Lakshmi Kirana Basaveshwara Nagar,Kirana,C,BT033,DS007,TS004,AS004,RS004,CL002,DB004,18,12.971781,77.56214,"No.137, Basaveshwara Nagar, Bangalore",560010,6531.0,Active,False,2023-05-08
+OL000819,Nandini Kirana Basaveshwara Nagar,Kirana,A,BT033,DS007,TS004,AS004,RS004,CL002,DB004,19,12.974036,77.560774,"No.195, Basaveshwara Nagar, Bangalore",560010,19518.0,Active,False,2025-09-06
+OL000820,Om Shakti General Stores Basaveshwara Nagar,General Store,B,BT033,DS007,TS004,AS004,RS004,CL002,DB004,20,12.973616,77.559929,"No.9, Basaveshwara Nagar, Bangalore",560010,12151.0,Active,False,2024-08-10
+OL000821,Royal Mart Basaveshwara Nagar,Supermarket,B,BT033,DS007,TS004,AS004,RS004,CL002,DB004,21,12.975198,77.560599,"No.167, Basaveshwara Nagar, Bangalore",560010,10106.0,Active,False,2024-11-01
+OL000822,Vinayaka Mart Basaveshwara Nagar,Supermarket,B,BT033,DS007,TS004,AS004,RS004,CL002,DB004,22,12.974294,77.555779,"No.142, Basaveshwara Nagar, Bangalore",560010,10846.0,Active,False,2023-09-10
+OL000823,Raghavendra Paan Corner Basaveshwara Nagar,Paan Plus,B,BT033,DS007,TS004,AS004,RS004,CL002,DB004,23,12.973907,77.555355,"No.134, Basaveshwara Nagar, Bangalore",560010,7598.0,Active,False,2024-07-19
+OL000824,Sri Balaji Medicals Basaveshwara Nagar,Chemist,B,BT033,DS007,TS004,AS004,RS004,CL002,DB004,24,12.975036,77.555373,"No.2, Basaveshwara Nagar, Bangalore",560010,17792.0,Active,False,2023-12-04
+OL000825,Basava General Stores Basaveshwara Nagar,General Store,C,BT033,DS007,TS004,AS004,RS004,CL002,DB004,25,12.967963,77.562017,"No.5, Basaveshwara Nagar, Bangalore",560010,2307.0,Active,False,2023-07-27
+OL000826,Nandini Paan Corner Chord Road,Paan Plus,C,BT034,DS007,TS004,AS004,RS004,CL002,DB004,1,12.982763,77.548496,"No.79, Chord Road, Bangalore",560010,4189.0,Active,False,2023-03-11
+OL000827,Kaveri Kirana Chord Road,Kirana,B,BT034,DS007,TS004,AS004,RS004,CL002,DB004,2,12.982398,77.545738,"No.97, Chord Road, Bangalore",560010,12405.0,Active,False,2024-05-08
+OL000828,Om Shakti Medicals Chord Road,Chemist,B,BT034,DS007,TS004,AS004,RS004,CL002,DB004,3,12.979545,77.545612,"No.70, Chord Road, Bangalore",560010,16879.0,Active,False,2025-06-27
+OL000829,New Krishna Kirana Chord Road,Kirana,B,BT034,DS007,TS004,AS004,RS004,CL002,DB004,4,12.978657,77.543252,"No.107, Chord Road, Bangalore",560010,9593.0,Active,False,2024-11-06
+OL000830,Anand General Stores Chord Road,General Store,C,BT034,DS007,TS004,AS004,RS004,CL002,DB004,5,12.976819,77.544363,"No.117, Chord Road, Bangalore",560010,3378.0,Closed,True,2024-09-23
+OL000831,Shree Durga Medicals Chord Road,Chemist,C,BT034,DS007,TS004,AS004,RS004,CL002,DB004,6,12.97771,77.548644,"No.179, Chord Road, Bangalore",560010,4534.0,Active,False,2023-02-18
+OL000832,Venkateshwara Kirana Chord Road,Kirana,B,BT034,DS007,TS004,AS004,RS004,CL002,DB004,7,12.978821,77.549477,"No.56, Chord Road, Bangalore",560010,7808.0,Active,False,2023-07-25
+OL000833,Vinayaka General Stores Chord Road,General Store,B,BT034,DS007,TS004,AS004,RS004,CL002,DB004,8,12.973252,77.549212,"No.154, Chord Road, Bangalore",560010,14309.0,Active,False,2023-03-24
+OL000834,Murugan General Stores Chord Road,General Store,C,BT034,DS007,TS004,AS004,RS004,CL002,DB004,9,12.972779,77.55005,"No.88, Chord Road, Bangalore",560010,2441.0,Active,False,2025-06-23
+OL000835,Sai Ram Kirana Chord Road,Kirana,A,BT034,DS007,TS004,AS004,RS004,CL002,DB004,10,12.973404,77.551182,"No.120, Chord Road, Bangalore",560010,18781.0,Active,False,2025-10-16
+OL000836,Raghavendra Kirana Chord Road,Kirana,A,BT034,DS007,TS004,AS004,RS004,CL002,DB004,11,12.971903,77.547926,"No.60, Chord Road, Bangalore",560010,24697.0,Closed,True,2024-12-01
+OL000837,Basava Kirana Chord Road,Kirana,C,BT034,DS007,TS004,AS004,RS004,CL002,DB004,12,12.96852,77.545159,"No.163, Chord Road, Bangalore",560010,2182.0,Active,False,2025-06-26
+OL000838,Ganesha Kirana Chord Road,Kirana,C,BT034,DS007,TS004,AS004,RS004,CL002,DB004,13,12.968865,77.543547,"No.188, Chord Road, Bangalore",560010,3807.0,Active,False,2024-02-08
+OL000839,Gowda Bakery Chord Road,Bakery,A,BT034,DS007,TS004,AS004,RS004,CL002,DB004,14,12.972392,77.540795,"No.46, Chord Road, Bangalore",560010,31071.0,Active,False,2023-12-16
+OL000840,Lakshmi Kirana Chord Road,Kirana,A,BT034,DS007,TS004,AS004,RS004,CL002,DB004,15,12.973866,77.541071,"No.166, Chord Road, Bangalore",560010,32308.0,Active,False,2023-02-02
+OL000841,Namma Paan Corner Chord Road,Paan Plus,C,BT034,DS007,TS004,AS004,RS004,CL002,DB004,16,12.973794,77.538322,"No.83, Chord Road, Bangalore",560010,2289.0,Active,False,2023-04-18
+OL000842,Chamundi General Stores Chord Road,General Store,C,BT034,DS007,TS004,AS004,RS004,CL002,DB004,17,12.974089,77.538021,"No.38, Chord Road, Bangalore",560010,6905.0,Closed,True,2025-10-28
+OL000843,Manjunatha Medicals Chord Road,Chemist,B,BT034,DS007,TS004,AS004,RS004,CL002,DB004,18,12.975289,77.536645,"No.32, Chord Road, Bangalore",560010,17858.0,Active,False,2025-09-07
+OL000844,Srinivasa Kirana Chord Road,Kirana,B,BT034,DS007,TS004,AS004,RS004,CL002,DB004,19,12.978682,77.53402,"No.162, Chord Road, Bangalore",560010,15141.0,Active,False,2023-09-22
+OL000845,Bharat General Stores Chord Road,General Store,C,BT034,DS007,TS004,AS004,RS004,CL002,DB004,20,12.980542,77.535322,"No.159, Chord Road, Bangalore",560010,4026.0,Active,False,2023-12-18
+OL000846,Sri Balaji General Stores Chord Road,General Store,C,BT034,DS007,TS004,AS004,RS004,CL002,DB004,21,12.980866,77.537905,"No.175, Chord Road, Bangalore",560010,4267.0,Active,False,2024-02-13
+OL000847,Royal Kirana Chord Road,Kirana,C,BT034,DS007,TS004,AS004,RS004,CL002,DB004,22,12.980447,77.538285,"No.55, Chord Road, Bangalore",560010,5655.0,Active,False,2025-03-26
+OL000848,Sapthagiri Bakery Chord Road,Bakery,B,BT034,DS007,TS004,AS004,RS004,CL002,DB004,23,12.980466,77.540392,"No.182, Chord Road, Bangalore",560010,17871.0,Closed,True,2023-09-23
+OL000849,Mahalakshmi Kirana Chord Road,Kirana,C,BT034,DS007,TS004,AS004,RS004,CL002,DB004,24,12.984155,77.540479,"No.48, Chord Road, Bangalore",560010,6939.0,Active,False,2025-08-17
+OL000850,Annapoorna General Stores Chord Road,General Store,B,BT034,DS007,TS004,AS004,RS004,CL002,DB004,25,12.98384,77.543014,"No.149, Chord Road, Bangalore",560010,10520.0,Active,False,2025-05-22
+OL000851,Basava Kirana BEL Road,Kirana,C,BT035,DS007,TS004,AS004,RS004,CL002,DB004,1,12.993586,77.544086,"No.126, BEL Road, Bangalore",560010,3798.0,Active,False,2024-07-18
+OL000852,Bharat Kirana BEL Road,Kirana,B,BT035,DS007,TS004,AS004,RS004,CL002,DB004,2,12.994997,77.543382,"No.184, BEL Road, Bangalore",560010,14505.0,Active,False,2025-10-25
+OL000853,Shree Durga Mart BEL Road,Supermarket,A,BT035,DS007,TS004,AS004,RS004,CL002,DB004,3,12.993596,77.541722,"No.165, BEL Road, Bangalore",560010,28299.0,Active,False,2023-06-15
+OL000854,Ganesha Medicals BEL Road,Chemist,C,BT035,DS007,TS004,AS004,RS004,CL002,DB004,4,12.994409,77.540986,"No.9, BEL Road, Bangalore",560010,6224.0,Active,False,2023-02-26
+OL000855,Annapoorna Mart BEL Road,Supermarket,B,BT035,DS007,TS004,AS004,RS004,CL002,DB004,5,12.991269,77.541543,"No.128, BEL Road, Bangalore",560010,15400.0,Active,False,2025-03-14
+OL000856,Venkateshwara General Stores BEL Road,General Store,B,BT035,DS007,TS004,AS004,RS004,CL002,DB004,6,12.98977,77.539352,"No.181, BEL Road, Bangalore",560010,13073.0,Active,False,2024-04-11
+OL000857,Sri Balaji General Stores BEL Road,General Store,B,BT035,DS007,TS004,AS004,RS004,CL002,DB004,7,12.988008,77.533781,"No.163, BEL Road, Bangalore",560010,16256.0,Active,False,2023-09-17
+OL000858,Sapthagiri Medicals BEL Road,Chemist,C,BT035,DS007,TS004,AS004,RS004,CL002,DB004,8,12.991486,77.530289,"No.173, BEL Road, Bangalore",560010,4918.0,Active,False,2024-03-15
+OL000859,Nandini Kirana BEL Road,Kirana,B,BT035,DS007,TS004,AS004,RS004,CL002,DB004,9,12.992986,77.530057,"No.131, BEL Road, Bangalore",560010,12037.0,Active,False,2024-06-16
+OL000860,New Krishna Kirana BEL Road,Kirana,A,BT035,DS007,TS004,AS004,RS004,CL002,DB004,10,12.992478,77.528008,"No.51, BEL Road, Bangalore",560010,20016.0,Active,False,2025-03-19
+OL000861,Manjunatha Bakery BEL Road,Bakery,C,BT035,DS007,TS004,AS004,RS004,CL002,DB004,11,12.996976,77.528749,"No.54, BEL Road, Bangalore",560010,2951.0,Active,False,2024-01-12
+OL000862,Royal Kirana BEL Road,Kirana,C,BT035,DS007,TS004,AS004,RS004,CL002,DB004,12,12.999969,77.527765,"No.62, BEL Road, Bangalore",560010,5453.0,Active,False,2023-10-09
+OL000863,Srinivasa General Stores BEL Road,General Store,A,BT035,DS007,TS004,AS004,RS004,CL002,DB004,13,13.002247,77.529307,"No.165, BEL Road, Bangalore",560010,19951.0,Active,False,2024-12-27
+OL000864,Om Shakti General Stores BEL Road,General Store,C,BT035,DS007,TS004,AS004,RS004,CL002,DB004,14,13.003252,77.53422,"No.129, BEL Road, Bangalore",560010,2764.0,Active,False,2025-02-07
+OL000865,Raghavendra Bakery BEL Road,Bakery,C,BT035,DS007,TS004,AS004,RS004,CL002,DB004,15,13.004576,77.535401,"No.120, BEL Road, Bangalore",560010,6551.0,Active,False,2025-11-01
+OL000866,Chamundi Mart BEL Road,Supermarket,A,BT035,DS007,TS004,AS004,RS004,CL002,DB004,16,12.999964,77.536522,"No.161, BEL Road, Bangalore",560010,23562.0,Active,False,2025-03-06
+OL000867,Gowda Bakery BEL Road,Bakery,B,BT035,DS007,TS004,AS004,RS004,CL002,DB004,17,13.000027,77.537605,"No.33, BEL Road, Bangalore",560010,14516.0,Active,False,2025-08-20
+OL000868,Sai Ram Kirana BEL Road,Kirana,C,BT035,DS007,TS004,AS004,RS004,CL002,DB004,18,12.999227,77.538005,"No.103, BEL Road, Bangalore",560010,5019.0,Active,False,2025-07-14
+OL000869,Murugan Kirana BEL Road,Kirana,B,BT035,DS007,TS004,AS004,RS004,CL002,DB004,19,12.997445,77.538513,"No.71, BEL Road, Bangalore",560010,17970.0,Active,False,2024-02-25
+OL000870,Namma Mart BEL Road,Supermarket,B,BT035,DS007,TS004,AS004,RS004,CL002,DB004,20,12.99545,77.537492,"No.52, BEL Road, Bangalore",560010,12513.0,Active,False,2025-10-11
+OL000871,Vinayaka Kirana BEL Road,Kirana,C,BT035,DS007,TS004,AS004,RS004,CL002,DB004,21,12.995973,77.53312,"No.166, BEL Road, Bangalore",560010,2335.0,Active,False,2024-03-23
+OL000872,Anand Kirana BEL Road,Kirana,B,BT035,DS007,TS004,AS004,RS004,CL002,DB004,22,12.997935,77.532679,"No.38, BEL Road, Bangalore",560010,12101.0,Active,False,2025-10-06
+OL000873,Kaveri Kirana BEL Road,Kirana,C,BT035,DS007,TS004,AS004,RS004,CL002,DB004,23,13.001656,77.53995,"No.81, BEL Road, Bangalore",560010,4635.0,Active,False,2023-12-27
+OL000874,Mahalakshmi Medicals BEL Road,Chemist,C,BT035,DS007,TS004,AS004,RS004,CL002,DB004,24,12.99859,77.54161,"No.53, BEL Road, Bangalore",560010,5677.0,Active,False,2023-02-19
+OL000875,Lakshmi Kirana BEL Road,Kirana,C,BT035,DS007,TS004,AS004,RS004,CL002,DB004,25,12.999461,77.544174,"No.95, BEL Road, Bangalore",560010,5477.0,Active,False,2023-04-26
+OL000876,Chamundi Medicals Malleshwaram 8th Cross,Chemist,B,BT036,DS008,TS004,AS004,RS004,CL002,DB004,1,13.014338,77.569337,"No.104, Malleshwaram 8th Cross, Bangalore",560003,12268.0,Active,False,2025-03-17
+OL000877,Sri Balaji Kirana Malleshwaram 8th Cross,Kirana,B,BT036,DS008,TS004,AS004,RS004,CL002,DB004,2,13.015171,77.568944,"No.172, Malleshwaram 8th Cross, Bangalore",560003,13164.0,Active,False,2024-03-25
+OL000878,Raghavendra Paan Corner Malleshwaram 8th Cross,Paan Plus,C,BT036,DS008,TS004,AS004,RS004,CL002,DB004,3,13.014349,77.567152,"No.167, Malleshwaram 8th Cross, Bangalore",560003,6225.0,Active,False,2025-01-13
+OL000879,Om Shakti Mart Malleshwaram 8th Cross,Supermarket,C,BT036,DS008,TS004,AS004,RS004,CL002,DB004,4,13.015313,77.571127,"No.144, Malleshwaram 8th Cross, Bangalore",560003,3921.0,Active,False,2023-06-19
+OL000880,Nandini Kirana Malleshwaram 8th Cross,Kirana,C,BT036,DS008,TS004,AS004,RS004,CL002,DB004,5,13.017393,77.569999,"No.37, Malleshwaram 8th Cross, Bangalore",560003,4324.0,Active,False,2024-07-19
+OL000881,Vinayaka Medicals Malleshwaram 8th Cross,Chemist,C,BT036,DS008,TS004,AS004,RS004,CL002,DB004,6,13.019702,77.571477,"No.55, Malleshwaram 8th Cross, Bangalore",560003,3817.0,Active,False,2025-02-03
+OL000882,Kaveri Kirana Malleshwaram 8th Cross,Kirana,B,BT036,DS008,TS004,AS004,RS004,CL002,DB004,7,13.021246,77.568896,"No.81, Malleshwaram 8th Cross, Bangalore",560003,9089.0,Active,False,2025-11-25
+OL000883,Anand Kirana Malleshwaram 8th Cross,Kirana,C,BT036,DS008,TS004,AS004,RS004,CL002,DB004,8,13.022172,77.569422,"No.123, Malleshwaram 8th Cross, Bangalore",560003,4960.0,Active,False,2025-01-20
+OL000884,Shree Durga Paan Corner Malleshwaram 8th Cross,Paan Plus,A,BT036,DS008,TS004,AS004,RS004,CL002,DB004,9,13.02224,77.56825,"No.94, Malleshwaram 8th Cross, Bangalore",560003,21321.0,Active,False,2025-05-23
+OL000885,Sai Ram Kirana Malleshwaram 8th Cross,Kirana,B,BT036,DS008,TS004,AS004,RS004,CL002,DB004,10,13.023915,77.568634,"No.195, Malleshwaram 8th Cross, Bangalore",560003,16889.0,Active,False,2023-11-13
+OL000886,Murugan General Stores Malleshwaram 8th Cross,General Store,C,BT036,DS008,TS004,AS004,RS004,CL002,DB004,11,13.024811,77.569269,"No.106, Malleshwaram 8th Cross, Bangalore",560003,3953.0,Active,False,2025-08-13
+OL000887,Srinivasa Medicals Malleshwaram 8th Cross,Chemist,A,BT036,DS008,TS004,AS004,RS004,CL002,DB004,12,13.024992,77.568059,"No.90, Malleshwaram 8th Cross, Bangalore",560003,32605.0,Active,False,2024-10-06
+OL000888,Sapthagiri General Stores Malleshwaram 8th Cross,General Store,B,BT036,DS008,TS004,AS004,RS004,CL002,DB004,13,13.024883,77.566477,"No.170, Malleshwaram 8th Cross, Bangalore",560003,14275.0,Active,False,2023-04-24
+OL000889,Venkateshwara Medicals Malleshwaram 8th Cross,Chemist,B,BT036,DS008,TS004,AS004,RS004,CL002,DB004,14,13.023819,77.566707,"No.88, Malleshwaram 8th Cross, Bangalore",560003,14225.0,Active,False,2023-07-28
+OL000890,Mahalakshmi Kirana Malleshwaram 8th Cross,Kirana,B,BT036,DS008,TS004,AS004,RS004,CL002,DB004,15,13.023261,77.565361,"No.19, Malleshwaram 8th Cross, Bangalore",560003,8233.0,Active,False,2025-03-26
+OL000891,New Krishna Kirana Malleshwaram 8th Cross,Kirana,B,BT036,DS008,TS004,AS004,RS004,CL002,DB004,16,13.020687,77.566559,"No.76, Malleshwaram 8th Cross, Bangalore",560003,16319.0,Active,False,2025-06-13
+OL000892,Annapoorna Mart Malleshwaram 8th Cross,Supermarket,C,BT036,DS008,TS004,AS004,RS004,CL002,DB004,17,13.01831,77.566392,"No.193, Malleshwaram 8th Cross, Bangalore",560003,5166.0,Active,False,2024-11-23
+OL000893,Namma Kirana Malleshwaram 8th Cross,Kirana,A,BT036,DS008,TS004,AS004,RS004,CL002,DB004,18,13.021514,77.562861,"No.116, Malleshwaram 8th Cross, Bangalore",560003,29941.0,Active,False,2025-07-14
+OL000894,Bharat Medicals Malleshwaram 8th Cross,Chemist,C,BT036,DS008,TS004,AS004,RS004,CL002,DB004,19,13.029691,77.568798,"No.133, Malleshwaram 8th Cross, Bangalore",560003,6147.0,Active,False,2023-04-21
+OL000895,Manjunatha General Stores Malleshwaram 8th Cross,General Store,C,BT036,DS008,TS004,AS004,RS004,CL002,DB004,20,13.029063,77.571843,"No.138, Malleshwaram 8th Cross, Bangalore",560003,2260.0,Active,False,2024-12-19
+OL000896,Basava Kirana Malleshwaram 8th Cross,Kirana,C,BT036,DS008,TS004,AS004,RS004,CL002,DB004,21,13.027075,77.572206,"No.49, Malleshwaram 8th Cross, Bangalore",560003,6186.0,Active,False,2025-09-27
+OL000897,Lakshmi Kirana Malleshwaram 8th Cross,Kirana,A,BT036,DS008,TS004,AS004,RS004,CL002,DB004,22,13.029604,77.574301,"No.20, Malleshwaram 8th Cross, Bangalore",560003,23420.0,Active,False,2025-11-19
+OL000898,Ganesha Kirana Malleshwaram 8th Cross,Kirana,C,BT036,DS008,TS004,AS004,RS004,CL002,DB004,23,13.019791,77.57588,"No.15, Malleshwaram 8th Cross, Bangalore",560003,6255.0,Active,False,2025-05-17
+OL000899,Gowda Kirana Malleshwaram 8th Cross,Kirana,C,BT036,DS008,TS004,AS004,RS004,CL002,DB004,24,13.018978,77.579722,"No.184, Malleshwaram 8th Cross, Bangalore",560003,2549.0,Active,False,2023-02-15
+OL000900,Royal Kirana Malleshwaram 8th Cross,Kirana,B,BT036,DS008,TS004,AS004,RS004,CL002,DB004,25,13.021338,77.580012,"No.158, Malleshwaram 8th Cross, Bangalore",560003,11674.0,Active,False,2024-08-09
+OL000901,Bharat Kirana Yeshwanthpur Circle,Kirana,C,BT037,DS008,TS004,AS004,RS004,CL002,DB004,1,13.010717,77.580375,"No.160, Yeshwanthpur Circle, Bangalore",560003,2382.0,Active,False,2024-02-10
+OL000902,Sapthagiri Paan Corner Yeshwanthpur Circle,Paan Plus,B,BT037,DS008,TS004,AS004,RS004,CL002,DB004,2,13.012881,77.580966,"No.121, Yeshwanthpur Circle, Bangalore",560003,16961.0,Active,False,2023-06-24
+OL000903,Venkateshwara General Stores Yeshwanthpur Circle,General Store,A,BT037,DS008,TS004,AS004,RS004,CL002,DB004,3,13.013734,77.582175,"No.33, Yeshwanthpur Circle, Bangalore",560003,34484.0,Active,False,2024-12-25
+OL000904,Nandini Mart Yeshwanthpur Circle,Supermarket,C,BT037,DS008,TS004,AS004,RS004,CL002,DB004,4,13.015001,77.583138,"No.28, Yeshwanthpur Circle, Bangalore",560003,5078.0,Active,False,2023-05-05
+OL000905,Vinayaka Kirana Yeshwanthpur Circle,Kirana,B,BT037,DS008,TS004,AS004,RS004,CL002,DB004,5,13.012196,77.583377,"No.78, Yeshwanthpur Circle, Bangalore",560003,12005.0,Active,False,2025-02-23
+OL000906,Anand Medicals Yeshwanthpur Circle,Chemist,A,BT037,DS008,TS004,AS004,RS004,CL002,DB004,6,13.01186,77.584723,"No.161, Yeshwanthpur Circle, Bangalore",560003,25717.0,Active,False,2025-03-24
+OL000907,Srinivasa General Stores Yeshwanthpur Circle,General Store,B,BT037,DS008,TS004,AS004,RS004,CL002,DB004,7,13.011344,77.586458,"No.171, Yeshwanthpur Circle, Bangalore",560003,8286.0,Active,False,2024-07-09
+OL000908,Sai Ram Kirana Yeshwanthpur Circle,Kirana,C,BT037,DS008,TS004,AS004,RS004,CL002,DB004,8,13.013178,77.586816,"No.152, Yeshwanthpur Circle, Bangalore",560003,5615.0,Active,False,2025-01-21
+OL000909,Chamundi Paan Corner Yeshwanthpur Circle,Paan Plus,C,BT037,DS008,TS004,AS004,RS004,CL002,DB004,9,13.012589,77.589471,"No.51, Yeshwanthpur Circle, Bangalore",560003,3042.0,Active,False,2023-03-10
+OL000910,Namma General Stores Yeshwanthpur Circle,General Store,B,BT037,DS008,TS004,AS004,RS004,CL002,DB004,10,13.01615,77.590824,"No.77, Yeshwanthpur Circle, Bangalore",560003,16438.0,Active,False,2024-05-25
+OL000911,Kaveri Medicals Yeshwanthpur Circle,Chemist,C,BT037,DS008,TS004,AS004,RS004,CL002,DB004,11,13.01745,77.588869,"No.69, Yeshwanthpur Circle, Bangalore",560003,2421.0,Active,False,2025-07-19
+OL000912,Shree Durga Kirana Yeshwanthpur Circle,Kirana,B,BT037,DS008,TS004,AS004,RS004,CL002,DB004,12,13.013185,77.594071,"No.49, Yeshwanthpur Circle, Bangalore",560003,10251.0,Active,False,2023-11-11
+OL000913,Lakshmi Bakery Yeshwanthpur Circle,Bakery,C,BT037,DS008,TS004,AS004,RS004,CL002,DB004,13,13.008774,77.593325,"No.178, Yeshwanthpur Circle, Bangalore",560003,2218.0,Active,False,2023-10-09
+OL000914,Basava Kirana Yeshwanthpur Circle,Kirana,B,BT037,DS008,TS004,AS004,RS004,CL002,DB004,14,13.007981,77.596057,"No.89, Yeshwanthpur Circle, Bangalore",560003,16403.0,Active,False,2025-10-04
+OL000915,Raghavendra Bakery Yeshwanthpur Circle,Bakery,C,BT037,DS008,TS004,AS004,RS004,CL002,DB004,15,13.005972,77.593208,"No.33, Yeshwanthpur Circle, Bangalore",560003,2157.0,Active,False,2024-09-08
+OL000916,Om Shakti Kirana Yeshwanthpur Circle,Kirana,C,BT037,DS008,TS004,AS004,RS004,CL002,DB004,16,13.00564,77.59345,"No.133, Yeshwanthpur Circle, Bangalore",560003,5786.0,Active,False,2025-07-01
+OL000917,Mahalakshmi Medicals Yeshwanthpur Circle,Chemist,A,BT037,DS008,TS004,AS004,RS004,CL002,DB004,17,13.003587,77.592959,"No.143, Yeshwanthpur Circle, Bangalore",560003,23896.0,Active,False,2025-06-13
+OL000918,Manjunatha Medicals Yeshwanthpur Circle,Chemist,C,BT037,DS008,TS004,AS004,RS004,CL002,DB004,18,13.004416,77.595313,"No.79, Yeshwanthpur Circle, Bangalore",560003,4511.0,Active,False,2025-07-13
+OL000919,New Krishna General Stores Yeshwanthpur Circle,General Store,C,BT037,DS008,TS004,AS004,RS004,CL002,DB004,19,13.005449,77.589964,"No.81, Yeshwanthpur Circle, Bangalore",560003,4711.0,Active,False,2024-04-28
+OL000920,Sri Balaji General Stores Yeshwanthpur Circle,General Store,A,BT037,DS008,TS004,AS004,RS004,CL002,DB004,20,13.002152,77.590199,"No.122, Yeshwanthpur Circle, Bangalore",560003,22921.0,Active,False,2023-03-27
+OL000921,Gowda Mart Yeshwanthpur Circle,Supermarket,C,BT037,DS008,TS004,AS004,RS004,CL002,DB004,21,13.000809,77.58833,"No.78, Yeshwanthpur Circle, Bangalore",560003,2024.0,Active,False,2025-05-08
+OL000922,Annapoorna Kirana Yeshwanthpur Circle,Kirana,C,BT037,DS008,TS004,AS004,RS004,CL002,DB004,22,13.002323,77.587366,"No.184, Yeshwanthpur Circle, Bangalore",560003,4720.0,Active,False,2023-02-10
+OL000923,Murugan Bakery Yeshwanthpur Circle,Bakery,B,BT037,DS008,TS004,AS004,RS004,CL002,DB004,23,13.003609,77.585111,"No.159, Yeshwanthpur Circle, Bangalore",560003,10513.0,Active,False,2025-06-21
+OL000924,Ganesha Kirana Yeshwanthpur Circle,Kirana,B,BT037,DS008,TS004,AS004,RS004,CL002,DB004,24,13.005774,77.583391,"No.124, Yeshwanthpur Circle, Bangalore",560003,10021.0,Active,False,2023-12-17
+OL000925,Royal Kirana Yeshwanthpur Circle,Kirana,B,BT037,DS008,TS004,AS004,RS004,CL002,DB004,25,13.008577,77.583556,"No.143, Yeshwanthpur Circle, Bangalore",560003,7489.0,Active,False,2023-06-05
+OL000926,Basava Paan Corner Tumkur Road,Paan Plus,C,BT038,DS008,TS004,AS004,RS004,CL002,DB004,1,12.996705,77.577651,"No.126, Tumkur Road, Bangalore",560003,2916.0,Active,False,2023-05-13
+OL000927,Sai Ram General Stores Tumkur Road,General Store,B,BT038,DS008,TS004,AS004,RS004,CL002,DB004,2,12.996103,77.580337,"No.47, Tumkur Road, Bangalore",560003,8308.0,Active,False,2024-07-15
+OL000928,Ganesha General Stores Tumkur Road,General Store,A,BT038,DS008,TS004,AS004,RS004,CL002,DB004,3,12.996646,77.581107,"No.117, Tumkur Road, Bangalore",560003,34619.0,Active,False,2024-02-02
+OL000929,Murugan General Stores Tumkur Road,General Store,B,BT038,DS008,TS004,AS004,RS004,CL002,DB004,4,12.997206,77.582378,"No.151, Tumkur Road, Bangalore",560003,13380.0,Active,False,2023-03-25
+OL000930,Lakshmi Mart Tumkur Road,Supermarket,C,BT038,DS008,TS004,AS004,RS004,CL002,DB004,5,12.994695,77.585896,"No.128, Tumkur Road, Bangalore",560003,6021.0,Active,False,2025-05-17
+OL000931,Vinayaka Mart Tumkur Road,Supermarket,C,BT038,DS008,TS004,AS004,RS004,CL002,DB004,6,12.993315,77.58697,"No.196, Tumkur Road, Bangalore",560003,5591.0,Active,False,2024-11-08
+OL000932,New Krishna Mart Tumkur Road,Supermarket,B,BT038,DS008,TS004,AS004,RS004,CL002,DB004,7,12.990168,77.586416,"No.167, Tumkur Road, Bangalore",560003,14252.0,Active,False,2025-06-22
+OL000933,Nandini Kirana Tumkur Road,Kirana,C,BT038,DS008,TS004,AS004,RS004,CL002,DB004,8,12.987306,77.584932,"No.26, Tumkur Road, Bangalore",560003,5279.0,Active,False,2023-10-20
+OL000934,Venkateshwara Kirana Tumkur Road,Kirana,C,BT038,DS008,TS004,AS004,RS004,CL002,DB004,9,12.986728,77.584777,"No.188, Tumkur Road, Bangalore",560003,6685.0,Active,False,2025-10-07
+OL000935,Bharat Kirana Tumkur Road,Kirana,B,BT038,DS008,TS004,AS004,RS004,CL002,DB004,10,12.983693,77.584333,"No.44, Tumkur Road, Bangalore",560003,14846.0,Active,False,2023-01-13
+OL000936,Gowda Mart Tumkur Road,Supermarket,B,BT038,DS008,TS004,AS004,RS004,CL002,DB004,11,12.982998,77.58413,"No.167, Tumkur Road, Bangalore",560003,16689.0,Active,False,2025-06-09
+OL000937,Srinivasa Kirana Tumkur Road,Kirana,C,BT038,DS008,TS004,AS004,RS004,CL002,DB004,12,12.984759,77.588544,"No.72, Tumkur Road, Bangalore",560003,4659.0,Active,False,2024-12-07
+OL000938,Om Shakti Mart Tumkur Road,Supermarket,B,BT038,DS008,TS004,AS004,RS004,CL002,DB004,13,12.987017,77.588627,"No.115, Tumkur Road, Bangalore",560003,9281.0,Active,False,2023-01-06
+OL000939,Manjunatha Kirana Tumkur Road,Kirana,B,BT038,DS008,TS004,AS004,RS004,CL002,DB004,14,12.989239,77.580373,"No.65, Tumkur Road, Bangalore",560003,11299.0,Active,False,2025-05-06
+OL000940,Annapoorna Kirana Tumkur Road,Kirana,A,BT038,DS008,TS004,AS004,RS004,CL002,DB004,15,12.989653,77.579536,"No.135, Tumkur Road, Bangalore",560003,26091.0,Active,False,2025-02-12
+OL000941,Sri Balaji Medicals Tumkur Road,Chemist,C,BT038,DS008,TS004,AS004,RS004,CL002,DB004,16,12.990521,77.579791,"No.1, Tumkur Road, Bangalore",560003,5479.0,Active,False,2023-11-19
+OL000942,Anand General Stores Tumkur Road,General Store,C,BT038,DS008,TS004,AS004,RS004,CL002,DB004,17,12.99105,77.577635,"No.190, Tumkur Road, Bangalore",560003,5802.0,Active,False,2025-07-07
+OL000943,Royal General Stores Tumkur Road,General Store,C,BT038,DS008,TS004,AS004,RS004,CL002,DB004,18,12.989949,77.577418,"No.116, Tumkur Road, Bangalore",560003,6489.0,Active,False,2023-05-26
+OL000944,Kaveri Paan Corner Tumkur Road,Paan Plus,B,BT038,DS008,TS004,AS004,RS004,CL002,DB004,19,12.988989,77.57622,"No.24, Tumkur Road, Bangalore",560003,12586.0,Active,False,2023-08-17
+OL000945,Sapthagiri Kirana Tumkur Road,Kirana,C,BT038,DS008,TS004,AS004,RS004,CL002,DB004,20,12.989603,77.575043,"No.125, Tumkur Road, Bangalore",560003,4989.0,Active,False,2025-03-09
+OL000946,Mahalakshmi Medicals Tumkur Road,Chemist,A,BT038,DS008,TS004,AS004,RS004,CL002,DB004,21,12.988191,77.573783,"No.131, Tumkur Road, Bangalore",560003,30052.0,Active,False,2024-08-14
+OL000947,Namma Kirana Tumkur Road,Kirana,C,BT038,DS008,TS004,AS004,RS004,CL002,DB004,22,12.987965,77.573388,"No.74, Tumkur Road, Bangalore",560003,4841.0,Active,False,2023-08-01
+OL000948,Chamundi Kirana Tumkur Road,Kirana,B,BT038,DS008,TS004,AS004,RS004,CL002,DB004,23,12.984033,77.575284,"No.136, Tumkur Road, Bangalore",560003,11773.0,Active,False,2025-12-23
+OL000949,Shree Durga Kirana Tumkur Road,Kirana,C,BT038,DS008,TS004,AS004,RS004,CL002,DB004,24,12.986919,77.578124,"No.6, Tumkur Road, Bangalore",560003,3871.0,Active,False,2023-03-17
+OL000950,Raghavendra Paan Corner Tumkur Road,Paan Plus,A,BT038,DS008,TS004,AS004,RS004,CL002,DB004,25,12.992042,77.576508,"No.142, Tumkur Road, Bangalore",560003,30899.0,Active,False,2024-04-28
+OL000951,Sapthagiri Kirana Peenya Industrial,Kirana,C,BT039,DS008,TS004,AS004,RS004,CL002,DB004,1,12.997541,77.56113,"No.91, Peenya Industrial, Bangalore",560003,6433.0,Active,False,2025-08-15
+OL000952,Gowda General Stores Peenya Industrial,General Store,B,BT039,DS008,TS004,AS004,RS004,CL002,DB004,2,12.997006,77.561465,"No.95, Peenya Industrial, Bangalore",560003,17657.0,Active,False,2024-07-21
+OL000953,Namma Kirana Peenya Industrial,Kirana,C,BT039,DS008,TS004,AS004,RS004,CL002,DB004,3,12.995923,77.559959,"No.124, Peenya Industrial, Bangalore",560003,2426.0,Active,False,2025-08-07
+OL000954,Nandini Kirana Peenya Industrial,Kirana,B,BT039,DS008,TS004,AS004,RS004,CL002,DB004,4,12.993097,77.557985,"No.150, Peenya Industrial, Bangalore",560003,8670.0,Active,False,2023-09-21
+OL000955,Raghavendra Mart Peenya Industrial,Supermarket,A,BT039,DS008,TS004,AS004,RS004,CL002,DB004,5,12.993126,77.556284,"No.100, Peenya Industrial, Bangalore",560003,30586.0,Active,False,2024-07-09
+OL000956,Shree Durga General Stores Peenya Industrial,General Store,C,BT039,DS008,TS004,AS004,RS004,CL002,DB004,6,12.994141,77.554548,"No.67, Peenya Industrial, Bangalore",560003,5535.0,Active,False,2025-12-09
+OL000957,Manjunatha General Stores Peenya Industrial,General Store,C,BT039,DS008,TS004,AS004,RS004,CL002,DB004,7,12.996681,77.556286,"No.87, Peenya Industrial, Bangalore",560003,2878.0,Active,False,2025-01-20
+OL000958,Royal Kirana Peenya Industrial,Kirana,B,BT039,DS008,TS004,AS004,RS004,CL002,DB004,8,12.990456,77.558099,"No.78, Peenya Industrial, Bangalore",560003,8676.0,Active,False,2024-05-08
+OL000959,Vinayaka Paan Corner Peenya Industrial,Paan Plus,B,BT039,DS008,TS004,AS004,RS004,CL002,DB004,9,12.990261,77.558184,"No.89, Peenya Industrial, Bangalore",560003,11805.0,Active,False,2024-09-26
+OL000960,Kaveri Kirana Peenya Industrial,Kirana,C,BT039,DS008,TS004,AS004,RS004,CL002,DB004,10,12.986613,77.555871,"No.23, Peenya Industrial, Bangalore",560003,2868.0,Active,False,2025-03-22
+OL000961,Sri Balaji Paan Corner Peenya Industrial,Paan Plus,C,BT039,DS008,TS004,AS004,RS004,CL002,DB004,11,12.986751,77.555132,"No.40, Peenya Industrial, Bangalore",560003,4678.0,Active,False,2024-10-06
+OL000962,Chamundi General Stores Peenya Industrial,General Store,B,BT039,DS008,TS004,AS004,RS004,CL002,DB004,12,12.985033,77.556245,"No.115, Peenya Industrial, Bangalore",560003,12148.0,Active,False,2025-02-02
+OL000963,Lakshmi General Stores Peenya Industrial,General Store,A,BT039,DS008,TS004,AS004,RS004,CL002,DB004,13,12.984471,77.557201,"No.138, Peenya Industrial, Bangalore",560003,19514.0,Active,False,2024-08-19
+OL000964,Murugan Kirana Peenya Industrial,Kirana,C,BT039,DS008,TS004,AS004,RS004,CL002,DB004,14,12.982255,77.555739,"No.13, Peenya Industrial, Bangalore",560003,2805.0,Active,False,2023-03-03
+OL000965,Mahalakshmi General Stores Peenya Industrial,General Store,C,BT039,DS008,TS004,AS004,RS004,CL002,DB004,15,12.984531,77.560805,"No.122, Peenya Industrial, Bangalore",560003,5812.0,Active,False,2023-07-04
+OL000966,Ganesha Kirana Peenya Industrial,Kirana,C,BT039,DS008,TS004,AS004,RS004,CL002,DB004,16,12.986721,77.562247,"No.37, Peenya Industrial, Bangalore",560003,4773.0,Active,False,2023-10-10
+OL000967,Basava Mart Peenya Industrial,Supermarket,B,BT039,DS008,TS004,AS004,RS004,CL002,DB004,17,12.986879,77.564145,"No.144, Peenya Industrial, Bangalore",560003,13772.0,Active,False,2024-04-22
+OL000968,Sai Ram Medicals Peenya Industrial,Chemist,B,BT039,DS008,TS004,AS004,RS004,CL002,DB004,18,12.988505,77.565923,"No.4, Peenya Industrial, Bangalore",560003,9916.0,Active,False,2024-10-13
+OL000969,Om Shakti General Stores Peenya Industrial,General Store,A,BT039,DS008,TS004,AS004,RS004,CL002,DB004,19,12.990244,77.564943,"No.30, Peenya Industrial, Bangalore",560003,27569.0,Active,False,2024-10-04
+OL000970,Bharat Kirana Peenya Industrial,Kirana,C,BT039,DS008,TS004,AS004,RS004,CL002,DB004,20,12.989026,77.562906,"No.20, Peenya Industrial, Bangalore",560003,6419.0,Active,False,2025-06-01
+OL000971,Srinivasa Kirana Peenya Industrial,Kirana,C,BT039,DS008,TS004,AS004,RS004,CL002,DB004,21,12.98958,77.568004,"No.140, Peenya Industrial, Bangalore",560003,5242.0,Active,False,2023-03-25
+OL000972,New Krishna Mart Peenya Industrial,Supermarket,A,BT039,DS008,TS004,AS004,RS004,CL002,DB004,22,12.982438,77.566576,"No.187, Peenya Industrial, Bangalore",560003,27684.0,Active,False,2024-06-09
+OL000973,Annapoorna Kirana Peenya Industrial,Kirana,B,BT039,DS008,TS004,AS004,RS004,CL002,DB004,23,12.981729,77.56445,"No.126, Peenya Industrial, Bangalore",560003,9731.0,Active,False,2024-08-11
+OL000974,Venkateshwara Medicals Peenya Industrial,Chemist,C,BT039,DS008,TS004,AS004,RS004,CL002,DB004,24,12.98787,77.551694,"No.65, Peenya Industrial, Bangalore",560003,5065.0,Active,False,2025-08-02
+OL000975,Anand Kirana Peenya Industrial,Kirana,B,BT039,DS008,TS004,AS004,RS004,CL002,DB004,25,12.990213,77.552015,"No.43, Peenya Industrial, Bangalore",560003,14352.0,Active,False,2024-07-10
+OL000976,Venkateshwara Paan Corner Jalahalli Cross,Paan Plus,C,BT040,DS008,TS004,AS004,RS004,CL002,DB004,1,13.002768,77.560317,"No.34, Jalahalli Cross, Bangalore",560003,2859.0,Active,False,2024-08-17
+OL000977,Sapthagiri Medicals Jalahalli Cross,Chemist,A,BT040,DS008,TS004,AS004,RS004,CL002,DB004,2,13.002759,77.558478,"No.1, Jalahalli Cross, Bangalore",560003,18492.0,Active,False,2024-04-10
+OL000978,Anand Mart Jalahalli Cross,Supermarket,B,BT040,DS008,TS004,AS004,RS004,CL002,DB004,3,13.00452,77.558257,"No.22, Jalahalli Cross, Bangalore",560003,17581.0,Active,False,2024-11-03
+OL000979,Kaveri Kirana Jalahalli Cross,Kirana,A,BT040,DS008,TS004,AS004,RS004,CL002,DB004,4,13.006438,77.558145,"No.171, Jalahalli Cross, Bangalore",560003,31373.0,Active,False,2023-09-17
+OL000980,Mahalakshmi Kirana Jalahalli Cross,Kirana,A,BT040,DS008,TS004,AS004,RS004,CL002,DB004,5,13.007766,77.560325,"No.123, Jalahalli Cross, Bangalore",560003,21855.0,Active,False,2024-08-22
+OL000981,Lakshmi Bakery Jalahalli Cross,Bakery,B,BT040,DS008,TS004,AS004,RS004,CL002,DB004,6,13.00909,77.557593,"No.6, Jalahalli Cross, Bangalore",560003,10506.0,Active,False,2025-06-11
+OL000982,Bharat Kirana Jalahalli Cross,Kirana,C,BT040,DS008,TS004,AS004,RS004,CL002,DB004,7,13.011465,77.557691,"No.50, Jalahalli Cross, Bangalore",560003,3569.0,Active,False,2025-11-22
+OL000983,Sai Ram Kirana Jalahalli Cross,Kirana,A,BT040,DS008,TS004,AS004,RS004,CL002,DB004,8,13.013018,77.555755,"No.46, Jalahalli Cross, Bangalore",560003,21398.0,Active,False,2025-04-03
+OL000984,Srinivasa General Stores Jalahalli Cross,General Store,C,BT040,DS008,TS004,AS004,RS004,CL002,DB004,9,13.014662,77.553483,"No.115, Jalahalli Cross, Bangalore",560003,5696.0,Active,False,2023-04-07
+OL000985,Vinayaka Kirana Jalahalli Cross,Kirana,C,BT040,DS008,TS004,AS004,RS004,CL002,DB004,10,13.01452,77.551425,"No.129, Jalahalli Cross, Bangalore",560003,4203.0,Active,False,2024-10-28
+OL000986,Annapoorna Medicals Jalahalli Cross,Chemist,C,BT040,DS008,TS004,AS004,RS004,CL002,DB004,11,13.014275,77.549138,"No.123, Jalahalli Cross, Bangalore",560003,5926.0,Active,False,2024-04-01
+OL000987,Nandini Kirana Jalahalli Cross,Kirana,C,BT040,DS008,TS004,AS004,RS004,CL002,DB004,12,13.017565,77.552503,"No.120, Jalahalli Cross, Bangalore",560003,3704.0,Active,False,2025-11-23
+OL000988,Chamundi General Stores Jalahalli Cross,General Store,C,BT040,DS008,TS004,AS004,RS004,CL002,DB004,13,13.017959,77.553802,"No.94, Jalahalli Cross, Bangalore",560003,6710.0,Active,False,2023-12-07
+OL000989,Namma Kirana Jalahalli Cross,Kirana,B,BT040,DS008,TS004,AS004,RS004,CL002,DB004,14,13.017502,77.554321,"No.200, Jalahalli Cross, Bangalore",560003,12391.0,Active,False,2023-06-10
+OL000990,Raghavendra General Stores Jalahalli Cross,General Store,C,BT040,DS008,TS004,AS004,RS004,CL002,DB004,15,13.012242,77.560601,"No.79, Jalahalli Cross, Bangalore",560003,3616.0,Active,False,2024-12-27
+OL000991,New Krishna Paan Corner Jalahalli Cross,Paan Plus,B,BT040,DS008,TS004,AS004,RS004,CL002,DB004,16,13.01104,77.56039,"No.101, Jalahalli Cross, Bangalore",560003,8002.0,Active,False,2025-08-23
+OL000992,Sri Balaji General Stores Jalahalli Cross,General Store,C,BT040,DS008,TS004,AS004,RS004,CL002,DB004,17,13.00736,77.5532,"No.57, Jalahalli Cross, Bangalore",560003,6391.0,Active,False,2023-12-18
+OL000993,Om Shakti Medicals Jalahalli Cross,Chemist,C,BT040,DS008,TS004,AS004,RS004,CL002,DB004,18,13.004853,77.551452,"No.73, Jalahalli Cross, Bangalore",560003,6548.0,Active,False,2023-03-08
+OL000994,Manjunatha Kirana Jalahalli Cross,Kirana,C,BT040,DS008,TS004,AS004,RS004,CL002,DB004,19,13.004586,77.550478,"No.50, Jalahalli Cross, Bangalore",560003,6838.0,Active,False,2024-03-20
+OL000995,Royal Kirana Jalahalli Cross,Kirana,B,BT040,DS008,TS004,AS004,RS004,CL002,DB004,20,13.004348,77.550209,"No.19, Jalahalli Cross, Bangalore",560003,11015.0,Active,False,2025-02-13
+OL000996,Ganesha Kirana Jalahalli Cross,Kirana,B,BT040,DS008,TS004,AS004,RS004,CL002,DB004,21,13.003874,77.549367,"No.138, Jalahalli Cross, Bangalore",560003,13561.0,Active,False,2023-06-10
+OL000997,Shree Durga Kirana Jalahalli Cross,Kirana,B,BT040,DS008,TS004,AS004,RS004,CL002,DB004,22,13.003595,77.547997,"No.96, Jalahalli Cross, Bangalore",560003,11233.0,Active,False,2025-05-28
+OL000998,Murugan Kirana Jalahalli Cross,Kirana,C,BT040,DS008,TS004,AS004,RS004,CL002,DB004,23,13.008337,77.546573,"No.136, Jalahalli Cross, Bangalore",560003,6761.0,Active,False,2025-05-03
+OL000999,Basava Kirana Jalahalli Cross,Kirana,B,BT040,DS008,TS004,AS004,RS004,CL002,DB004,24,13.008274,77.54473,"No.98, Jalahalli Cross, Bangalore",560003,8057.0,Active,False,2025-07-13
+OL001000,Gowda Bakery Jalahalli Cross,Bakery,B,BT040,DS008,TS004,AS004,RS004,CL002,DB004,25,13.010912,77.545115,"No.74, Jalahalli Cross, Bangalore",560003,8365.0,Active,False,2025-01-12

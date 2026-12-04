@@ -1,0 +1,41 @@
+beat_code,beat_name,locality,dsr_code,tse_code,distributor_code,weekday_iso,area,centre_lat,centre_lon,planned_outlet_count
+BT001,Hebbal Main Road Beat,Hebbal Main Road,DS001,TS001,DB001,1,Hebbal,13.063,77.595,25
+BT002,Thanisandra Road Beat,Thanisandra Road,DS001,TS001,DB001,2,Hebbal,13.050562,77.612119,25
+BT003,Kogilu Cross Beat,Kogilu Cross,DS001,TS001,DB001,3,Hebbal,13.030438,77.60558,25
+BT004,HBR Layout Beat,HBR Layout,DS001,TS001,DB001,4,Hebbal,13.030438,77.58442,25
+BT005,Nagawara Ring Road Beat,Nagawara Ring Road,DS001,TS001,DB001,5,Hebbal,13.050562,77.577881,25
+BT006,Yelahanka Old Town Beat,Yelahanka Old Town,DS002,TS001,DB001,1,Yelahanka,13.1187,77.5963,25
+BT007,Jakkur Main Road Beat,Jakkur Main Road,DS002,TS001,DB001,2,Yelahanka,13.106262,77.613419,25
+BT008,Bagalur Road Beat,Bagalur Road,DS002,TS001,DB001,3,Yelahanka,13.086138,77.60688,25
+BT009,KSRTC Layout Beat,KSRTC Layout,DS002,TS001,DB001,4,Yelahanka,13.086138,77.58572,25
+BT010,Attur Layout Beat,Attur Layout,DS002,TS001,DB001,5,Yelahanka,13.106262,77.579181,25
+BT011,Whitefield Main Road Beat,Whitefield Main Road,DS003,TS002,DB002,1,Whitefield,12.9878,77.7499,25
+BT012,ITPL Road Beat,ITPL Road,DS003,TS002,DB002,2,Whitefield,12.975362,77.767019,25
+BT013,Varthur Road Beat,Varthur Road,DS003,TS002,DB002,3,Whitefield,12.955238,77.76048,25
+BT014,Kadugodi Beat,Kadugodi,DS003,TS002,DB002,4,Whitefield,12.955238,77.73932,25
+BT015,Brookefield Beat,Brookefield,DS003,TS002,DB002,5,Whitefield,12.975362,77.732781,25
+BT016,Marathahalli Bridge Beat,Marathahalli Bridge,DS004,TS002,DB002,1,Marathahalli,12.9771,77.6974,25
+BT017,Bellandur Road Beat,Bellandur Road,DS004,TS002,DB002,2,Marathahalli,12.964662,77.714519,25
+BT018,Sarjapur Road Beat,Sarjapur Road,DS004,TS002,DB002,3,Marathahalli,12.944538,77.70798,25
+BT019,Outer Ring Road Beat,Outer Ring Road,DS004,TS002,DB002,4,Marathahalli,12.944538,77.68682,25
+BT020,Haralur Road Beat,Haralur Road,DS004,TS002,DB002,5,Marathahalli,12.964662,77.680281,25
+BT021,Jayanagar 4th Block Beat,Jayanagar 4th Block,DS005,TS003,DB003,1,Jayanagar,12.943,77.5938,25
+BT022,BTM 1st Stage Beat,BTM 1st Stage,DS005,TS003,DB003,2,Jayanagar,12.930562,77.610919,25
+BT023,Banashankari 2nd Stage Beat,Banashankari 2nd Stage,DS005,TS003,DB003,3,Jayanagar,12.910438,77.60438,25
+BT024,JP Nagar 5th Phase Beat,JP Nagar 5th Phase,DS005,TS003,DB003,4,Jayanagar,12.910438,77.58322,25
+BT025,Kumaraswamy Layout Beat,Kumaraswamy Layout,DS005,TS003,DB003,5,Jayanagar,12.930562,77.576681,25
+BT026,Koramangala 5th Block Beat,Koramangala 5th Block,DS006,TS003,DB003,1,Koramangala,12.9532,77.6245,25
+BT027,HSR Layout Sector 1 Beat,HSR Layout Sector 1,DS006,TS003,DB003,2,Koramangala,12.940762,77.641619,25
+BT028,Bommanahalli Main Beat,Bommanahalli Main,DS006,TS003,DB003,3,Koramangala,12.920638,77.63508,25
+BT029,Silk Board Junction Beat,Silk Board Junction,DS006,TS003,DB003,4,Koramangala,12.920638,77.61392,25
+BT030,Hongasandra Beat,Hongasandra,DS006,TS003,DB003,5,Koramangala,12.940762,77.607381,25
+BT031,Rajajinagar 1st Block Beat,Rajajinagar 1st Block,DS007,TS004,DB004,1,Rajajinagar,13.0087,77.553,25
+BT032,Vijayanagar Main Road Beat,Vijayanagar Main Road,DS007,TS004,DB004,2,Rajajinagar,12.996262,77.570119,25
+BT033,Basaveshwara Nagar Beat,Basaveshwara Nagar,DS007,TS004,DB004,3,Rajajinagar,12.976138,77.56358,25
+BT034,Chord Road Beat,Chord Road,DS007,TS004,DB004,4,Rajajinagar,12.976138,77.54242,25
+BT035,BEL Road Beat,BEL Road,DS007,TS004,DB004,5,Rajajinagar,12.996262,77.535881,25
+BT036,Malleshwaram 8th Cross Beat,Malleshwaram 8th Cross,DS008,TS004,DB004,1,Malleshwaram,13.0215,77.571,25
+BT037,Yeshwanthpur Circle Beat,Yeshwanthpur Circle,DS008,TS004,DB004,2,Malleshwaram,13.009062,77.588119,25
+BT038,Tumkur Road Beat,Tumkur Road,DS008,TS004,DB004,3,Malleshwaram,12.988938,77.58158,25
+BT039,Peenya Industrial Beat,Peenya Industrial,DS008,TS004,DB004,4,Malleshwaram,12.988938,77.56042,25
+BT040,Jalahalli Cross Beat,Jalahalli Cross,DS008,TS004,DB004,5,Malleshwaram,13.009062,77.553881,25
