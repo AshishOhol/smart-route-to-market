@@ -1,0 +1,457 @@
+# CONTRACT.md – Smart RTM POC (Lane A ↔ Lane B)
+
+**Change control.** Lane A (Veeru) writes this file; Lane B (Ashish) and Lane A both approve changes. Nobody edits it alone: ask the user, agree, then change it and tell the other lane. Names below (tables, columns, functions, parameters, return keys) are exact. Lane B builds `core/mock.py` by copying the examples in Part 3.
+Status: v1.0 – approved by Veeru (Lane A) on 2026-12-04; awaiting Ashish (Lane B) to acknowledge. Escalation rules R1–R6 are still awaiting manager confirmation.
+
+**Conventions**
+- Database: DuckDB `data/srtm.duckdb`, schemas `CORE` (20 CSV tables + CONFIG_THRESHOLD) and `APP` (10 tables below). Snowflake later, same names.
+- All times are IST, naive (no timezone). "Now" = demo clock (`engine.clock.now()`), never the laptop clock. Start: 2026-12-10 12:00.
+- Timestamps cross the function boundary as strings `'YYYY-MM-DD HH:MM:SS'`, dates as `'YYYY-MM-DD'`, booleans as true/false, missing = null.
+- New IDs = prefix + next number, zero-padded (like the CSVs). Prefixes: CK checklist, AP approval log, TK task, NT notification, MS message, ES escalation log, EM email, SM summary, CQ chat log. Width 6 digits (e.g. `TK000001`).
+- Every function that returns "many" returns `list[dict]`; "one" returns `dict`. Pages never run SQL on the CORE tables directly; reads go through the views joined to `V_SCOPE`.
+- Errors (all in `engine/errors.py`, base class `ContractError(message)`): `NotFound`, `NotAllowed` (outside scope / wrong role), `PlanLocked` (check-in while plan Pending), `InvalidState` (e.g. task already Done), `BadInput` (missing/invalid parameter), `AIError` (LLM or SQL failed; message is user-safe). Pages show `st.error(str(e))`.
+
+---
+
+## Part 1 – APP tables (schema APP)
+
+`PK` = primary key. "Unique" keys are what make jobs safe to run twice.
+
+### 1.1 DAILY_CHECKLIST – one row per person per day per item
+| Column | Type | Notes |
+|---|---|---|
+| checklist_id | VARCHAR PK | CK000001 |
+| checklist_date | DATE | |
+| persona_code | VARCHAR | owner (HIERARCHY_MASTER) |
+| item_type | VARCHAR | Visit \| Task \| Approval |
+| ref_id | VARCHAR | Visit → JOURNEY_PLAN.plan_id; Task → TASKS.task_id; Approval → PLAN_HEADER.plan_header_id |
+| title | VARCHAR | e.g. outlet name, task title |
+| outlet_code | VARCHAR | Visit items only |
+| plan_seq | INTEGER | order on screen (Visit items) |
+| is_carry_over | BOOLEAN | true if JOURNEY_PLAN.source='Carry-over' |
+| due_at | TIMESTAMP | Task items only |
+| status | VARCHAR | **Open \| Done \| Flagged \| Skipped \| Missed** |
+| status_note | VARCHAR | Flagged reason, skip reason |
+| updated_at | TIMESTAMP | |
+Unique: (checklist_date, persona_code, item_type, ref_id). Meaning: Done = genuine visit / task done / plan actioned; Flagged = visit recorded but not genuine; Skipped = DSR/TSE skipped with a reason; Missed = still Open at 19:00 (set by close).
+
+### 1.2 PLAN_APPROVAL_LOG – history of every plan decision
+| Column | Type | Notes |
+|---|---|---|
+| approval_id | VARCHAR PK | AP000001 |
+| plan_header_id | VARCHAR | PLAN_HEADER |
+| plan_date | DATE | |
+| dsr_code | VARCHAR | |
+| action | VARCHAR | **Submitted \| Approved \| Edited \| Rejected \| Escalated** |
+| acted_by | VARCHAR | persona or `SYSTEM` |
+| acted_at | TIMESTAMP | |
+| note | VARCHAR | reject note, edit summary (`removed=OL..; added=OL..`) |
+Unique: (plan_header_id, action, acted_by, acted_at).
+
+### 1.3 TASKS
+| Column | Type | Notes |
+|---|---|---|
+| task_id | VARCHAR PK | TK000001 |
+| title | VARCHAR | |
+| description | VARCHAR | optional |
+| assigned_by | VARCHAR | manager (persona) |
+| assigned_to | VARCHAR | strictly below assigned_by in V_SCOPE |
+| created_at | TIMESTAMP | |
+| due_at | TIMESTAMP | |
+| status | VARCHAR | **Open \| Done \| Snoozed \| Escalated** |
+| snoozed_until | TIMESTAMP | set when Snoozed (due_at + hours); R1 ignores until then |
+| completed_at | TIMESTAMP | |
+| escalated_to | VARCHAR | current holder of the escalation (null if never) |
+| escalated_at | TIMESTAMP | |
+| updated_at | TIMESTAMP | |
+
+### 1.4 NOTIFICATIONS – the bell
+| Column | Type | Notes |
+|---|---|---|
+| notification_id | VARCHAR PK | NT000001 |
+| persona_code | VARCHAR | recipient |
+| created_at | TIMESTAMP | |
+| notif_type | VARCHAR | **Nudge \| Task \| Escalation \| Mention \| Plan \| System** |
+| title | VARCHAR | one line |
+| body | VARCHAR | |
+| ref_type | VARCHAR | Message \| Task \| Plan \| Escalation \| Visit (what the click opens) |
+| ref_id | VARCHAR | id of that object |
+| is_read | BOOLEAN | |
+| read_at | TIMESTAMP | |
+
+### 1.5 MESSAGES – chat and nudges
+| Column | Type | Notes |
+|---|---|---|
+| message_id | VARCHAR PK | MS000001 |
+| thread_id | VARCHAR | 1:1 → `DM:<A>\|<B>` (the two persona codes sorted, e.g. `DM:DS005\|TS003`); team → `TEAM:<manager>` (manager + direct reports) |
+| msg_type | VARCHAR | **Chat \| Nudge** |
+| sender | VARCHAR | persona or `SYSTEM` (system nudges) |
+| recipient | VARCHAR | Nudge and DM: the other person; TEAM thread: null |
+| body | VARCHAR | |
+| mentions | VARCHAR | comma list of persona codes tagged with `@CODE` in body, e.g. `TS003,AS003` |
+| created_at | TIMESTAMP | |
+| acknowledged_at | TIMESTAMP | Nudge only; set when the recipient acknowledges or reads its notification (R2 reads this) |
+| sent_as_email | BOOLEAN | |
+| email_id | VARCHAR | EMAIL_LOG.email_id if emailed |
+
+### 1.6 ESCALATION_RULE – configurable rules (seeded R1–R6)
+| Column | Type | Notes |
+|---|---|---|
+| rule_code | VARCHAR PK | R1…R6 |
+| trigger_event | VARCHAR | TASK_OVERDUE \| NUDGE_UNREAD \| ESCALATION_OPEN \| DSR_NOT_CHECKED_IN \| DSR_BELOW_TARGET \| PLAN_NOT_APPROVED |
+| after_hours | DOUBLE | delay before the rule fires (see seed) |
+| escalate_to | VARCHAR | MANAGER \| ONE_UP \| NEXT_UP \| TSE \| ASM \| TSE_THEN_ASM |
+| channel | VARCHAR | **Email \| Notification** (Notification = no email) |
+| is_active | BOOLEAN | |
+
+**R1–R6 are proposed and awaiting manager confirmation; every value is configurable here, nothing is hard-coded.**
+| rule_code | trigger_event | after_hours | escalate_to | channel | meaning |
+|---|---|---|---|---|---|
+| R1 | TASK_OVERDUE | 0 | MANAGER | Email | task Open and past due_at → assignee's manager |
+| R2 | NUDGE_UNREAD | 24 | ONE_UP | Email | nudge not acknowledged 24 h → recipient's manager |
+| R3 | ESCALATION_OPEN | 48 | NEXT_UP | Email | escalated item still open 48 h → next level up; stops at GT001 |
+| R4 | DSR_NOT_CHECKED_IN | 0 | TSE | Notification | no check-in by 11:00 (CONFIG `DSR_IN_MARKET_BY`) → TSE |
+| R5 | DSR_BELOW_TARGET | 24 | TSE_THEN_ASM | Email | day < 66% of plan, or ≥ 2 invalid visits → TSE; ASM after_hours later if unresolved |
+| R6 | PLAN_NOT_APPROVED | 0 | ASM | Email | next-day plan still Pending at 07:30 → ASM |
+
+### 1.7 ESCALATION_LOG – what the engine did
+| Column | Type | Notes |
+|---|---|---|
+| escalation_id | VARCHAR PK | ES000001 |
+| rule_code | VARCHAR | R1…R6 or `MANUAL` |
+| escalated_at | TIMESTAMP | |
+| subject_type | VARCHAR | Task \| Nudge \| Plan \| DSR_Day \| Escalation |
+| subject_id | VARCHAR | task_id / message_id / plan_header_id / `<DSR>\|<date>` / prior escalation_id |
+| subject_persona | VARCHAR | the person the issue is about |
+| from_persona | VARCHAR | previous holder |
+| to_persona | VARCHAR | new holder |
+| step | INTEGER | 1 first escalation; 2 for R5→ASM and each R3 hop |
+| reason | VARCHAR | human-readable |
+| status | VARCHAR | Open \| Resolved |
+| resolved_at | TIMESTAMP | |
+| email_id | VARCHAR | null for notification-only rules (R4) |
+Unique: (rule_code, subject_type, subject_id, step). A second run of a job hits this key and does nothing.
+Each row also writes NOTIFICATIONS (type Escalation) for **both** `subject_persona` and `to_persona`, plus an EMAIL_LOG row when the rule's channel is Email.
+
+### 1.8 EMAIL_LOG – every email (demo emails are fake)
+| Column | Type | Notes |
+|---|---|---|
+| email_id | VARCHAR PK | EM000001 |
+| created_at | TIMESTAMP | |
+| trigger_type | VARCHAR | Escalation \| Chat \| Nudge \| Task |
+| trigger_ref | VARCHAR | escalation_id / message_id … |
+| intended_to_persona | VARCHAR | who it is meant for |
+| intended_to_email | VARCHAR | from HIERARCHY_MASTER.email |
+| routed_to_email | VARCHAR | actual inbox = secrets `EMAIL_ROUTE_TO` |
+| subject | VARCHAR | |
+| body | VARCHAR | |
+| status | VARCHAR | **Sent \| Skipped \| Failed** (Skipped = SMTP not configured) |
+| error | VARCHAR | detail when Failed |
+Every email goes to the one test inbox in `EMAIL_ROUTE_TO` (Gmail SMTP); the intended recipient is only logged. Real addresses are never used.
+
+### 1.9 AI_SUMMARY – cached executive summaries
+| Column | Type | Notes |
+|---|---|---|
+| summary_id | VARCHAR PK | SM000001 |
+| persona_code | VARCHAR | leader the summary is for |
+| summary_date | DATE | demo date |
+| bullets | VARCHAR | JSON list of 3–5 strings |
+| numbers | VARCHAR | JSON of the input numbers the bullets were checked against |
+| provider | VARCHAR | groq \| gemini \| ollama \| cortex \| seed |
+| generated_at | TIMESTAMP | |
+Unique: (persona_code, summary_date) – latest wins on refresh.
+
+### 1.10 CHAT_LOG – AI questions
+| Column | Type | Notes |
+|---|---|---|
+| chat_id | VARCHAR PK | CQ000001 |
+| persona_code | VARCHAR | asker |
+| asked_at | TIMESTAMP | |
+| question | VARCHAR | |
+| answer | VARCHAR | |
+| sql_text | VARCHAR | SQL actually run (null for rule questions) |
+| source | VARCHAR | sql \| rag:<policy file> |
+| row_count | INTEGER | |
+| status | VARCHAR | OK \| Error |
+| error | VARCHAR | |
+
+### 1.11 Writes into CORE (decision 3)
+- **VISIT_LOG** – check-in inserts a row (new `visit_id` VS+7 digits like the CSV); check-out fills check_out, duration_min, outcome, no_order_reason, is_genuine, invalid_reason.
+- **JOURNEY_PLAN** – visit_status: Open → `Visited` (genuine, with visit_id) or `Missed` with miss_reason `Invalid visit - <reason>` / the skip reason (same convention as the CSV). `Awaiting approval` → Open on approve. Edits add rows with source `Approver add` (new value) and remove rows by setting visit_status `Removed` (new value).
+- **PLAN_HEADER** – plan_status Pending → `Approved` (approved_by, approved_at); reject → `Rejected` (new value). total_outlets / carry_outlets recomputed on edit.
+- **ATTENDANCE_LOG** – close_day fills day_end and hours_worked.
+- **CONFIG_THRESHOLD** – new keys (A2): `DSR_MIN_COMPLETION_PCT=0.66`, `INVALID_VISITS_ESCALATE=2` (R5), `DEMO_NOW=2026-12-10 12:00` (the live demo clock, updated by advance_day/run_job). `EMAIL_ROUTE_TO` currently exists there as a placeholder; the real value is read from secrets.
+
+---
+
+## Part 2 – Views (read-only; all have `persona_code` so they join V_SCOPE)
+
+Usage: `SELECT … FROM V_DSR_DAY d JOIN V_SCOPE s ON s.persona_code = d.persona_code WHERE s.viewer_code = ?`
+
+### 2.1 V_SCOPE – who a viewer may see
+| Column | Meaning |
+|---|---|
+| viewer_code | the logged-in persona |
+| persona_code | a person inside the viewer's scope, **including the viewer's own code** |
+| persona_name, role, reports_to | from HIERARCHY_MASTER |
+| is_self | true when persona_code = viewer_code |
+Rows: GT001 → 23; CH001/CH002 → 11 each; RS00n → 5 (self, AS, TS, 2 DSRs); AS00n → 4; TS00n → 3; DS00n → 1. 101 rows in total. Example: AS003 → AS003, TS003, DS005, DS006.
+
+### 2.2 V_DSR_DAY – one row per DSR per plan day
+| Column | Meaning |
+|---|---|
+| persona_code, plan_date, tse_code, asm_code, beat_code | |
+| plan_header_id, plan_status | Auto \| Approved \| Pending \| Rejected |
+| day_status | Present \| Leave \| Absent (ATTENDANCE_LOG) |
+| is_working_day | day_status = Present (leave/absent excluded from % rules) |
+| planned | JOURNEY_PLAN rows for the day, not `Removed` |
+| visited | VISIT_LOG rows that day |
+| genuine_visits | VISIT_LOG.is_genuine = true |
+| invalid_visits | VISIT_LOG.is_genuine = false (this is what R5 counts) |
+| completion_pct | genuine_visits / planned (null if not a working day) |
+| target_pct | CONFIG `DSR_MIN_COMPLETION_PCT` (0.66) |
+| target_met | completion_pct >= target_pct (null if not a working day) |
+| target | CEIL(target_pct × planned), i.e. CEIL(0.66 × planned outlets); `planned` includes carry-overs: 25 → 17, 30 → 20, 29 → 20 |
+| first_check_in | earliest VISIT_LOG.check_in that day (null if none; R4 reads this) |
+
+### 2.3 V_TSE_DAY – one row per TSE per plan day
+| Column | Meaning |
+|---|---|
+| persona_code, plan_date, asm_code | |
+| day_status, is_working_day | as above |
+| planned | own JOURNEY_PLAN rows (role TSE) |
+| genuine_visits, invalid_visits | own VISIT_LOG rows |
+| min_visits | CONFIG `MIN_VISITS_MARKET_DAY` (10) |
+| market_day | is_working_day AND genuine_visits >= min_visits |
+Period rule (separate from the day): market days ÷ working days ≥ CONFIG `MIN_MARKET_DAY_PCT` (0.66); leaders compute it as `SUM(market_day)/COUNT(*) WHERE is_working_day`.
+
+### 2.4 V_TEAM_CHECKLIST – checklist completion per person per day
+| Column | Meaning |
+|---|---|
+| persona_code, role, checklist_date | |
+| items_total, items_done, items_open, items_flagged, items_skipped, items_missed | counts by DAILY_CHECKLIST.status |
+| completion_pct | items_done / items_total |
+
+### 2.5 V_SALES_MTD – per DSR per month
+| Column | Meaning |
+|---|---|
+| persona_code (DSR), month_start | |
+| ordered_value | SUM(ORDER_LINE.line_value) |
+| invoiced_value | SUM(INVOICE_LINE.line_value) |
+| bills, billed_outlets | distinct invoice_id, distinct outlet_code |
+| lines_per_bill | invoice lines ÷ bills |
+| target_value, target_bills, target_billed_outlets | TARGETS |
+| achievement_pct | invoiced_value / target_value |
+Month in progress is month-to-date because the data stops at 10 Dec 12:00.
+
+### 2.6 V_VISIT_QUALITY – per person per day
+| Column | Meaning |
+|---|---|
+| persona_code, role, visit_date | |
+| visits, genuine, invalid, invalid_pct | |
+| invalid_geofence, invalid_too_short, invalid_mock | counts by reason (one visit can have two reasons, so they may add to more than `invalid`) |
+| avg_duration_min | |
+
+---
+
+## Part 3 – Functions the pages call
+
+Module in brackets. `persona_code`/`viewer_code` is the logged-in person (from session). Anyone below = V_SCOPE minus self.
+Main example persona: **DS005 Mahesh Rao** (DSR, reports to TS003 Kiran Naik, ASM AS003 Arjun Singh), beat BT024, plan **PH000800** for 2026-12-10, status **Pending**, approver TS003; carry-overs OL000572, OL000570, OL000569, OL000571 (from BT023, plan rows JP0017133–JP0017136).
+
+### 3.1 Login and scope [engine/accounts.py]
+**`check_login(login_name: str, password: str) -> dict`** – bcrypt against USER_ACCOUNT. Raises `NotAllowed("Wrong login or password")` (same message for both).
+```
+check_login("ds005", "Demo@123") ->
+{"persona_code": "DS005", "persona_name": "Mahesh Rao", "role": "DSR", "reports_to": "TS003",
+ "asm_code": "AS003", "tse_code": "TS003", "area": "Jayanagar", "email": "ds005@srtm-demo.local",
+ "home_page": "My Day"}          # DSR/TSE -> "My Day"; GT/CH/RSM/ASM -> "Team"
+```
+**`scope(viewer_code) -> list[dict]`** – V_SCOPE rows, self first. Unknown code → `NotFound`.
+```
+scope("AS003") -> [{"persona_code":"AS003","persona_name":"Arjun Singh","role":"ASM","reports_to":"RS003","is_self":true},
+                   {"persona_code":"TS003","persona_name":"Kiran Naik","role":"TSE","reports_to":"AS003","is_self":false},
+                   {"persona_code":"DS005",...}, {"persona_code":"DS006",...}]
+```
+**`chat_contacts(viewer_code) -> list[dict]`** – people the viewer may chat with: their manager, their direct reports and everyone in their own scope (below them). No peers.
+```
+chat_contacts("TS003") -> [{"persona_code":"AS003","persona_name":"Arjun Singh","role":"ASM","relation":"manager"},
+                           {"persona_code":"DS005","persona_name":"Mahesh Rao","role":"DSR","relation":"direct_report"},
+                           {"persona_code":"DS006","persona_name":"Ganesh Nayak","role":"DSR","relation":"direct_report"}]
+chat_contacts("DS005") -> [{"persona_code":"TS003","persona_name":"Kiran Naik","role":"TSE","relation":"manager"}]
+```
+
+### 3.2 Demo clock [engine/clock.py]
+**`now() -> str`** `'2026-12-10 12:00:00'`. **`today() -> str`** `'2026-12-10'`.
+**`advance_day() -> dict`** – moves the clock to 07:00 of the next working day (CALENDAR.is_working_day); runs no job. Head of GT only is enforced by the page.
+```
+advance_day() -> {"previous": "2026-12-10 12:00:00", "now": "2026-12-11 07:00:00"}
+```
+
+### 3.3 My day and visits [engine/visits.py]
+**`my_day(persona_code, date=None, viewer_code=None) -> dict`** – checklist and progress. `date` defaults to today. If `viewer_code` is given it must have `persona_code` in scope, else `NotAllowed` (drill-down from Team).
+```
+my_day("DS005") ->
+{"persona_code":"DS005","date":"2026-12-10","role":"DSR",
+ "plan":{"plan_header_id":"PH000800","status":"Pending","approver":"TS003","locked":true,
+         "lock_message":"Waiting for TSE approval"},
+ "progress":{"planned":29,"genuine":7,"completion_pct":0.24,"target_pct":0.66,"target":20,
+             "target_met":false,"is_working_day":true},       # TSE: {"genuine":5,"min_visits":10,"market_day":false}
+ "items":[{"checklist_id":"CK000001","item_type":"Visit","ref_id":"JP0017133","outlet_code":"OL000572",
+           "title":"Srinivasa Kirana Banashankari 2nd Stage","plan_seq":1,"is_carry_over":true,
+           "status":"Open","status_note":null}, ... ]}
+```
+Items are built at 07:30 (job) and ordered carry-overs first, then plan_seq. If the checklist for that day does not exist yet, the function returns it empty with `"built": false`. (Counts in the example are the real VISIT_LOG values for DS005 on 10 Dec: 7 genuine visits.)
+
+**`check_in(persona_code, outlet_code, mode="at_outlet", lat=None, lon=None, mock_gps=False) -> dict`**
+- `mode="at_outlet"`: position = outlet coordinates + a random 20–40 m offset. `mode="away_300m"`: outlet + 300 m. If `lat`/`lon` are given (later, real GPS) they override `mode`.
+- Inserts VISIT_LOG (check_in = clock now, check_out null), computes distance, sets the checklist item to **Flagged** at once when distance > CONFIG `GEOFENCE_M` or mock GPS.
+- Raises `PlanLocked` if the person's plan for today is Pending; `NotFound` if the outlet is not in today's plan; `InvalidState` if already checked in and not checked out.
+```
+check_in("DS005", "OL000584", "away_300m") ->
+{"visit_id":"VS0014072","outlet_code":"OL000584","check_in":"2026-12-10 12:00:00",
+ "distance_m":300.0,"within_geofence":false,"status":"Flagged","reason":"outside geo-fence (300 m)"}
+```
+**`check_out(visit_id, outcome, no_order_reason=None, demo_minutes=None) -> dict`** – `outcome` ∈ Order \| No order \| Shop closed. Fills VISIT_LOG, runs `validate_visit`, updates JOURNEY_PLAN and the checklist (Done or Flagged). `No order` needs `no_order_reason` (else `BadInput`). **`demo_minutes`**: because the demo clock does not tick, the page passes the time spent (e.g. 5); check_out = check_in + demo_minutes. Without it, duration = now − check_in (usually 0 → "too short"). `Shop closed` counts as a recorded outcome; twice on the same weekday feeds MOVE_DAY_SUGGESTION.
+```
+check_out("VS0014073", "Order", demo_minutes=5) ->
+{"visit_id":"VS0014073","duration_min":5.0,"is_genuine":true,"invalid_reason":null,"status":"Done",
+ "progress":{"planned":29,"genuine":8,"completion_pct":0.28,"target":20,"target_met":false}}
+```
+**`validate_visit(distance_m, duration_min, mock_gps, outcome) -> dict`** – pure rule check, thresholds from CONFIG (`GEOFENCE_M` 100, `MIN_VISIT_MIN` 3). Genuine = distance ≤ 100 AND duration ≥ 3 AND not mock AND outcome recorded. Reason text matches the CSV format.
+```
+validate_visit(300.0, 5.0, False, "Order") ->
+{"is_genuine":false,"reasons":["outside geo-fence (300 m)"],"invalid_reason":"outside geo-fence (300 m)"}
+```
+**`skip_outlet(persona_code, plan_id, reason) -> dict`** – checklist item → Skipped; JOURNEY_PLAN → Missed with that reason. `reason` ∈ Shop closed \| Owner not available \| Ran out of time, plus Office / review work for TSE only. All four values appear in the generated data; none is invented. Skipped counts as not genuine.
+```
+skip_outlet("DS005", "JP0017146", "Shop closed") ->
+{"checklist_id":"CK000007","outlet_code":"OL000585","status":"Skipped","status_note":"Shop closed"}
+```
+**`close_day(persona_code) -> dict`** – open items → Missed; fills ATTENDANCE_LOG.day_end/hours_worked; returns the day result. (The 19:00 job does the same for everyone.)
+```
+close_day("DS005") -> {"date":"2026-12-10","marked_missed":17,"planned":29,"genuine":7,
+                       "completion_pct":0.24,"target_met":false}
+```
+
+### 3.4 Plans [engine/plans.py]
+Who may act: the plan's `needs_approval_from` TSE; the TSE's ASM once rule R6 has escalated it. Others → `NotAllowed`. Non-Pending plan → `InvalidState`.
+**`pending_plans(viewer_code) -> list[dict]`** – Pending plans in scope that the viewer can act on, outlets included.
+```
+pending_plans("TS003") -> [{"plan_header_id":"PH000800","plan_date":"2026-12-10","dsr_code":"DS005","dsr_name":"Mahesh Rao",
+  "beat_code":"BT024","total_outlets":29,"carry_outlets":4,"needs_approval_from":"TS003","escalated_to":null,
+  "outlets":[{"plan_id":"JP0017133","outlet_code":"OL000572","outlet_name":"Srinivasa Kirana Banashankari 2nd Stage",
+              "outlet_class":"C","plan_seq":1,"source":"Carry-over","carry_from_beat":"BT023","priority_score":5.14}, ...]}]
+```
+**`approve_plan(plan_header_id, approver_code, note=None) -> dict`** – status Approved, rows `Awaiting approval` → Open, log row, notification to the DSR, checklist unlocked.
+```
+approve_plan("PH000800","TS003") -> {"plan_header_id":"PH000800","status":"Approved","approved_by":"TS003","approved_at":"2026-12-10 12:00:00"}
+```
+**`edit_plan(plan_header_id, approver_code, remove=[], add=[], order=None, note=None) -> dict`** – `remove`/`add` are outlet codes, `order` an optional full list of outlet codes; **an edit also approves** (action Edited). Cap = CONFIG `REPLAN_CAP` (30) else `BadInput`.
+```
+edit_plan("PH000800","TS003", remove=["OL000571"]) -> {"plan_header_id":"PH000800","status":"Approved","total_outlets":28,"action":"Edited"}
+```
+**`reject_plan(plan_header_id, approver_code, note) -> dict`** – `note` required. Carry-overs are removed, the plan falls back to the original beat, status Rejected, DSR can check in on the beat.
+```
+reject_plan("PH000800","TS003","Too far for one day") -> {"plan_header_id":"PH000800","status":"Rejected","total_outlets":25}
+```
+
+### 3.5 Tasks [engine/tasks.py]
+**`create_task(assigned_by, assigned_to, title, due_at, description=None) -> dict`** – assignee must be strictly below `assigned_by` (else `NotAllowed`); creates notification (type Task) and a checklist item for the due day.
+```
+create_task("TS003","DS005","Visit the 4 carry-over outlets first","2026-12-10 17:00:00") ->
+{"task_id":"TK000001","status":"Open","assigned_by":"TS003","assigned_to":"DS005","due_at":"2026-12-10 17:00:00","escalated_to":null}
+```
+**`list_tasks(persona_code, view="assigned_to_me", status=None) -> list[dict]`** – `view` ∈ assigned_to_me \| assigned_by_me \| escalated_to_me. Rows have all TASKS columns plus `assigned_to_name`, `assigned_by_name`, `is_overdue`.
+**`update_task(task_id, actor_code, action, hours=None) -> dict`** – `action` ∈ done \| snooze. Snooze needs `hours` (> 0): `snoozed_until = max(now, due_at) + hours`. Actor must be assignee, assigner or current escalated_to. Done task → `InvalidState`.
+```
+update_task("TK000001","DS005","snooze", hours=2) -> {"task_id":"TK000001","status":"Snoozed","snoozed_until":"2026-12-10 19:00:00"}
+```
+**`escalate_task(task_id, actor_code, note=None) -> dict`** – manual; goes one level up via `reports_to` of the current holder (`escalated_to`, else assignee). Writes ESCALATION_LOG (rule_code MANUAL), notifications for both, and an email. At GT001 → `InvalidState("Already at the top")`.
+```
+escalate_task("TK000001","DS005") -> {"task_id":"TK000001","status":"Escalated","escalated_to":"TS003","escalation_id":"ES000001"}
+```
+
+### 3.6 Nudges, messages, email [engine/messages.py]
+**`send_nudge(sender_code, recipient_code, body) -> dict`** – recipient strictly below sender (else `NotAllowed`); `sender_code` may be `SYSTEM` (engine only). Creates MESSAGES (Nudge) + notification (Nudge). Unacknowledged for after_hours of R2 → escalation.
+```
+send_nudge("TS003","DS005","Please start with the carry-over outlets") ->
+{"message_id":"MS000001","thread_id":"DM:DS005|TS003","msg_type":"Nudge","sender":"TS003","recipient":"DS005","acknowledged_at":null}
+```
+**`acknowledge_nudge(message_id, persona_code) -> dict`** – recipient only. Marking the nudge's notification read does the same.
+**`chat_threads(viewer_code) -> list[dict]`** – the viewer's threads (DMs with messages + their TEAM threads), newest first.
+```
+chat_threads("DS005") -> [{"thread_id":"TEAM:TS003","title":"Team of Kiran Naik","members":["TS003","DS005","DS006"],
+                            "last_message":"@DS005 please call OL000578","last_at":"2026-12-09 16:10:00","unread_mentions":1}, ...]
+```
+**`list_messages(thread_id, viewer_code, limit=100) -> list[dict]`** – oldest first, all MESSAGES columns + `sender_name`. Not a member → `NotAllowed`.
+**`send_message(sender_code, thread_id, body, send_as_email=False) -> dict`** – members only. `@CODE` tokens (e.g. `@DS005`) are parsed into `mentions`; each tagged person that is a thread member gets a notification (type Mention); an unknown or non-member code → `BadInput`. `send_as_email=True` adds an EMAIL_LOG row for the other member(s) (routed to `EMAIL_ROUTE_TO`) and sets `sent_as_email`.
+```
+send_message("TS003","TEAM:TS003","@DS005 please call OL000578 today", send_as_email=True) ->
+{"message_id":"MS000002","thread_id":"TEAM:TS003","mentions":["DS005"],"sent_as_email":true,"email_id":"EM000001",
+ "email_status":"Sent"}          # or "Skipped" when SMTP is not configured
+```
+
+### 3.7 Notifications [engine/notifications.py]
+**`list_notifications(persona_code, unread_only=False, limit=50) -> list[dict]`** – newest first, all NOTIFICATIONS columns.
+**`unread_count(persona_code) -> int`** – polled every 20 s by the bell.
+**`mark_read(persona_code, notification_ids=None) -> int`** – None = all; returns number changed. Other people's ids are ignored.
+```
+list_notifications("DS005", unread_only=True) -> [{"notification_id":"NT000004","persona_code":"DS005","created_at":"2026-12-10 11:00:00",
+ "notif_type":"Escalation","title":"Not checked in by 11:00","body":"TS003 has been told.","ref_type":"Escalation","ref_id":"ES000002",
+ "is_read":false,"read_at":null}]
+unread_count("DS005") -> 1        mark_read("DS005") -> 1
+```
+
+### 3.8 Team [engine/team.py]
+**`team_table(viewer_code, date=None) -> list[dict]`** – one row per person below the viewer for the day (from V_DSR_DAY / V_TSE_DAY / V_TEAM_CHECKLIST / V_VISIT_QUALITY). Nulls where a column does not apply to the role.
+```
+team_table("AS003", "2026-12-10") ->
+[{"persona_code":"TS003","persona_name":"Kiran Naik","role":"TSE","day_status":"Present","checklist_pct":0.42,
+  "planned":12,"genuine_visits":5,"completion_pct":null,"target_met":null,"market_day":false,"invalid_visits":0,"plan_status":"Auto","open_tasks":0},
+ {"persona_code":"DS005","persona_name":"Mahesh Rao","role":"DSR","day_status":"Present","checklist_pct":0.24,
+  "planned":29,"genuine_visits":7,"completion_pct":0.24,"target_met":false,"market_day":null,"invalid_visits":0,"plan_status":"Pending","open_tasks":1}, ...]
+```
+Drill-down = `my_day(persona, date, viewer_code)`.
+
+### 3.9 Jobs [engine/jobs.py]
+**`run_job(job, viewer_code) -> dict`** – `job` ∈ `'0730'` \| `'1100'` \| `'1900'`; only GT001 (else `NotAllowed`). Sets the clock forward to that time of the current day if earlier (never backwards), then runs. **Idempotent**: unique keys (1.1, 1.7) mean a second run creates nothing new.
+- `0730`: build today's checklists; rule R6; notify approvers of Pending plans.
+- `1100`: rule R4.
+- `1900`: R5 for today; close all open items → Missed; re-plan tomorrow with `engine/replan.py` (cap 30, 2 km), write PLAN_HEADER/JOURNEY_PLAN/CARRY_DROPPED, log `Submitted`, notify TSE when Pending.
+- Every job also sweeps R1, R2, R3 and the R5 second step (ASM).
+```
+run_job("0730","GT001") -> {"job":"0730","ran_at":"2026-12-10 12:00:00","checklist_items_created":293,
+  "escalations_created":1,"emails":{"Sent":1,"Skipped":0,"Failed":0},"notifications_created":3,"duplicates_skipped":0}
+run_job("0730","GT001") again -> same shape with all "created" values 0 and "duplicates_skipped": 1 (or more)
+```
+Example data: at 07:30 on 11 Dec, if PH000800 is still Pending, R6 gives one ESCALATION_LOG row (subject PH000800, TS003 → AS003), notifications for TS003 and AS003, one EMAIL_LOG row.
+
+### 3.10 AI [ai/]
+**`ai_summary(viewer_code, refresh=False) -> dict`** [ai/summary.py] – leader roles only (GT, CH, RSM, ASM; others `NotAllowed`). Returns the cached AI_SUMMARY for (viewer, today) unless `refresh`. Bullets are rejected if they contain a number not in `numbers`; after 2 rejected attempts raises `AIError`.
+```
+ai_summary("GT001") -> {"bullets":["DS008 had 28% invalid visits in December, including 3 mock-GPS visits.",
+  "DS006 met the 66% target on only 40% of December working days (3 days not worked).", "..."],
+  "numbers":{"dsrs":{"DS008":{"invalid_pct":28,"mock_gps_visits":3},"DS006":{"target_days_pct":40,"not_working_days":3}}},
+  "generated_at":"2026-12-10 12:00:00","cached":true}
+```
+`numbers` also has `period`, `dsr_target_pct`, `team` and `tses`. When the text fails the number check twice (or the LLM is down) the raised `AIError` carries the same dict as `err.numbers`, so the page can show the numbers table instead.
+**`ai_ask(viewer_code, question) -> dict`** [ai/ask.py] – router: numbers → text-to-SQL on the six views only, wrapped with V_SCOPE for the viewer, read-only, `LIMIT 200`; rules → RAG over `docs/policies/*.md` (top-3 chunks). Logs every call to CHAT_LOG. LLM or SQL failure → `AIError`.
+```
+ai_ask("AS003","How many outlets did DS005 not visit on 3 Dec?") ->
+{"answer":"DS005 did not visit 13 planned outlets on 3 Dec.","table":[{"persona_code":"DS005","not_visited":13}],
+ "sql":"SELECT ... FROM V_DSR_DAY d JOIN V_SCOPE s ON ... WHERE s.viewer_code='AS003' ... LIMIT 200","source":"sql"}
+ai_ask("GT001","What is the geo-fence rule?") ->
+{"answer":"A visit must be within 100 m of the outlet ...","table":[],"sql":null,"source":"rag:docs/policies/geofence.md"}
+```
+
+---
+
+## Decisions confirmed (2026-12-04)
+1. CONFIG_THRESHOLD gets `DSR_MIN_COMPLETION_PCT=0.66`, `INVALID_VISITS_ESCALATE=2`, `DEMO_NOW=2026-12-10 12:00`.
+2. New CORE values: PLAN_HEADER `Rejected`; JOURNEY_PLAN `Removed`; JOURNEY_PLAN source `Approver add`.
+3. `demo_minutes` on check_out (the demo clock does not move; lets the demo show a 5-minute or a too-short visit).
+4. Edit = edit + approve; reject = fall back to the original beat plan.
+5. Skip reasons come from the data. chat_contacts = manager, direct reports, own scope.
+6. The plan lock applies to new check-ins only; existing visits stay visible.
+7. V_SCOPE includes the viewer's own code (AS003 → 4 rows). R4 is notification-only: no EMAIL_LOG row (accepted exception). `EMAIL_ROUTE_TO` comes from secrets, not CONFIG_THRESHOLD.

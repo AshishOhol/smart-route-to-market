@@ -1,0 +1,3 @@
+# Only for DB_MODE=snowflake (optional, heavy). The hosted app runs in duckdb mode without these.
+snowflake-connector-python[pandas]>=3.0
+cryptography>=42
