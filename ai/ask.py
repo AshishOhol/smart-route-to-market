@@ -1,0 +1,225 @@
+"""ai_ask (CONTRACT 3.10): rule questions -> RAG, data questions -> validated, scoped text-to-SQL on the views."""
+import json
+import logging
+import re
+
+from ai import guard, llm, rag
+from core import db
+from engine import clock
+from engine._util import fetch_one, insert_once, next_id
+from engine.errors import AIError, BadInput, NotFound
+
+VIEWS = ["V_DSR_DAY", "V_TSE_DAY", "V_TEAM_CHECKLIST", "V_SALES_MTD", "V_VISIT_QUALITY", "V_SCOPE"]
+ROW_LIMIT = 200
+log = logging.getLogger("ai.ask")
+CODE_RE = re.compile(r"^[A-Z]{2}\d{3}$")
+
+SCHEMA = """Views (read-only, already limited to the asker's team). Use these names exactly, no schema prefix:
+V_DSR_DAY(persona_code, plan_date, tse_code, asm_code, beat_code, plan_header_id, plan_status, day_status, is_working_day, planned, visited, genuine_visits, invalid_visits, completion_pct, target_pct, target_met, target, first_check_in)  -- one row per DSR per day; day_status Present|Leave|Absent; planned = outlets planned; completion_pct = genuine_visits/planned (null when not working); target_met true/false
+V_TSE_DAY(persona_code, plan_date, asm_code, day_status, is_working_day, planned, genuine_visits, invalid_visits, min_visits, market_day)
+V_TEAM_CHECKLIST(persona_code, role, checklist_date, items_total, items_done, items_open, items_flagged, items_skipped, items_missed, completion_pct)
+V_SALES_MTD(persona_code, month_start, ordered_value, invoiced_value, bills, billed_outlets, lines_per_bill, target_value, target_bills, target_billed_outlets, achievement_pct)  -- per DSR per month
+V_VISIT_QUALITY(persona_code, role, visit_date, visits, genuine, invalid, invalid_pct, invalid_geofence, invalid_too_short, invalid_mock, avg_duration_min)  -- per person per day
+V_SCOPE(viewer_code, persona_code, persona_name, role, reports_to, is_self)  -- join it to get names: JOIN V_SCOPE n ON n.persona_code = x.persona_code
+Persona codes look like DS005 (DSR), TS003 (TSE), AS003 (ASM). Dates are DATE columns: write DATE '2026-12-03'. Percent columns are fractions (0.66 = 66%)."""
+
+RULE_HINTS = ("rule", "policy", "policies", "geo-fence", "geofence", "what is the", "what are the", "define", "definition",
+              "how does", "escalat", "approval", "approve", "re-plan", "replan", "move-day", "move day", "cap", "radius",
+              "genuine visit", "why is", "explain", "when does", "when is")
+DATA_HINTS = ("how many", "how much", "which", "who ", "list", "top", "lowest", "highest", "average", "total", "count",
+              "show", "compare", "last week", "yesterday", "december", "november", "dec ", "nov ", "this month", "%",
+              "percent", "sales", "invoiced", "visited")
+
+
+# ---------------------------------------------------------------- router
+def classify(question: str) -> str:
+    """'rule' or 'data'. Keywords decide clear cases; the LLM decides unclear ones; keywords break a failed tie."""
+    q = question.lower()
+    has_data_ref = bool(re.search(r"\b[a-z]{2}\d{3}\b|\d", q))
+    rule = sum(h in q for h in RULE_HINTS)
+    data = sum(h in q for h in DATA_HINTS) + (2 if has_data_ref else 0)
+    if rule - data >= 2 or (rule and not data):
+        return "rule"
+    if data - rule >= 2 or (data and not rule):
+        return "data"
+    try:
+        reply = llm.complete("Is this question about a company RULE or POLICY (definitions, how the app works), "
+                             "or about DATA NUMBERS (counts, percentages, who did what)? "
+                             f"Answer with one word: rule or data.\n\nQuestion: {question}").lower()
+        return "rule" if reply.strip().startswith("rule") else "data"
+    except AIError:
+        return "rule" if rule > data else "data"
+
+
+# ---------------------------------------------------------------- SQL validation
+FORBIDDEN = re.compile(r"\b(insert|update|delete|drop|alter|create|attach|detach|copy|pragma|call|grant|revoke|truncate|"
+                       r"merge|replace|export|import|install|load|set|exec|execute|use|describe|show|explain|vacuum|"
+                       r"read_\w+|glob|information_schema|duckdb_\w+|pg_\w+|sqlite_\w+)\b", re.I)
+SCHEMA_REF = re.compile(r"\b(core|app)\s*\.", re.I)
+TABLE_REF = re.compile(r"\b(?:from|join)\s+([A-Za-z_][\w$]*)", re.I)
+COMMA_JOIN = re.compile(r"\b(?:from|join)\s+\w+(?:\s+(?:as\s+)?\w+)?\s*,", re.I)
+OWN_CTE = re.compile(r"(?:\bwith\s+(?:recursive\s+)?|,\s*)([A-Za-z_]\w*)\s+as\s*\(", re.I)
+TRAILING_LIMIT = re.compile(r"\blimit\s+(\d+)\s*$", re.I)
+
+
+class SqlRejected(Exception):
+    """The generated SQL is not allowed; the message says why (it is sent back to the LLM for one repair)."""
+
+
+def validate_sql(sql: str) -> str:
+    """Check a generated query and return it cleaned (one SELECT, views only, LIMIT <= 200). Raises SqlRejected."""
+    text = (sql or "").strip().rstrip(";").strip()
+    if not text:
+        raise SqlRejected("empty query")
+    if "--" in text or "/*" in text or ";" in text:
+        raise SqlRejected("comments and multiple statements are not allowed")
+    if not re.match(r"(?is)^(select|with)\b", text):
+        raise SqlRejected("only a single SELECT is allowed")
+    if "'" in text or '"' in text:
+        masked = re.sub(r"'[^']*'", "''", text)             # words inside string literals are not code
+        if '"' in masked:
+            raise SqlRejected("double-quoted identifiers are not allowed")
+    else:
+        masked = text
+    masked = re.sub(r"(?i)\b(extract|substring|trim)\s*\(\s*\w+\s+from\s+", r"\1(", masked)   # EXTRACT(x FROM col)
+    bad = FORBIDDEN.search(masked)
+    if bad:
+        raise SqlRejected(f"'{bad.group(0)}' is not allowed")
+    if SCHEMA_REF.search(masked):
+        raise SqlRejected("use the view names without a schema prefix")
+    if COMMA_JOIN.search(masked):
+        raise SqlRejected("use JOIN ... ON instead of a comma between tables")
+    ctes = {c.upper() for c in OWN_CTE.findall(masked)}
+    if ctes & set(VIEWS):
+        raise SqlRejected("do not name a CTE like a view")
+    for name in TABLE_REF.findall(masked):
+        if name.upper() not in VIEWS and name.upper() not in ctes:
+            raise SqlRejected(f"'{name}' is not one of the allowed views")
+    m = TRAILING_LIMIT.search(masked)
+    if m is None:
+        return f"{text} LIMIT {ROW_LIMIT}"
+    return TRAILING_LIMIT.sub(f"LIMIT {min(int(m.group(1)), ROW_LIMIT)}", text)
+
+
+def scope_sql(sql: str, viewer: str):
+    """Wrap a validated query so every view it names only shows the viewer's team. Returns (sql, params).
+
+    Each view name is shadowed by a CTE: WITH V_DSR_DAY AS (SELECT x.* FROM APP.V_DSR_DAY x JOIN APP.V_SCOPE s ...).
+    """
+    used = [v for v in VIEWS if re.search(rf"\b{v}\b", sql, re.I)]
+    shadows, params = [], []
+    for v in used:
+        if v == "V_SCOPE":
+            shadows.append("V_SCOPE AS (SELECT * FROM APP.V_SCOPE WHERE viewer_code = ?)")
+        else:
+            shadows.append(f"{v} AS (SELECT x.* FROM APP.{v} x JOIN APP.V_SCOPE s ON s.persona_code = x.persona_code "
+                           "WHERE s.viewer_code = ?)")
+        params.append(viewer)
+    if not shadows:
+        raise SqlRejected("the query must use one of the views")
+    body = re.sub(r"(?is)^with\s+(recursive\s+)?", ", ", sql) if re.match(r"(?is)^with\b", sql) else " " + sql
+    return "WITH " + ", ".join(shadows) + body, params
+
+
+def shown_sql(sql: str, viewer: str) -> str:
+    """The executed SQL with the viewer code written in (display only; execution uses a parameter)."""
+    return sql.replace("viewer_code = ?", f"viewer_code = '{viewer}'") if CODE_RE.match(viewer) else sql
+
+
+# ---------------------------------------------------------------- text-to-SQL
+def _sql_prompt(question: str, viewer: str, problem=None) -> str:
+    text = (f"{SCHEMA}\n\nToday is {clock.today()} (demo date). The asker is {viewer}. 'December' means "
+            "2026-12-01 to today. Write ONE read-only SELECT (ANSI SQL, DuckDB compatible) that answers the question. "
+            "Do not add a schema prefix, do not filter by viewer (it is done for you), no comments. "
+            "Return only the SQL, no explanation.\n\n"
+            f"Question: {question}")
+    if problem:
+        text += f"\n\nYour last query was rejected: {problem}. Write a corrected query."
+    return text
+
+
+def _strip_fences(text: str) -> str:
+    text = re.sub(r"(?is)^```(?:sql)?|```$", "", text.strip()).strip()
+    return text
+
+
+def generate_sql(question: str, viewer: str):
+    """Ask the LLM for SQL (one repair attempt if it is rejected); return (validated_sql, scoped_sql, params)."""
+    problem = None
+    for _ in range(2):
+        raw = _strip_fences(llm.complete(_sql_prompt(question, viewer, problem), "You write SQL for an analytics tool."))
+        try:
+            clean = validate_sql(raw)
+            scoped, params = scope_sql(clean, viewer)
+            return clean, scoped, params
+        except SqlRejected as err:
+            problem = str(err)
+    raise AIError(f"I could not turn that into a safe query ({problem}). Try rephrasing the question.")
+
+
+def _table(df) -> list:
+    """Result rows as dicts; whole-number floats (SUM results) become ints."""
+    rows = json.loads(df.to_json(orient="records", date_format="iso", double_precision=4))
+    return [{k: int(v) if isinstance(v, float) and v.is_integer() else v for k, v in r.items()} for r in rows]
+
+
+def _answer_prompt(question: str, rows: list) -> str:
+    return ("Answer the question in one or two plain sentences using ONLY the numbers in the rows. "
+            "Do not calculate, round or add numbers. If there are no rows, say no data was found.\n\n"
+            f"Question: {question}\nRows (JSON): {json.dumps(rows[:50], default=str)}")
+
+
+def _write_answer(question: str, rows: list) -> str:
+    """LLM sentence for the result; numbers must come from the rows, else a plain row-count sentence is shown."""
+    if not rows:
+        return "No data was found for that question."
+    allowed = guard.numbers_in(rows) + guard.numbers_in_text(question) + [len(rows)]
+    for _ in range(2):
+        try:
+            text = llm.complete(_answer_prompt(question, rows), "You summarise query results for a sales leader.")
+        except AIError:
+            break
+        if not guard.unknown_numbers(text, allowed):
+            return text
+    return f"{len(rows)} row(s) found. See the table below."
+
+
+def _data_answer(viewer: str, question: str) -> dict:
+    clean, scoped, params = generate_sql(question, viewer)
+    try:
+        rows = _table(db.query(scoped, params))
+    except Exception as err:            # engine errors (bad column, type) are logged; the user sees a clean message
+        log.warning("Generated SQL failed: %s", err)
+        raise AIError(f"The query could not run ({type(err).__name__}). Try rephrasing the question.") from None
+    return {"answer": _write_answer(question, rows), "table": rows, "sql": shown_sql(scoped, viewer), "source": "sql"}
+
+
+def _rule_answer(question: str) -> dict:
+    res = rag.answer(question)
+    return {"answer": res["answer"], "table": [], "sql": None, "source": res["source"]}
+
+
+# ---------------------------------------------------------------- public
+def _log(viewer, question, result, status, error=None) -> None:
+    """Write one CHAT_LOG row (OK or Error)."""
+    insert_once("APP.CHAT_LOG", {
+        "chat_id": next_id("CQ", "APP.CHAT_LOG", "chat_id"), "persona_code": viewer, "asked_at": clock.now(),
+        "question": question, "answer": (result or {}).get("answer"), "sql_text": (result or {}).get("sql"),
+        "source": (result or {}).get("source"), "row_count": len((result or {}).get("table") or []),
+        "status": status, "error": error}, ["chat_id"])
+
+
+def ai_ask(viewer_code: str, question: str) -> dict:
+    """Route and answer one question. Returns {answer, table, sql, source}; logs to CHAT_LOG; AIError on failure."""
+    if not question or not question.strip():
+        raise BadInput("Type a question first")
+    if fetch_one("SELECT 1 AS ok FROM CORE.HIERARCHY_MASTER WHERE persona_code = ?", [viewer_code]) is None:
+        raise NotFound(f"Unknown person {viewer_code}")
+    question = question.strip()[:500]
+    try:
+        result = _rule_answer(question) if classify(question) == "rule" else _data_answer(viewer_code, question)
+    except AIError as err:
+        _log(viewer_code, question, None, "Error", err.message)
+        raise
+    _log(viewer_code, question, result, "OK")
+    return result

@@ -116,6 +116,25 @@ def get_connection():
         return _state["conn"]
 
 
+def test_snowflake() -> dict:
+    """Open a separate Snowflake connection (whatever DB_MODE is) and return {account, warehouse}. Raises DbError."""
+    conn = _connect_snowflake()
+    try:
+        cur = conn.cursor()
+        try:
+            cur.execute("SELECT CURRENT_ACCOUNT(), CURRENT_WAREHOUSE()")
+            account, warehouse = cur.fetchone()
+        finally:
+            cur.close()
+    except DbError:
+        raise
+    except Exception as err:  # connector errors differ by version; never echo credentials
+        raise DbError(f"Snowflake connection failed ({type(err).__name__})") from None
+    finally:
+        conn.close()
+    return {"account": account, "warehouse": warehouse}
+
+
 def close() -> None:
     """Close the shared connection (tests and rebuilds)."""
     with _lock:

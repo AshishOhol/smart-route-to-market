@@ -79,3 +79,30 @@
 - CONTRACT.md not changed. `accounts.py`/`team.py` follow Part 3.1/3.8; `ai/` (3.10) is A4.
 - SMTP never exercised against real Gmail (no credentials); tested with a fake sender.
 - Not tested against Snowflake.
+
+## A4 – AI layer, AI page, Admin page (Lane A, 2026-12-04)
+**Built**
+- `ai/llm.py`: `complete(prompt, system=None)`. LLM_MODE provider first, then groq → gemini → ollama → cortex (cortex only with DB_MODE=snowflake); providers without a key/host are skipped. Each provider is retried once, then the next is tried; all failing → `AIError`. Groq/Gemini/Ollama use `requests` (no `openai` package needed). Keys and prompts are never logged; errors carry only the provider name and HTTP code.
+- `ai/guard.py`: the number guard (numbers in the text must be in the input data; person/outlet codes, dates and the year are ignored; ±0.05 or the rounded value is accepted).
+- `ai/summary.py`: `ai_summary(viewer, refresh)`. Numbers are December month-to-date from the views joined to V_SCOPE (per DSR: target days %, not-working days, invalid %, mock GPS, sales achievement %; per TSE market days %; team totals; pending plans; open escalations). Two LLM attempts, then `AIError` with `err.numbers` (the page shows the numbers table). Cached in AI_SUMMARY, one row per (persona, date), latest wins.
+- `ai/rag.py` + 6 files in `docs/policies/` (geofence, dsr-daily-target, tse-market-day, replan-and-approval, escalation-rules, move-day), written from PROJECT_BRIEF §4 only. Chunks by `##` heading, top 3. **Keyword search is what runs today.** The sentence-transformers code (all-MiniLM-L6-v2) is in place behind an import check and switches on automatically once installed. If the LLM is down or adds a number that is not in the policy text, the best chunk is shown as it is (a rule question never fails).
+- `ai/ask.py`: `ai_ask(viewer, question)`. Router: keyword score decides clear cases, the LLM decides close ones. Data path: LLM writes SQL → validator (one SELECT, no comments, no schema prefix, only the six views, no comma joins, no read_*/information_schema/DDL words, `LIMIT` forced to ≤ 200) → every view the query names is shadowed by a CTE that joins V_SCOPE for the viewer (parameterised), so scope is enforced and not trusted. One repair attempt when the SQL is rejected, else `AIError`. The answer sentence passes the number guard against the result rows, else "N row(s) found". Every call is written to CHAT_LOG (OK/Error). The returned `sql` is the executed SQL with the viewer code written in.
+- `pages/6_AI.py` (GT/CH/RSM/ASM): summary (Refresh button, numbers table inside an expander), question box, answer + table + "Show SQL". `pages/7_Admin.py` (GT001 only): the three jobs, Advance to next day, demo time, DB_MODE, "Test Snowflake connection", switch steps.
+- `core/db.py`: added `test_snowflake()` (its own connection, returns account + warehouse, raises `DbError` with a safe message).
+- `requirements-ai.txt`: sentence-transformers only (not in requirements.txt).
+- **CONTRACT.md changed (as agreed):** the ai_summary example now uses the view numbers (DS008 28% invalid, DS006 40% of working days) and says `AIError.numbers` carries the numbers dict.
+- Tests: `tests/test_ai.py` (39, offline, stub LLM). `tests/ten_questions.py` runs the 10 questions (5 data, 5 rules); `--stub` is offline, without it uses the real LLM. `pytest -q` = 137 passed.
+
+**How to run/test:** `.venv\Scripts\python -m pytest -q`; `.venv\Scripts\python -m tests.ten_questions --stub`; with a Gemini key in secrets.toml (`LLM_MODE="gemini"`): `.venv\Scripts\python -m tests.ten_questions`. Pages were smoke-tested with Streamlit AppTest and a throw-away `core.auth` stub kept outside the repo (login as GT001, AS003, CH001): no exceptions.
+
+**Decisions / things to know**
+- Pages use Lane B's contract: `from core.auth import require_login` and `st.session_state["persona_code"]`. They cannot load until Ashish's `core/auth.py` is in the repo.
+- Rule answers never raise: without a working LLM they show the best policy chunk. Data answers and summaries need the LLM (`AIError`).
+- Summary period is the demo month to date (1 Dec – today). The summary is cached per demo day, so Refresh or a day advance regenerates it.
+- Percentages in `numbers` are whole numbers (DS006 40, DS008 28); the LLM is told to copy, not calculate.
+
+**Left / gaps**
+- Not yet run against a real LLM: waiting for the Gemini key (stub results only). Prompt wording may need a tweak once real answers are seen.
+- sentence-transformers not installed (decision: install Monday if time allows: `pip install -r requirements-ai.txt`). Embedding path untested until then.
+- The router can misroute an ambiguous question; the SQL repair step and the validator limit the damage.
+- Cortex provider and Snowflake connection test not run (no credentials). `loader/push_to_snowflake.py` named in the Admin switch steps is A6.

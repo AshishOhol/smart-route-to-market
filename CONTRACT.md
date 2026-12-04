@@ -430,10 +430,12 @@ Example data: at 07:30 on 11 Dec, if PH000800 is still Pending, R6 gives one ESC
 ### 3.10 AI [ai/]
 **`ai_summary(viewer_code, refresh=False) -> dict`** [ai/summary.py] – leader roles only (GT, CH, RSM, ASM; others `NotAllowed`). Returns the cached AI_SUMMARY for (viewer, today) unless `refresh`. Bullets are rejected if they contain a number not in `numbers`; after 2 rejected attempts raises `AIError`.
 ```
-ai_summary("GT001") -> {"bullets":["DS008 had 25% invalid visits in December, including 3 mock-GPS visits.",
-  "DS006 met the 66% target on only 29% of December days after 3 absent days.", "..."],
-  "numbers":{"DS008":{"invalid_pct":25},"DS006":{"target_days_pct":29}}, "generated_at":"2026-12-10 12:00:00","cached":true}
+ai_summary("GT001") -> {"bullets":["DS008 had 28% invalid visits in December, including 3 mock-GPS visits.",
+  "DS006 met the 66% target on only 40% of December working days (3 days not worked).", "..."],
+  "numbers":{"dsrs":{"DS008":{"invalid_pct":28,"mock_gps_visits":3},"DS006":{"target_days_pct":40,"not_working_days":3}}},
+  "generated_at":"2026-12-10 12:00:00","cached":true}
 ```
+`numbers` also has `period`, `dsr_target_pct`, `team` and `tses`. When the text fails the number check twice (or the LLM is down) the raised `AIError` carries the same dict as `err.numbers`, so the page can show the numbers table instead.
 **`ai_ask(viewer_code, question) -> dict`** [ai/ask.py] – router: numbers → text-to-SQL on the six views only, wrapped with V_SCOPE for the viewer, read-only, `LIMIT 200`; rules → RAG over `docs/policies/*.md` (top-3 chunks). Logs every call to CHAT_LOG. LLM or SQL failure → `AIError`.
 ```
 ai_ask("AS003","How many outlets did DS005 not visit on 3 Dec?") ->
