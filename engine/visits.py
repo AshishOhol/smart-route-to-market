@@ -78,14 +78,6 @@ def _progress(persona_code: str, role: str, day: str):
 
 
 # ---------------------------------------------------------------- day state
-def open_visit_id(persona_code, date=None):
-    """visit_id of the person's visit that is checked in but not checked out on that day (default today), else None."""
-    row = fetch_one("SELECT visit_id FROM CORE.VISIT_LOG WHERE persona_code = ? AND visit_date = ? "
-                    "AND check_out IS NULL ORDER BY check_in DESC, visit_id DESC LIMIT 1",
-                    [persona_code, date or clock.today()])
-    return row["visit_id"] if row else None
-
-
 def day_closed(persona_code, date=None) -> bool:
     """True once close_day has set ATTENDANCE_LOG.day_end for that person and day (default today)."""
     row = fetch_one("SELECT day_end FROM CORE.ATTENDANCE_LOG WHERE persona_code = ? AND att_date = ?",
@@ -99,11 +91,24 @@ def _attendance(persona_code, day):
                      "WHERE persona_code = ? AND att_date = ?", [persona_code, day])
 
 
-def no_order_reasons() -> list:
-    """The 'No order' reasons a DSR can pick, taken from the data (DSR visits only), sorted."""
-    rows = fetch("SELECT DISTINCT no_order_reason AS r FROM CORE.VISIT_LOG WHERE role = 'DSR' "
-                 "AND no_order_reason IS NOT NULL ORDER BY no_order_reason")
+def open_visit(persona_code, date=None):
+    """{visit_id, outlet_code, distance_m} of the person's checked-in, not-checked-out visit that day, else None."""
+    return fetch_one("SELECT visit_id, outlet_code, distance_m FROM CORE.VISIT_LOG WHERE persona_code = ? "
+                     "AND visit_date = ? AND check_out IS NULL ORDER BY check_in DESC, visit_id DESC LIMIT 1",
+                     [persona_code, date or clock.today()])
+
+
+def no_order_reasons(role="DSR") -> list:
+    """The 'No order' reasons recorded in the data for that role (DSR or TSE), sorted; other roles get none."""
+    rows = fetch("SELECT DISTINCT no_order_reason AS r FROM CORE.VISIT_LOG WHERE role = ? "
+                 "AND no_order_reason IS NOT NULL ORDER BY no_order_reason", [role])
     return [r["r"] for r in rows]
+
+
+def open_visit_id(persona_code, date=None):
+    """visit_id of the person's visit that is checked in but not checked out on that day (default today), else None."""
+    row = open_visit(persona_code, date)
+    return row["visit_id"] if row else None
 
 
 # ---------------------------------------------------------------- my day

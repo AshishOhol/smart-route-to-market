@@ -116,6 +116,22 @@ Edit only `config/config.yaml`, then repeat steps 3 and 4.
 | S-12 | DS005's Wednesday outlets are closed repeatedly, which triggers a move-day suggestion |
 | S-13 | DS005's 10 Dec plan is Pending TSE approval |
 
-## 9. Next step: load into Snowflake
+## 9. Build the app database and the demo history (run order)
+
+```
+python -m loader.build_duckdb      # 1. CSVs -> data/srtm.duckdb (CORE tables)
+python -m loader.apply_sql         # 2. APP tables and views
+python -m generator.workflow_seed  # 3. demo history for 1-10 Dec (checklists, tasks, chat, nudges, escalations)
+```
+
+Run them in this order. `workflow_seed` is safe to run twice (it adds nothing the second time) and refuses to run
+if the demo clock is no longer 2026-12-10 12:00. It leaves DS005's 10 Dec plan Pending and does not fire rule R6
+for it: run the 07:30 job from the Admin page to see that live. Seeded emails are logged as `Skipped`; no real mail
+is sent.
+
+**Rebuilding resets the demo.** Running `build_duckdb` again replaces `data/srtm.duckdb`, so every task, message,
+approval and clock move made in the app is lost. Run steps 2 and 3 again afterwards.
+
+## 10. Next step: load into Snowflake
 
 Upload each CSV to the RAW schema, either with `write_pandas` or through Snowsight's Load Data. Table names are the file names in upper case. Timestamps are written as `YYYY-MM-DD HH:MM:SS`, and empty cells mean NULL.
