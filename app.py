@@ -49,6 +49,8 @@ def main() -> None:
         st.navigation([st.Page(auth.login_form, title="Log in")], position="hidden").run()
         return
     page = st.navigation(build_menu(user))
+    if page.title != auth.PAGES["my_day"][1]:
+        st.session_state.pop("confirm_close", None)  # leaving My Day cancels "Close the day?"
     ui.header(user)
     page.run()
 

@@ -8,6 +8,7 @@ from engine.errors import ContractError
 STATUS_COLOUR = {"Open": "blue", "Done": "green", "Flagged": "red", "Missed": "red",
                  "Skipped": "gray", "Awaiting approval": "orange"}
 CHECK_IN_MODES = {"Check in at outlet": "at_outlet", "Check in 300 m away": "away_300m"}
+NOT_WORKING = ("Leave", "Absent")
 NOT_BUILT = "Today's checklist isn't built yet. It is built by the 07:30 job (Head of GT)."
 
 
@@ -36,9 +37,9 @@ def show_last_result() -> None:
         st.success(f"Day closed. Marked Missed: {result['marked_missed']}.")
 
 
-def show_progress(user: dict, progress: dict | None, attendance: dict | None) -> None:
-    """Show progress toward today's visit target."""
-    if attendance and attendance["status"] in ("Leave", "Absent"):
+def show_progress(user: dict, progress: dict | None, attendance: dict | None, closed: bool) -> None:
+    """Show progress toward today's visit target, and the DSR's result once the day is closed."""
+    if attendance and attendance["status"] in NOT_WORKING:
         st.info(f"Not a working day ({attendance['status']}).")
         return
     if progress is None:
@@ -53,6 +54,11 @@ def show_progress(user: dict, progress: dict | None, attendance: dict | None) ->
         target = progress["min_visits"]
         label = f"{done} of {target} genuine visits needed for a market day"
     st.progress(min(done / target, 1.0) if target else 0.0, text=label)
+    if closed and user["role"] == "DSR" and progress["target_met"] is not None:
+        if progress["target_met"]:
+            st.success("Target met")
+        else:
+            st.error("Target missed")
 
 
 def show_pending_plans(user: dict) -> None:
@@ -64,7 +70,7 @@ def show_pending_plans(user: dict) -> None:
         return
     for plan in waiting:
         st.write(f"{plan['dsr_name']} ({plan['dsr_code']}): {plan['total_outlets']} outlets, "
-                 f"{plan['carry_outlets']} carry-overs")
+                 f"{plan['carry_outlets']} carry-overs · plan for {plan['plan_date']}")
     st.page_link("pages/2_Plans.py", label="Open Plans")
 
 
@@ -133,17 +139,22 @@ def other_items(items: list) -> None:
                 st.caption(f"Due {item['due_at']}")
 
 
-def close_day_section(user: dict, locks: dict) -> None:
-    """Close day button with confirmation."""
+def close_day_section(user: dict, day: dict, locks: dict) -> None:
+    """Close day button with confirmation; hidden when there is no working day to close."""
     if locks["closed"]:
         st.info("Day closed. Check-in is disabled.")
         return
-    if st.button("Close day", disabled=locks["locked"]):
+    off = day["attendance"] and day["attendance"]["status"] in NOT_WORKING
+    if off or day["plan"] is None:
+        return
+    # A task item can exist before 07:30, so "built" means the outlet items are there.
+    built = any(i["item_type"] == "Visit" for i in day["items"])
+    if st.button("Close day", disabled=locks["locked"] or not built):
         if locks["visiting"]:
             st.error("Check out of the open visit before closing the day.")
         else:
             st.session_state["confirm_close"] = True
-    if not st.session_state.get("confirm_close") or locks["visiting"]:
+    if not st.session_state.get("confirm_close") or locks["visiting"] or not built:
         return
     st.warning("Close the day? Open items will be marked Missed.")
     yes, cancel = st.columns(2)
@@ -165,12 +176,10 @@ def field_day(user: dict) -> None:
              "closed": day["day_closed"], "visiting": visit is not None}
     if locks["locked"]:
         st.warning(f"{day['plan']['lock_message']}. Check-in is disabled.")
-    show_progress(user, day["progress"], day["attendance"])
+    show_progress(user, day["progress"], day["attendance"], day["day_closed"])
     show_last_result()
     if visit:
         check_out_form(user, visit, {i["outlet_code"]: i["title"] for i in visits_today})
-    if user["role"] == "TSE":
-        show_pending_plans(user)
     st.subheader("Today's checklist")
     if day["plan"] and not visits_today:
         st.info(NOT_BUILT)
@@ -179,7 +188,9 @@ def field_day(user: dict) -> None:
     other_items([i for i in day["items"] if i["item_type"] != "Visit"])
     for item in visits_today:
         visit_card(user, item, locks, visit)
-    close_day_section(user, locks)
+    close_day_section(user, day, locks)
+    if user["role"] == "TSE":
+        show_pending_plans(user)
 
 
 def leader_day(user: dict) -> None:

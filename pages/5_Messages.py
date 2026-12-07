@@ -1,9 +1,12 @@
-"""Messages page: direct and team threads, @ tags, nudges, send as email."""
+"""Messages page: direct, team and group threads, @ tags, nudges, send as email."""
 import streamlit as st
 
 from core import auth, ui
 from engine import accounts, messages
 from engine.errors import ContractError
+
+GROUP_KINDS = ("role", "tse_team", "asm_area")
+BADGE_COLOUR = {"Nudge": "orange", "Reply": "blue"}
 
 
 def thread_list(me: str) -> dict:
@@ -21,8 +24,10 @@ def choose_thread(user: dict) -> dict | None:
     threads = thread_list(user["persona_code"])
 
     def label(thread_id: str) -> str:
-        kind = "Team" if thread_id.startswith("TEAM:") else "Direct"
-        return f"{threads[thread_id]['title']} ({kind}, {thread_id.split(':')[1]})"
+        title, kind = threads[thread_id]["title"], threads[thread_id].get("kind", "dm")
+        if kind in GROUP_KINDS:
+            return f"{title} (Group)"
+        return f"{title} ({'Team' if kind == 'team' else 'Direct'}, {thread_id.split(':')[1]})"
 
     chosen = st.selectbox("Chat", list(threads), index=None, format_func=label, key="thread")
     return threads.get(chosen)
@@ -35,13 +40,14 @@ def member_names(me: str, thread_id: str) -> dict:
 
 
 def show_messages(user: dict, thread_id: str) -> None:
-    """Messages of the open thread; nudges are marked as a separate type."""
+    """Messages of the open thread; nudges and the replies to them are marked."""
     sent = messages.list_messages(thread_id, user["persona_code"])
     if not sent:
         st.caption("No messages yet.")
     for message in sent:
         with st.container(border=True):
-            badge = " :orange-badge[Nudge]" if message["msg_type"] == "Nudge" else ""
+            colour = BADGE_COLOUR.get(message["type"])
+            badge = f" :{colour}-badge[{message['type']}]" if colour else ""
             st.markdown(f"**{message['sender_name']}**{badge}")
             st.text(message["body"])
             st.caption(message["created_at"])
@@ -51,11 +57,13 @@ def write_box(user: dict, thread: dict) -> None:
     """Message form with an @ picker and Send as email."""
     me, thread_id = user["persona_code"], thread["thread_id"]
     names = member_names(me, thread_id)
-    with st.form(f"write_{thread_id}", clear_on_submit=False):
-        body = st.text_area("Message")
-        tags = st.multiselect("@ Tag people", list(names),
+    sent_key = f"sent_{thread_id}"
+    key = f"{thread_id}_{st.session_state.get(sent_key, 0)}"  # changes only after a successful send
+    with st.form(f"write_{thread_id}"):
+        body = st.text_area("Message", key=f"body_{key}")
+        tags = st.multiselect("@ Tag people", list(names), key=f"tags_{key}",
                               format_func=lambda c: f"{names[c]} ({c})")
-        email = st.checkbox("Send as email")
+        email = st.checkbox("Send as email", key=f"email_{key}")
         if not st.form_submit_button("Send"):
             return
     if not body.strip():
@@ -68,6 +76,7 @@ def write_box(user: dict, thread: dict) -> None:
         st.error(str(error))
         return
     st.session_state["email_status"] = result.get("email_status")
+    st.session_state[sent_key] = st.session_state.get(sent_key, 0) + 1
     st.rerun()
 
 
@@ -92,7 +101,10 @@ def main() -> None:
     thread = choose_thread(user)
     if thread:
         show_messages(user, thread["thread_id"])
-        write_box(user, thread)
+        if "SYSTEM" in thread["thread_id"].removeprefix("DM:").split("|"):
+            st.caption("System messages can't be replied to.")
+        else:
+            write_box(user, thread)
 
 
 main()

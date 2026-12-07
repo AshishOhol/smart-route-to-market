@@ -313,3 +313,22 @@ ai_summary / ai_ask still accept ASM although the page does not.
 **Known limit of the number guard (`ai/guard.py`) – presence only.** It checks that every number in the text appears *somewhere* in the input JSON (within a small tolerance). It does not check that the number belongs to the person or metric named in the sentence: "DS006 made 17 visits" passes if 17 is DS004's figure. It also lets through any small number that happens to exist in the JSON (counts like 3, 5).
 
 **Proposal, not built: per-entity check.** (1) Split each bullet into the persona codes it mentions (`DS006`) and its numbers. (2) For a bullet with codes, every number must appear in the sub-dict of one of those people (`dsrs[code]` / `tses[code]`), or in `team` / top-level values; for a bullet with no code, only in `team` and top-level values. (3) Optionally ask the LLM for structured items `{entity, metric, value}` and verify each against `numbers[entity][metric]`, then render the sentence from a template. Cost: more rejected answers, so the retry prompt should name the wrong pairs ("17 is not DS006's"). Decide before building.
+## Lane B review fixes - done 7 Dec
+Review of the Lane B files against docs/REVIEW_PROMPT.md.
+- Files: app.py, pages/1-5, tests/test_auth.py, test_my_day.py, test_b3.py.
+- Assign and Send clear their form after success only (a refused one keeps its text), so a second click adds nothing.
+- My Day: "Target met" / "Target missed" for a DSR once the day is closed. Close day is hidden on Leave, Absent and
+  no-plan days and disabled until the outlet items are built (and, as before, while the plan is Pending). Leaving the page
+  cancels "Close the day?". A TSE's own checklist now comes before the DSR plans waiting for approval.
+- Plans and My Day show the plan date. Team has a "Day" column (Present / Leave / Absent), also in the drill-down.
+- A system-nudge thread has no reply box. System nudges themselves are not created yet (Lane A).
+- DELIBERATE: Tasks accepts a due time in the past, so overdue and escalation can be demoed.
+- Test note: AppTest runs only the page file after switch_page; the confirmation test patches PagesManager so app.py
+  runs as it does on a server (see tests/test_my_day.py, server_navigation).
+- Test: `pytest -q`; `python validate_csv.py`. Not checked in a real browser.
+
+After pulling 675dc51 (A3d/A3e/A3f):
+- Messages: group chats are labelled "(Group)" and replies to a nudge show a "Reply" badge.
+- Tests moved to the GRP:TSE:<tse> thread id and to open_visit returning visit_date.
+- Not used yet: messages.mention_candidates (the @ picker still lists thread_members).
+- Lane A: close day from 11 Dec and the overnight open visit are fixed by A3f. Nothing creates system nudges yet.
