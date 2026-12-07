@@ -188,7 +188,7 @@ def shown_sql(sql: str, viewer: str) -> str:
 def _sql_prompt(question: str, viewer: str, problem=None) -> str:
     text = (f"{SCHEMA}\n\nToday is {clock.today()} (demo date). The asker is {viewer}. 'December' means "
             "2026-12-01 to today. Write ONE read-only SELECT (ANSI SQL, DuckDB compatible) that answers the question. "
-            "When the question asks for a percentage, return it as a whole number: ROUND(fraction * 100). Do not add a schema prefix, do not filter by viewer (it is done for you), no comments. "
+            "When the question asks for a percentage, return it as a whole number: ROUND(fraction * 100). Never divide by a column or expression that can be 0: write x * 1.0 / NULLIF(y, 0), and prefer the ready columns (completion_pct, invalid_pct, target_met) over your own division. Do not add a schema prefix, do not filter by viewer (it is done for you), no comments. "
             "Return only the SQL, no explanation.\n\n"
             f"Question: {question}")
     if problem:
@@ -257,13 +257,23 @@ def _lock_external_access() -> None:
         log.warning("Could not disable external access (the SQL validator still applies): %s", err)
 
 
+DIV_ZERO_MESSAGE = ("The question needs a division by zero (for example a percentage for a day with nothing planned). "
+                    "Ask for counts instead, or exclude those rows.")
+
+
 def _run(scoped: str, params: list) -> list:
     _lock_external_access()
     try:
-        return _table(db.query(scoped, params))
+        df = db.query(scoped, params)
     except Exception as err:            # engine errors (bad column, type) are logged; the user sees a clean message
         log.warning("Generated SQL failed: %s", err)
+        if "division by zero" in str(err).lower():
+            raise AIError(DIV_ZERO_MESSAGE) from None
         raise AIError(f"The query could not run ({type(err).__name__}). Try rephrasing the question.") from None
+    if any(df[c].isin([float("inf"), float("-inf")]).any() for c in df.columns if df[c].dtype.kind == "f"):
+        log.warning("Generated SQL returned inf (division by zero)")    # DuckDB: x / 0 = inf; NaN cannot be told from NULL
+        raise AIError(DIV_ZERO_MESSAGE)
+    return _table(df)
 
 
 def _data_answer(viewer: str, question: str) -> dict:

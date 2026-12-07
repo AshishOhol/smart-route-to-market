@@ -157,7 +157,7 @@ Every email goes to the one test inbox in `EMAIL_ROUTE_TO` (Gmail SMTP); the int
 | summary_date | DATE | demo date |
 | bullets | VARCHAR | JSON list of 3–5 strings |
 | numbers | VARCHAR | JSON of the input numbers the bullets were checked against |
-| provider | VARCHAR | groq \| gemini \| ollama \| cortex \| seed |
+| provider | VARCHAR | groq \| gemini \| ollama \| cortex \| seed \| template (A7c: labelled fallback, no AI) |
 | generated_at | TIMESTAMP | |
 Unique: (persona_code, summary_date) – latest wins on refresh.
 
@@ -453,14 +453,14 @@ run_job("0730","GT001") again -> same shape with all "created" values 0 and "dup
 Example data: at 07:30 on 11 Dec, if PH000800 is still Pending, R6 gives one ESCALATION_LOG row (subject PH000800, TS003 → AS003), notifications for TS003 and AS003, one EMAIL_LOG row.
 
 ### 3.10 AI [ai/]
-**`ai_summary(viewer_code, refresh=False) -> dict`** [ai/summary.py] – leader roles only (GT, CH, RSM, ASM; others `NotAllowed`). Returns the cached AI_SUMMARY for (viewer, today) unless `refresh`. Bullets are rejected if they contain a number not in `numbers`; after 2 rejected attempts raises `AIError`.
+**`ai_summary(viewer_code, refresh=False) -> dict`** [ai/summary.py] – leader roles only (GT, CH, RSM, ASM; others `NotAllowed`). Returns the cached AI_SUMMARY for (viewer, today) unless `refresh`. **A7c (BREAKING):** bullets are rejected unless every number belongs where it is used (`guard.unknown_pairs`): a bullet naming a DSR or TSE may use only that person's numbers plus `team` and the top-level numbers, a bullet naming nobody only `team` and top-level; a code that is not a key of `numbers["dsrs"]` / `["tses"]` (including leader codes) is rejected. One retry, told which pairs were wrong. **It no longer raises `AIError` when the text is rejected twice or the LLM is down:** it returns a labelled template summary built from `numbers`, saved in AI_SUMMARY with provider `template`. A saved real summary is never replaced by a template one; `refresh=True` asks the AI again (if that fails and a real summary is saved, that summary is returned with a `notice`).
 ```
 ai_summary("GT001") -> {"bullets":["DS008 had 28% invalid visits in December, including 3 mock-GPS visits.",
   "DS006 met the 66% target on only 40% of December working days (3 days not worked).", "..."],
   "numbers":{"dsrs":{"DS008":{"invalid_pct":28,"mock_gps_visits":3},"DS006":{"target_days_pct":40,"not_working_days":3}}},
-  "generated_at":"2026-12-10 12:00:00","cached":true}
+  "generated_at":"2026-12-10 12:00:00","cached":true,"fallback":false,"notice":null}
 ```
-`numbers` also has `period`, `dsr_target_pct`, `team` and `tses`. When the text fails the number check twice (or the LLM is down) the raised `AIError` carries the same dict as `err.numbers`, so the page can show the numbers table instead.
+`numbers` also has `period`, `dsr_target_pct`, `team` and `tses`. **A7c (NEW) keys `fallback` (bool) and `notice` (str or null):** `fallback` is true for the template summary, with `notice` = "Auto-generated from data, AI summary unavailable."; `notice` is also set when a refresh failed and the saved summary is shown. The page shows the notice and keeps the numbers table visible. Other errors (`NotAllowed`, `NotFound`) still raise.
 **`ai_ask(viewer_code, question) -> dict`** [ai/ask.py] – router: numbers → text-to-SQL on the six views only, wrapped with V_SCOPE for the viewer, read-only, `LIMIT 200`; rules → RAG over `docs/policies/*.md` (top-3 chunks). Logs every call to CHAT_LOG. LLM or SQL failure → `AIError`.
 ```
 ai_ask("AS003","How many outlets did DS005 not visit on 3 Dec?") ->

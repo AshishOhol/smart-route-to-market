@@ -154,7 +154,7 @@ def test_ollama_default_options(monkeypatch):
     seen = _capture(monkeypatch, {"message": {"content": "ok"}})
     assert llm._ollama("p", "sys") == "ok"
     assert seen["url"] == "http://localhost:11434/api/chat" and seen["timeout"] == 300
-    assert seen["json"]["options"] == {"temperature": 0.1, "num_ctx": 8192}
+    assert seen["json"]["options"] == {"temperature": 0, "seed": 42, "num_ctx": 8192}
     assert "keep_alive" not in seen["json"] and "num_predict" not in seen["json"]["options"]
 
 
@@ -163,7 +163,7 @@ def test_ollama_options_from_secrets(monkeypatch):
                                   "keep_alive": "30m", "timeout": 120})
     seen = _capture(monkeypatch, {"message": {"content": "ok"}})
     llm._ollama("p", None)
-    assert seen["json"]["options"] == {"temperature": 0.1, "num_ctx": 4096, "num_predict": 256}
+    assert seen["json"]["options"] == {"temperature": 0, "seed": 42, "num_ctx": 4096, "num_predict": 256}
     assert seen["json"]["keep_alive"] == "30m" and seen["json"]["model"] == "qwen2.5:7b" and seen["timeout"] == 120
 
 
