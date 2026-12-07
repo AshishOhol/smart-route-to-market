@@ -55,14 +55,15 @@ def test_check_out_after_close_day_is_blocked_for_a_visit_opened_later(fresh_db)
         visits.check_out(vid, "No order", "Price concern", caller_code="DS005")
 
 
-def test_1900_job_skips_people_with_an_open_visit_and_reports_them(fresh_db):
+def test_1900_job_force_closes_open_visits_instead_of_skipping(fresh_db):
+    """A3f: replaces the A3b 'skip and list as not_closed' behaviour."""
     vid = _open_visit()
     first = jobs.run_job("1900", "GT001")
-    assert first["not_closed"] == ["DS005"]
-    assert visits.day_closed("DS006") is True and visits.day_closed("DS005") is False
-    visits.check_out(vid, "Order", demo_minutes=5, caller_code="DS005")
-    assert jobs.run_job("1900", "GT001")["not_closed"] == []
-    assert visits.day_closed("DS005") is True
+    assert first["force_closed"] == ["DS005"]
+    assert visits.day_closed("DS005") is True and visits.open_visit_id("DS005") is None
+    assert jobs.run_job("1900", "GT001")["force_closed"] == []
+    with pytest.raises(InvalidState, match="closed"):
+        visits.check_out(vid, "Order", demo_minutes=5, caller_code="DS005")
 
 
 # ---------------------------------------------------------------- 3. ownership and own outlets
@@ -128,7 +129,7 @@ def test_plan_detail_for_read_only_viewers(fresh_db):
 
 
 def test_chat_member_names(fresh_db):
-    team_thread = next(t for t in messages.chat_threads("DS005") if t["thread_id"] == "TEAM:TS003")
+    team_thread = next(t for t in messages.chat_threads("DS005") if t["thread_id"] == "GRP:TSE:TS003")
     assert team_thread["member_names"] == {"TS003": "Kiran Naik", "DS005": "Mahesh Rao", "DS006": "Ganesh Nayak"}
     got = messages.thread_members("TEAM:TS003", "DS005")
     assert [(m["persona_code"], m["persona_name"], m["role"]) for m in got] == \

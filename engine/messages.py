@@ -1,12 +1,13 @@
 """Nudges, chat threads, @mentions and Send as email (CONTRACT 3.6). No Streamlit imports."""
 import re
+from datetime import timedelta
 
 from core import db
 from engine import accounts, clock, emailer, notifications
-from engine._util import fetch, fetch_one, insert_once, next_id
+from engine._util import fetch, fetch_one, insert_once, next_id, parse_ts
 from engine.errors import BadInput, NotAllowed, NotFound
 
-MENTION = re.compile(r"@([A-Za-z]{2,3}\d{3})")
+MENTION = re.compile(r"(?<![\w.@])@([A-Za-z][A-Za-z0-9]*)")
 
 
 def _name(code: str) -> str:
@@ -20,24 +21,84 @@ def _dm(a: str, b: str) -> str:
     return f"DM:{x}|{y}"
 
 
-def _members(thread_id: str) -> list:
-    """Persona codes in a thread (DM: the two; TEAM:<manager>: manager + direct reports)."""
+ROLE_GROUPS = [("CH", "Cluster Heads"), ("RSM", "RSMs"), ("ASM", "ASMs"), ("TSE", "TSEs"), ("DSR", "DSRs")]
+CODE_TOKEN = re.compile(r"^[A-Za-z]{2,3}\d{3}$")
+
+
+def _people() -> list:
+    """All HIERARCHY_MASTER people (23 rows), by persona_code."""
+    return fetch("SELECT persona_code, persona_name, role, reports_to FROM CORE.HIERARCHY_MASTER ORDER BY persona_code")
+
+
+def _all_groups() -> list:
+    """Computed groups: role groups, one TSE team per TSE, one ASM area per ASM. GT001 is only in Cluster Heads."""
+    people = _people()
+    by_role = lambda role: [p for p in people if p["role"] == role]
+    reports = lambda boss: [p["persona_code"] for p in people if p["reports_to"] == boss]
+    groups = [{"thread_id": f"GRP:ROLE:{role}", "name": label, "kind": "role",
+               "members": [p["persona_code"] for p in by_role("GT") + by_role(role)] if role == "CH"
+               else [p["persona_code"] for p in by_role(role)]} for role, label in ROLE_GROUPS]
+    for t in by_role("TSE"):
+        groups.append({"thread_id": f"GRP:TSE:{t['persona_code']}", "kind": "tse_team",
+                       "name": f"TSE team - {t['persona_code']} ({t['persona_name']})",
+                       "members": [t["persona_code"]] + reports(t["persona_code"])})
+    for a in by_role("ASM"):
+        tses = reports(a["persona_code"])
+        groups.append({"thread_id": f"GRP:ASM:{a['persona_code']}", "kind": "asm_area",
+                       "name": f"ASM area - {a['persona_code']} ({a['persona_name']})",
+                       "members": [a["persona_code"]] + tses + [d for t in tses for d in reports(t)]})
+    return groups
+
+
+def chat_groups(viewer_code) -> list:
+    """Groups the viewer belongs to: [{thread_id, name, kind, members:[{persona_code, persona_name, role}]}]."""
+    people = {p["persona_code"]: p for p in _people()}
+    if viewer_code not in people:
+        raise NotFound(f"Unknown person {viewer_code}")
+    return [{"thread_id": g["thread_id"], "name": g["name"], "kind": g["kind"],
+             "members": [{k: people[c][k] for k in ("persona_code", "persona_name", "role")} for c in g["members"]]}
+            for g in _all_groups() if viewer_code in g["members"]]
+
+
+def _resolve(thread_id: str) -> dict:
+    """{id, ids, members, kind}: `id` is where new messages go, `ids` every id whose messages belong to the thread
+    (the old TEAM:<TSE|ASM> ids are aliases of the GRP: groups). DM, GRP and legacy TEAM threads are understood."""
     if thread_id.startswith("DM:") and "|" in thread_id:
-        return thread_id[3:].split("|")
+        return {"id": thread_id, "ids": [thread_id], "members": thread_id[3:].split("|"), "kind": "dm"}
     if thread_id.startswith("TEAM:"):
-        boss = thread_id[5:]
-        rows = fetch("SELECT persona_code FROM CORE.HIERARCHY_MASTER WHERE reports_to = ?", [boss])
+        boss = next((p for p in _people() if p["persona_code"] == thread_id[5:]), None)
+        if boss and boss["role"] in ("TSE", "ASM"):                    # alias of the TSE team / ASM area group
+            return _resolve(f"GRP:{boss['role']}:{boss['persona_code']}")
+        rows = fetch("SELECT persona_code FROM CORE.HIERARCHY_MASTER WHERE reports_to = ?", [thread_id[5:]])
         if not rows:
-            raise NotFound(f"No team for {boss}")
-        return [boss] + [r["persona_code"] for r in rows]
+            raise NotFound(f"No team for {thread_id[5:]}")
+        return {"id": thread_id, "ids": [thread_id], "kind": "team",
+                "members": [thread_id[5:]] + [r["persona_code"] for r in rows]}
+    if thread_id.startswith("GRP:"):
+        group = next((g for g in _all_groups() if g["thread_id"] == thread_id), None)
+        if group is None:
+            raise NotFound(f"Unknown group {thread_id}")
+        alias = [f"TEAM:{thread_id.split(':')[2]}"] if group["kind"] in ("tse_team", "asm_area") else []
+        return {"id": thread_id, "ids": [thread_id] + alias, "members": group["members"], "kind": group["kind"],
+                "name": group["name"]}
     raise BadInput(f"Bad thread id {thread_id}")
 
 
-def _assert_member(thread_id: str, viewer: str) -> list:
-    members = _members(thread_id)
-    if viewer not in members:
+def _members(thread_id: str) -> list:
+    """Persona codes in a thread (DM: the two; GRP: / TEAM: see _resolve)."""
+    return _resolve(thread_id)["members"]
+
+
+def _assert_member(thread_id: str, viewer: str) -> dict:
+    thread = _resolve(thread_id)
+    if viewer not in thread["members"]:
         raise NotAllowed("You are not in this conversation")
-    return members
+    return thread
+
+
+def _in(ids: list) -> str:
+    """'(?, ?)' placeholders for an IN list."""
+    return "(" + ",".join("?" * len(ids)) + ")"
 
 
 # ---------------------------------------------------------------- nudges
@@ -77,15 +138,17 @@ def acknowledge_nudge(message_id, persona_code) -> dict:
 
 # ---------------------------------------------------------------- threads
 def chat_threads(viewer_code) -> list:
-    """The viewer's team threads and DMs that have messages, newest first (empty threads last)."""
+    """The viewer's groups, legacy team threads and DMs, newest first (empty threads last)."""
     me = fetch_one("SELECT reports_to FROM CORE.HIERARCHY_MASTER WHERE persona_code = ?", [viewer_code])
     if me is None:
         raise NotFound(f"Unknown person {viewer_code}")
-    ids = []
+    ids = [g["thread_id"] for g in chat_groups(viewer_code)]
+    legacy = []                    # TEAM:<manager> threads that are not a TSE team / ASM area group (RSM, CH, GT)
     if fetch_one("SELECT 1 AS ok FROM CORE.HIERARCHY_MASTER WHERE reports_to = ?", [viewer_code]):
-        ids.append(f"TEAM:{viewer_code}")
+        legacy.append(viewer_code)
     if me["reports_to"]:
-        ids.append(f"TEAM:{me['reports_to']}")
+        legacy.append(me["reports_to"])
+    ids += [f"TEAM:{b}" for b in legacy if _resolve(f"TEAM:{b}")["kind"] == "team"]
     for r in fetch("SELECT DISTINCT thread_id FROM APP.MESSAGES WHERE thread_id LIKE 'DM:%' AND "
                    "(sender = ? OR recipient = ?)", [viewer_code, viewer_code]):
         ids.append(r["thread_id"])
@@ -94,17 +157,20 @@ def chat_threads(viewer_code) -> list:
 
 
 def _thread_summary(thread_id: str, viewer: str) -> dict:
-    members = _members(thread_id)
-    last = fetch_one("SELECT body, created_at FROM APP.MESSAGES WHERE thread_id = ? "
-                     "ORDER BY created_at DESC, message_id DESC LIMIT 1", [thread_id])
+    thread = _resolve(thread_id)
+    members, ids = thread["members"], thread["ids"]
+    last = fetch_one(f"SELECT body, created_at FROM APP.MESSAGES WHERE thread_id IN {_in(ids)} "
+                     "ORDER BY created_at DESC, message_id DESC LIMIT 1", ids)
     unread = fetch_one("SELECT COUNT(*) AS n FROM APP.NOTIFICATIONS n JOIN APP.MESSAGES m ON m.message_id = n.ref_id "
                        "WHERE n.persona_code = ? AND n.notif_type = 'Mention' AND n.ref_type = 'Message' "
-                       "AND n.is_read = FALSE AND m.thread_id = ?", [viewer, thread_id])["n"]
-    if thread_id.startswith("TEAM:"):
+                       f"AND n.is_read = FALSE AND m.thread_id IN {_in(ids)}", [viewer] + ids)["n"]
+    if thread["kind"] == "dm":
+        title = f"Chat with {_name(next(m for m in members if m != viewer))}"
+    elif thread["kind"] == "team":
         title = f"Team of {_name(thread_id[5:])}"
     else:
-        title = f"Chat with {_name(next(m for m in members if m != viewer))}"
-    return {"thread_id": thread_id, "title": title, "members": members,
+        title = thread["name"]
+    return {"thread_id": thread["id"], "title": title, "kind": thread["kind"], "members": members,
             "member_names": {m: _name(m) for m in members},
             "last_message": last["body"] if last else None, "last_at": last["created_at"] if last else None,
             "unread_mentions": unread}
@@ -112,56 +178,125 @@ def _thread_summary(thread_id: str, viewer: str) -> dict:
 
 def thread_members(thread_id, viewer_code) -> list:
     """Members of a thread as [{persona_code, persona_name, role}] (for the @ picker). Not a member -> NotAllowed."""
-    codes = _assert_member(thread_id, viewer_code)
+    codes = _assert_member(thread_id, viewer_code)["members"]
     rows = {r["persona_code"]: r for r in fetch(
         "SELECT persona_code, persona_name, role FROM CORE.HIERARCHY_MASTER WHERE persona_code IN ("
         + ",".join("?" * len(codes)) + ")", codes)}
     return [rows[c] for c in codes if c in rows]
 
 
-def list_messages(thread_id, viewer_code, limit=100) -> list:
-    """Messages of a thread, oldest first, with sender_name. Not a member -> NotAllowed."""
-    _assert_member(thread_id, viewer_code)
-    rows = fetch("SELECT * FROM APP.MESSAGES WHERE thread_id = ? ORDER BY created_at DESC, message_id DESC LIMIT ?",
-                 [thread_id, int(limit)])
+def mention_candidates(thread_id, prefix, viewer_code=None) -> list:
+    """Thread members whose code, name or any word of the name starts with `prefix` (case-ignored; empty = all).
+    Pass viewer_code to require that the viewer is a member (else NotAllowed)."""
+    thread = _assert_member(thread_id, viewer_code) if viewer_code else _resolve(thread_id)
+    people = {p["persona_code"]: p for p in _people()}
+    pre = (prefix or "").strip().lstrip("@").lower()
+    out = []
+    for code in thread["members"]:
+        p = people[code]
+        words = [code.lower(), p["persona_name"].lower()] + p["persona_name"].lower().split()
+        if any(w.startswith(pre) for w in words):
+            out.append({"persona_code": code, "persona_name": p["persona_name"], "role": p["role"]})
+    return out
+
+
+def _typed(rows: list) -> list:
+    """Add `type` (Nudge | Reply | Chat) and `reply_to`: a Reply is a chat by the nudged person after a nudge to
+    them (until the next nudge to them). Rows must be oldest first."""
+    open_nudge = {}                                     # recipient -> message_id of the latest nudge to them
+    for r in rows:
+        r["type"], r["reply_to"] = r["msg_type"], None
+        if r["msg_type"] == "Nudge":
+            open_nudge[r["recipient"]] = r["message_id"]
+        elif r["sender"] in open_nudge:
+            r["type"], r["reply_to"] = "Reply", open_nudge[r["sender"]]
+    return rows
+
+
+def _ts(text):
+    """'YYYY-MM-DD[ HH:MM:SS]' -> datetime (date-only values are midnight)."""
+    return parse_ts(text + " 00:00:00" if len(text) == 10 else text)
+
+
+def list_messages(thread_id, viewer_code, limit=None, since_hours=None) -> list:
+    """Full history of a thread, oldest first, with sender_name, `type` and `reply_to`. Nothing is ever deleted.
+    `since_hours` keeps messages from the last N demo hours; `limit` keeps the newest N. Not a member -> NotAllowed."""
+    ids = _assert_member(thread_id, viewer_code)["ids"]
+    if limit is not None and int(limit) < 1:
+        raise BadInput("limit must be 1 or more")
+    if since_hours is not None and float(since_hours) < 0:
+        raise BadInput("since_hours must be 0 or more")
+    rows = _typed(fetch(f"SELECT * FROM APP.MESSAGES WHERE thread_id IN {_in(ids)} "
+                        "ORDER BY created_at, message_id", ids))
+    if since_hours is not None:
+        cutoff = clock.now_dt() - timedelta(hours=float(since_hours))
+        rows = [r for r in rows if _ts(r["created_at"]) >= cutoff]
+    if limit is not None:
+        rows = rows[-int(limit):]
     for r in rows:
         r["sender_name"] = _name(r["sender"])
-    return rows[::-1]
+    return rows
 
 
 # ---------------------------------------------------------------- send
-def _mentions(body: str, members: list) -> list:
-    """@CODE tokens in the body, upper-cased; an unknown or non-member code -> BadInput."""
-    codes = list(dict.fromkeys(m.upper() for m in MENTION.findall(body)))
+def _mentions(body: str, members: list, explicit=None) -> list:
+    """Persona codes tagged in `body` (@DS005, or @FirstName when it matches exactly one member) plus `explicit`.
+    An unknown or non-member code -> BadInput; an unmatched or ambiguous @FirstName is just text."""
+    first = {}
+    for p in _people():
+        if p["persona_code"] in members:
+            first.setdefault(p["persona_name"].split()[0].lower(), []).append(p["persona_code"])
+    found = [str(c).strip().upper() for c in (explicit or [])]
+    for token in MENTION.findall(body):
+        if CODE_TOKEN.match(token):
+            found.append(token.upper())
+        elif token.isalpha() and len(first.get(token.lower(), [])) == 1:
+            found.append(first[token.lower()][0])
+    codes = list(dict.fromkeys(found))
     for code in codes:
         if code not in members:
             raise BadInput(f"@{code} is not in this conversation")
     return codes
 
 
-def send_message(sender_code, thread_id, body, send_as_email=False) -> dict:
-    """Post to a thread (members only). @CODE tags notify members; send_as_email logs an email per other member."""
+def send_message(sender_code, thread_id, body, send_as_email=False, mentions=None) -> dict:
+    """Post to a thread (members only). Mentions (parsed from the body, plus the optional `mentions` list) each get
+    a Mention notification; a reply by a nudged person acknowledges the nudge; send_as_email logs an email per other
+    member. Returns the mentioned persona codes in `mentions`."""
     if not body or not str(body).strip():
         raise BadInput("A message needs text")
-    members = _assert_member(thread_id, sender_code)
-    if thread_id.startswith("DM:"):
-        other = next(m for m in members if m != sender_code)
-        if other not in {c["persona_code"] for c in accounts.chat_contacts(sender_code)}:
-            raise NotAllowed("You cannot chat with this person")
+    thread = _assert_member(thread_id, sender_code)
+    members, is_dm = thread["members"], thread["kind"] == "dm"
+    other = next(m for m in members if m != sender_code) if is_dm else None
+    if is_dm and other not in {c["persona_code"] for c in accounts.chat_contacts(sender_code)}:
+        raise NotAllowed("You cannot chat with this person")
     body = body.strip()
-    tagged = _mentions(body, members)
+    tagged = _mentions(body, members, mentions)
     mid = next_id("MS", "APP.MESSAGES", "message_id")
-    insert_once("APP.MESSAGES", {"message_id": mid, "thread_id": thread_id, "msg_type": "Chat",
-                                 "sender": sender_code, "recipient": None if thread_id.startswith("TEAM:") else other,
+    insert_once("APP.MESSAGES", {"message_id": mid, "thread_id": thread["id"], "msg_type": "Chat",
+                                 "sender": sender_code, "recipient": other,
                                  "body": body, "mentions": ",".join(tagged) or None, "created_at": clock.now(),
                                  "acknowledged_at": None, "sent_as_email": False, "email_id": None}, ["message_id"])
     for code in tagged:
         if code != sender_code:
             notifications.add(code, "Mention", f"{_name(sender_code)} mentioned you", body, "Message", mid)
-    result = {"message_id": mid, "thread_id": thread_id, "mentions": tagged, "sent_as_email": False}
+    acked = _ack_by_reply(thread, sender_code) if is_dm else []
+    result = {"message_id": mid, "thread_id": thread["id"], "mentions": tagged, "sent_as_email": False,
+              "acknowledged_nudges": acked}
     if send_as_email:
         result.update(_email_members(sender_code, members, mid, body))
     return result
+
+
+def _ack_by_reply(thread: dict, sender: str) -> list:
+    """A reply in the DM sets acknowledged_at on the nudges sent to `sender` (their notification stays as it is)."""
+    ids = [r["message_id"] for r in fetch(
+        f"SELECT message_id FROM APP.MESSAGES WHERE thread_id IN {_in(thread['ids'])} AND msg_type = 'Nudge' "
+        "AND recipient = ? AND acknowledged_at IS NULL ORDER BY message_id", thread["ids"] + [sender])]
+    for mid in ids:
+        db.execute("UPDATE APP.MESSAGES SET acknowledged_at = ? WHERE message_id = ? AND acknowledged_at IS NULL",
+                   [clock.now(), mid])
+    return ids
 
 
 def _email_members(sender: str, members: list, message_id: str, body: str) -> dict:

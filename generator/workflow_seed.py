@@ -181,10 +181,14 @@ class Seeder:
     def job_1900(self, day: str) -> None:
         escalation.rule_r5_day()
         for p in fetch("SELECT persona_code FROM CORE.HIERARCHY_MASTER ORDER BY persona_code"):
+            code = p["persona_code"]
+            had_row = visits._attendance(code, day) is not None
             try:
-                visits.close_day(p["persona_code"])
-            except ContractError:       # a visit still open: skipped, as the real 19:00 job does
+                visits.close_day(code)
+            except ContractError:       # a visit still open: skipped (history has none; the live job force-closes)
                 continue
+            if not had_row:             # close_day (A3f) creates a row; the seed must leave CORE history untouched
+                db.execute("DELETE FROM CORE.ATTENDANCE_LOG WHERE persona_code = ? AND att_date = ?", [code, day])
         escalation.sweep_common()
 
     # ---- everyone reads their bell at 09:00 (except the planted ignored escalation chain)
@@ -261,8 +265,9 @@ class Seeder:
 
     def make_chat(self, row) -> None:
         sender, thread, body, _, email = row
-        if fetch_one("SELECT 1 AS ok FROM APP.MESSAGES WHERE thread_id = ? AND sender = ? AND body = ?",
-                     [thread, sender, body]):
+        ids = messages._resolve(thread)["ids"]            # TEAM:<TSE|ASM> messages are stored under the GRP: id
+        if fetch_one(f"SELECT 1 AS ok FROM APP.MESSAGES WHERE thread_id IN ({','.join('?' * len(ids))}) "
+                     "AND sender = ? AND body = ?", ids + [sender, body]):
             return
         messages.send_message(sender, thread, body, send_as_email=email)
 

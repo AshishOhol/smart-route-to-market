@@ -113,9 +113,9 @@ def test_mention_notifies_and_email_logged(fresh_db):
     mail = fetch("SELECT intended_to_persona, intended_to_email, status FROM APP.EMAIL_LOG ORDER BY email_id")
     assert [m["intended_to_persona"] for m in mail] == ["DS005", "DS006"]
     assert mail[0]["intended_to_email"] == "ds005@srtm-demo.local"
-    t = {x["thread_id"]: x for x in messages.chat_threads("DS005")}["TEAM:TS003"]
+    t = {x["thread_id"]: x for x in messages.chat_threads("DS005")}["GRP:TSE:TS003"]
     assert t["unread_mentions"] == 1 and t["members"] == ["TS003", "DS005", "DS006"]
-    assert t["title"] == "Team of Kiran Naik" and t["last_message"] == "@DS005 please call OL000578 today"
+    assert t["title"] == "TSE team - TS003 (Kiran Naik)" and t["last_message"] == "@DS005 please call OL000578 today"
     msgs = messages.list_messages("TEAM:TS003", "DS005")
     assert msgs[0]["sender_name"] == "Kiran Naik" and msgs[0]["sent_as_email"] is True
 

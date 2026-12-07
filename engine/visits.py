@@ -92,10 +92,15 @@ def _attendance(persona_code, day):
 
 
 def open_visit(persona_code, date=None):
-    """{visit_id, outlet_code, distance_m} of the person's checked-in, not-checked-out visit that day, else None."""
-    return fetch_one("SELECT visit_id, outlet_code, distance_m FROM CORE.VISIT_LOG WHERE persona_code = ? "
-                     "AND visit_date = ? AND check_out IS NULL ORDER BY check_in DESC, visit_id DESC LIMIT 1",
-                     [persona_code, date or clock.today()])
+    """{visit_id, visit_date, outlet_code, distance_m} of the person's visit with check_out NULL, else None.
+
+    date=None: the latest open visit on or before today, so one left open overnight is still found (A3f).
+    date given: only that day's open visit.
+    """
+    cond, param = ("visit_date = ?", date) if date else ("visit_date <= ?", clock.today())
+    return fetch_one("SELECT visit_id, visit_date, outlet_code, distance_m FROM CORE.VISIT_LOG WHERE persona_code = ? "
+                     f"AND check_out IS NULL AND {cond} ORDER BY visit_date DESC, check_in DESC, visit_id DESC LIMIT 1",
+                     [persona_code, param])
 
 
 def no_order_reasons(role="DSR") -> list:
@@ -106,7 +111,7 @@ def no_order_reasons(role="DSR") -> list:
 
 
 def open_visit_id(persona_code, date=None):
-    """visit_id of the person's visit that is checked in but not checked out on that day (default today), else None."""
+    """visit_id of the person's open (not checked out) visit, else None; date=None also finds an earlier day's."""
     row = open_visit(persona_code, date)
     return row["visit_id"] if row else None
 
@@ -128,6 +133,7 @@ def my_day(persona_code, date=None, viewer_code=None) -> dict:
                   "ORDER BY CASE c.item_type WHEN 'Visit' THEN 0 WHEN 'Approval' THEN 1 ELSE 2 END, "
                   "CASE WHEN c.is_carry_over THEN 0 ELSE 1 END, c.plan_seq, c.checklist_id", [persona_code, day])
     header = _plan_header(persona_code, day)
+    ov = open_visit(persona_code) if day == clock.today() else open_visit(persona_code, day)
     plan = None
     if header:
         locked = header["plan_status"] == "Pending"
@@ -136,7 +142,8 @@ def my_day(persona_code, date=None, viewer_code=None) -> dict:
                 "lock_message": "Waiting for TSE approval" if locked else None}
     return {"persona_code": persona_code, "date": day, "role": person["role"], "plan": plan,
             "progress": _progress(persona_code, person["role"], day), "items": items,
-            "built": bool(items), "open_visit_id": open_visit_id(persona_code, day),
+            "built": bool(items), "open_visit_id": ov["visit_id"] if ov else None,
+            "open_visit_date": ov["visit_date"] if ov else None,
             "day_closed": day_closed(persona_code, day), "attendance": _attendance(persona_code, day)}
 
 
@@ -165,8 +172,7 @@ def check_in(persona_code, outlet_code, mode="at_outlet", lat=None, lon=None, mo
         raise NotFound("No plan for today")
     if header["plan_status"] == "Pending":
         raise PlanLocked("Waiting for TSE approval")
-    if fetch_one("SELECT 1 AS ok FROM CORE.VISIT_LOG WHERE persona_code = ? AND visit_date = ? "
-                 "AND check_out IS NULL", [persona_code, day]):
+    if open_visit(persona_code):
         raise InvalidState("Already checked in - check out first")
     row = fetch_one("SELECT plan_id, visit_status FROM CORE.JOURNEY_PLAN WHERE persona_code = ? "
                     "AND plan_date = ? AND outlet_code = ? AND visit_status <> 'Removed'",
@@ -253,8 +259,8 @@ def check_out(visit_id, outcome, no_order_reason=None, demo_minutes=None, *, cal
             "progress": {k: progress[k] for k in keep} if progress else None}
 
 
-def _store_check_out(visit, outcome, reason, out_at, duration, result):
-    """UPDATE VISIT_LOG and the JOURNEY_PLAN row (Visited, or Missed with the CSV-style reason)."""
+def _store_check_out(visit, outcome, reason, out_at, duration, result, miss=None):
+    """UPDATE VISIT_LOG and the JOURNEY_PLAN row (Visited, or Missed with the CSV-style reason or `miss`)."""
     db.execute("UPDATE CORE.VISIT_LOG SET check_out = ?, duration_min = ?, outcome = ?, no_order_reason = ?, "
                "is_genuine = ?, invalid_reason = ? WHERE visit_id = ?",
                [out_at.strftime(TS_FMT), duration, outcome, reason if outcome == "No order" else None,
@@ -263,7 +269,7 @@ def _store_check_out(visit, outcome, reason, out_at, duration, result):
         db.execute("UPDATE CORE.JOURNEY_PLAN SET visit_status = 'Visited', miss_reason = NULL, visit_id = ? "
                    "WHERE plan_id = ?", [visit["visit_id"], visit["plan_id"]])
     else:
-        miss = _miss_reason(visit["distance_m"], visit["mock_location"], result["reasons"])
+        miss = miss or _miss_reason(visit["distance_m"], visit["mock_location"], result["reasons"])
         db.execute("UPDATE CORE.JOURNEY_PLAN SET visit_status = 'Missed', miss_reason = ?, visit_id = ? "
                    "WHERE plan_id = ?", [miss, visit["visit_id"], visit["plan_id"]])
 
@@ -315,14 +321,28 @@ def skip_outlet(persona_code, plan_id, reason) -> dict:
     return {"checklist_id": cid, "outlet_code": row["outlet_code"], "status": "Skipped", "status_note": reason}
 
 
-def close_day(persona_code) -> dict:
-    """Open items -> Missed (checklist and plan rows); fill ATTENDANCE_LOG.day_end / hours_worked.
+def force_close_open_visits(persona_code) -> list:
+    """19:00: close each open visit (today or earlier) as 'outcome not recorded'; returns the visit ids closed."""
+    rows = fetch("SELECT * FROM CORE.VISIT_LOG WHERE persona_code = ? AND check_out IS NULL AND visit_date <= ? "
+                 "ORDER BY visit_id", [persona_code, clock.today()])
+    for v in rows:
+        in_at = parse_ts(v["check_in"])
+        out_at = max(clock.now_dt(), in_at)
+        duration = round((out_at - in_at).total_seconds() / 60, 1)
+        result = validate_visit(v["distance_m"], duration, v["mock_location"], None)
+        _store_check_out(v, None, None, out_at, duration, result, "Invalid visit - outcome not recorded")
+        checklist.tick(persona_code, "Visit", v["plan_id"], "Flagged", result["invalid_reason"], v["visit_date"])
+    return [v["visit_id"] for v in rows]
 
-    InvalidState while a visit is still open (check out first).
+
+def close_day(persona_code) -> dict:
+    """Open items -> Missed (checklist and plan rows); fill ATTENDANCE_LOG day_end / hours_worked (row created if missing).
+
+    InvalidState while a visit is still open (check out first); the 19:00 job force-closes those instead.
     """
     person = _person(persona_code)
     day, stamp = clock.today(), clock.now()
-    if open_visit_id(persona_code, day):
+    if open_visit_id(persona_code):
         raise InvalidState("Check out of your open visit first")
     open_items = fetch_one("SELECT COUNT(*) AS n FROM APP.DAILY_CHECKLIST WHERE persona_code = ? "
                            "AND checklist_date = ? AND status = 'Open'", [persona_code, day])["n"]
@@ -333,19 +353,31 @@ def close_day(persona_code) -> dict:
     db.execute("UPDATE CORE.JOURNEY_PLAN SET visit_status = 'Missed', miss_reason = 'Not visited' "
                "WHERE persona_code = ? AND plan_date = ? AND visit_status IN ('Open', 'Awaiting approval')",
                [persona_code, day])
-    _close_attendance(persona_code, day, parse_ts(stamp))
+    _close_attendance(persona_code, person["role"], day, parse_ts(stamp))
     prog = _progress(persona_code, person["role"], day) or {}
     return {"date": day, "marked_missed": open_items or open_rows, "planned": prog.get("planned"),
             "genuine": prog.get("genuine"), "completion_pct": prog.get("completion_pct"),
             "target_met": prog.get("target_met")}
 
 
-def _close_attendance(persona_code, day, end):
-    """Set day_end and hours_worked once (only when the day was started and not yet closed)."""
-    row = fetch_one("SELECT day_start FROM CORE.ATTENDANCE_LOG WHERE persona_code = ? AND att_date = ? "
-                    "AND day_end IS NULL AND day_start IS NOT NULL", [persona_code, day])
+def _hours(start, end):
+    """Hours between a day_start text and the end datetime (2 decimals), None when there is no start."""
+    return None if start is None else round(max((end - parse_ts(start)).total_seconds(), 0) / 3600, 2)
+
+
+def _close_attendance(persona_code, role, day, end):
+    """Set day_end / hours_worked once; with no ATTENDANCE_LOG row for the day, create a Present one (A3f)."""
+    row = _attendance(persona_code, day)
     if row is None:
+        first = fetch_one("SELECT MIN(check_in) AS t FROM CORE.VISIT_LOG WHERE persona_code = ? AND visit_date = ?",
+                          [persona_code, day])["t"]
+        insert_once("CORE.ATTENDANCE_LOG", {
+            "attendance_id": next_id("AT", "CORE.ATTENDANCE_LOG", "attendance_id", 6), "persona_code": persona_code,
+            "role": role, "att_date": day, "status": "Present", "day_start": first,
+            "day_end": end.strftime(TS_FMT), "start_lat": None, "start_lon": None,
+            "hours_worked": _hours(first, end)}, ["persona_code", "att_date"])
         return
-    hours = round(max((end - parse_ts(row["day_start"])).total_seconds(), 0) / 3600, 2)
+    if row["day_end"] is not None or row["day_start"] is None:
+        return
     db.execute("UPDATE CORE.ATTENDANCE_LOG SET day_end = ?, hours_worked = ? WHERE persona_code = ? "
-               "AND att_date = ? AND day_end IS NULL", [end.strftime(TS_FMT), hours, persona_code, day])
+               "AND att_date = ? AND day_end IS NULL", [end.strftime(TS_FMT), _hours(row["day_start"], end), persona_code, day])

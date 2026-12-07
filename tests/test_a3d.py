@@ -11,7 +11,7 @@ def test_open_visit_none_then_outlet_and_distance_after_check_in(fresh_db):
                        "AND plan_date = '2026-12-10' AND visit_status = 'Open' ORDER BY plan_seq LIMIT 1")["outlet_code"]
     done = visits.check_in("DS005", outlet, "away_300m")
     got = visits.open_visit("DS005")
-    assert got == {"visit_id": done["visit_id"], "outlet_code": outlet, "distance_m": 300.0}
+    assert got == {"visit_id": done["visit_id"], "visit_date": "2026-12-10", "outlet_code": outlet, "distance_m": 300.0}
     assert visits.open_visit_id("DS005") == done["visit_id"]          # still works
     visits.check_out(done["visit_id"], "Order", demo_minutes=5, caller_code="DS005")
     assert visits.open_visit("DS005") is None

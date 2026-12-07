@@ -83,10 +83,10 @@ Unique: (plan_header_id, action, acted_by, acted_at).
 | Column | Type | Notes |
 |---|---|---|
 | message_id | VARCHAR PK | MS000001 |
-| thread_id | VARCHAR | 1:1 → `DM:<A>\|<B>` (the two persona codes sorted, e.g. `DM:DS005\|TS003`); team → `TEAM:<manager>` (manager + direct reports) |
+| thread_id | VARCHAR | 1:1 → `DM:<A>\|<B>` (the two persona codes sorted, e.g. `DM:DS005\|TS003`); group → `GRP:ROLE:<role>`, `GRP:TSE:<tse>`, `GRP:ASM:<asm>` (A3e, computed, see 3.6); legacy `TEAM:<manager>` (manager + direct reports) is an alias of the TSE/ASM groups or, for RSM/CH/GT001, still its own thread |
 | msg_type | VARCHAR | **Chat \| Nudge** |
 | sender | VARCHAR | persona or `SYSTEM` (system nudges) |
-| recipient | VARCHAR | Nudge and DM: the other person; TEAM thread: null |
+| recipient | VARCHAR | Nudge and DM: the other person; group / TEAM thread: null |
 | body | VARCHAR | |
 | mentions | VARCHAR | comma list of persona codes tagged with `@CODE` in body, e.g. `TS003,AS003` |
 | created_at | TIMESTAMP | |
@@ -301,7 +301,9 @@ my_day("DS005") ->
            "title":"Srinivasa Kirana Banashankari 2nd Stage","plan_seq":1,"is_carry_over":true,
            "status":"Open","status_note":null}, ... ]}
 ```
-**A3b additions to `my_day`:** `open_visit_id` (the person's checked-in, not-checked-out visit today, else null), `day_closed` (true once `close_day` has run for that day), `attendance` (`{status, day_start, day_end, hours_worked}` from ATTENDANCE_LOG for that day, or null), and `outlet_class` (A/B/C) on every item with an outlet. Helper functions: **`open_visit_id(persona_code, date=None) -> str|None`**, **`day_closed(persona_code, date=None) -> bool`**, **`no_order_reasons(role="DSR") -> list[str]`** (A3d: the "No order" reasons recorded in VISIT_LOG for that role. DSR: Competitor scheme, Credit limit issue, Owner not available, Price concern, Stock sufficient. TSE: `TSE review call` only, never offered to a DSR. Other roles: empty list). **A3d: `open_visit(persona_code, date=None) -> {"visit_id", "outlet_code", "distance_m"} | None`** – the person's visit with check_out NULL that day (default today); `open_visit_id` is unchanged and now reads from it.
+**A3f (NEW) `my_day`:** `open_visit_id` now also finds a visit left open on an **earlier day** (after `advance_day`), and `open_visit_date` (NEW, the visit's own date, null when none) tells which day it belongs to. Show it with that date and let the person check it out; `check_out(visit_id, ...)` works on it. For a drill-down on a past `date` only that day's open visit is reported.
+
+**A3b additions to `my_day`:** `open_visit_id` (the person's checked-in, not-checked-out visit today, else null), `day_closed` (true once `close_day` has run for that day), `attendance` (`{status, day_start, day_end, hours_worked}` from ATTENDANCE_LOG for that day, or null), and `outlet_class` (A/B/C) on every item with an outlet. Helper functions: **`open_visit_id(persona_code, date=None) -> str|None`**, **`day_closed(persona_code, date=None) -> bool`**, **`no_order_reasons(role="DSR") -> list[str]`** (A3d: the "No order" reasons recorded in VISIT_LOG for that role. DSR: Competitor scheme, Credit limit issue, Owner not available, Price concern, Stock sufficient. TSE: `TSE review call` only, never offered to a DSR. Other roles: empty list). **A3d: `open_visit(persona_code, date=None) -> {"visit_id", "outlet_code", "distance_m"} | None`** – the person's visit with check_out NULL; `open_visit_id` reads from it. **A3f (BREAKING for `date=None`):** with no date it returns the latest open visit **on or before today** (so one left open overnight is found) and the dict has a new key `visit_date`; with a date it still means that day only. `check_in` now refuses (`InvalidState("Already checked in - check out first")`) while the person has any open visit, not only today's.
 
 Items are built at 07:30 (job) and ordered carry-overs first, then plan_seq. If the checklist for that day does not exist yet, the function returns it empty with `"built": false`. (Counts in the example are the real VISIT_LOG values for DS005 on 10 Dec: 7 genuine visits.)
 
@@ -330,7 +332,7 @@ validate_visit(300.0, 5.0, False, "Order") ->
 skip_outlet("DS005", "JP0017146", "Shop closed") ->
 {"checklist_id":"CK000007","outlet_code":"OL000585","status":"Skipped","status_note":"Shop closed"}
 ```
-**`close_day(persona_code) -> dict`** – open items → Missed; fills ATTENDANCE_LOG.day_end/hours_worked; returns the day result. **Raises `InvalidState("Check out of your open visit first")` while the person has a visit that is not checked out** (A3b). The 19:00 job does the same for everyone, skips anyone with an open visit and lists them in its result as `not_closed`.
+**`close_day(persona_code) -> dict`** – open items → Missed; fills ATTENDANCE_LOG.day_end/hours_worked; returns the day result. **Raises `InvalidState("Check out of your open visit first")` while the person has a visit that is not checked out, from today or an earlier day** (A3b, A3f). **A3f (NEW): if the person has no ATTENDANCE_LOG row for that day, one is created** (status Present, day_start = first check-in that day or NULL, day_end = now, hours_worked when day_start exists), so `day_closed` is true afterwards (e.g. 11 Dec after `advance_day`). People who already have a row behave as before. **A3f (BREAKING): the 19:00 job no longer skips people with an open visit and no longer returns `not_closed`.** It first force-closes every open visit (today or earlier) as "outcome not recorded": `check_out = now`, `duration_min`, `is_genuine = false`, `invalid_reason = "outcome not recorded"`, JOURNEY_PLAN row Missed with `"Invalid visit - outcome not recorded"`, checklist item Flagged; then it closes every day. The result has `force_closed` (NEW: list of persona codes that had a visit force-closed).
 ```
 close_day("DS005") -> {"date":"2026-12-10","marked_missed":17,"planned":29,"genuine":7,
                        "completion_pct":0.24,"target_met":false}
@@ -383,19 +385,36 @@ send_nudge("TS003","DS005","Please start with the carry-over outlets") ->
 {"message_id":"MS000001","thread_id":"DM:DS005|TS003","msg_type":"Nudge","sender":"TS003","recipient":"DS005","acknowledged_at":null}
 ```
 **`acknowledge_nudge(message_id, persona_code) -> dict`** – recipient only. Marking the nudge's notification read does the same.
-**`chat_threads(viewer_code) -> list[dict]`** – the viewer's threads (DMs with messages + their TEAM threads), newest first.
+**`chat_groups(viewer_code) -> list[dict]`** – **NEW (A3e).** Groups the viewer belongs to, computed from HIERARCHY_MASTER (no table): `[{"thread_id","name","kind","members":[{"persona_code","persona_name","role"}]}]`. `kind` ∈ `role` \| `tse_team` \| `asm_area`. Only members can see, read and send.
+| thread_id | name | members |
+|---|---|---|
+| `GRP:ROLE:CH` / `RSM` / `ASM` / `TSE` / `DSR` | Cluster Heads / RSMs / ASMs / TSEs / DSRs | everyone with that role (4 / 4 / 4 / 8); `GRP:ROLE:CH` = GT001 + CH001 + CH002 (3) |
+| `GRP:TSE:<TSE>` | `TSE team - TS003 (Kiran Naik)` | the TSE + their DSRs |
+| `GRP:ASM:<ASM>` | `ASM area - AS003 (Arjun Singh)` | the ASM + their TSE + that TSE's DSRs |
+GT001 is in `GRP:ROLE:CH` only, no other group. **Aliases:** `TEAM:<TSE>` = `GRP:TSE:<TSE>` and `TEAM:<ASM>` = `GRP:ASM:<ASM>`; the old id is still accepted by every function and its stored messages show in the group; new messages are stored under the `GRP:` id. `TEAM:<RSM|CH|GT001>` have no group and keep working as before (legacy manager threads).
 ```
-chat_threads("DS005") -> [{"thread_id":"TEAM:TS003","title":"Team of Kiran Naik","members":["TS003","DS005","DS006"],
+chat_groups("DS005") -> [{"thread_id":"GRP:ROLE:DSR","name":"DSRs","kind":"role","members":[...8]},
+  {"thread_id":"GRP:TSE:TS003","name":"TSE team - TS003 (Kiran Naik)","kind":"tse_team",
+   "members":[{"persona_code":"TS003","persona_name":"Kiran Naik","role":"TSE"},{"persona_code":"DS005",...},{"persona_code":"DS006",...}]},
+  {"thread_id":"GRP:ASM:AS003","name":"ASM area - AS003 (Arjun Singh)","kind":"asm_area","members":[AS003, TS003, DS005, DS006]}]
+```
+**`chat_threads(viewer_code) -> list[dict]`** – the viewer's groups, legacy TEAM threads and DMs with messages, newest first. **BREAKING (A3e):** the TSE team / ASM area threads are listed under their `GRP:` id (not `TEAM:<TSE|ASM>`); each item also has `kind` (`dm` \| `team` \| a group kind) and group `title` = the group name.
+```
+chat_threads("DS005") -> [{"thread_id":"GRP:TSE:TS003","title":"TSE team - TS003 (Kiran Naik)","kind":"tse_team","members":["TS003","DS005","DS006"],
                             "member_names":{"TS003":"Kiran Naik","DS005":"Mahesh Rao","DS006":"Ganesh Nayak"},
                             "last_message":"@DS005 please call OL000578","last_at":"2026-12-09 16:10:00","unread_mentions":1}, ...]
 ```
-**`thread_members(thread_id, viewer_code) -> list[dict]`** (A3b) – `[{"persona_code","persona_name","role"}, ...]` for the @ picker. Not a member → `NotAllowed`.
-**`list_messages(thread_id, viewer_code, limit=100) -> list[dict]`** – oldest first, all MESSAGES columns + `sender_name`. Not a member → `NotAllowed`.
-**`send_message(sender_code, thread_id, body, send_as_email=False) -> dict`** – members only. `@CODE` tokens (e.g. `@DS005`) are parsed into `mentions`; each tagged person that is a thread member gets a notification (type Mention); an unknown or non-member code → `BadInput`. `send_as_email=True` adds an EMAIL_LOG row for the other member(s) (routed to `EMAIL_ROUTE_TO`) and sets `sent_as_email`.
+**`thread_members(thread_id, viewer_code) -> list[dict]`** (A3b) – `[{"persona_code","persona_name","role"}, ...]`. Not a member → `NotAllowed`.
+**`mention_candidates(thread_id, prefix, viewer_code=None) -> list[dict]`** – **NEW (A3e).** Members whose code, full name or any word of the name starts with `prefix` (case ignored, a leading `@` ignored, empty = all), same item shape as `thread_members`. Pass `viewer_code` to enforce membership (`NotAllowed`).
 ```
-send_message("TS003","TEAM:TS003","@DS005 please call OL000578 today", send_as_email=True) ->
-{"message_id":"MS000002","thread_id":"TEAM:TS003","mentions":["DS005"],"sent_as_email":true,"email_id":"EM000001",
- "email_status":"Sent"}          # or "Skipped" when SMTP is not configured
+mention_candidates("GRP:TSE:TS003", "ki") -> [{"persona_code":"TS003","persona_name":"Kiran Naik","role":"TSE"}]  # "Kiran"; DS005 "Mahesh Rao" does not match
+```
+**`list_messages(thread_id, viewer_code, limit=None, since_hours=None) -> list[dict]`** – **BREAKING (A3e):** `limit` now defaults to all (was 100). Full history, oldest first, all MESSAGES columns + `sender_name`, **`type`** and **`reply_to`** (NEW). `type` ∈ `Nudge` \| `Reply` \| `Chat`: a Reply is a chat message by the nudged person after a nudge to them (until the next nudge to them), `reply_to` = that nudge's `message_id` (else null). `limit` keeps the newest N, `since_hours` the last N demo hours (`engine.clock.now()`); `limit` < 1 or negative `since_hours` → `BadInput`. Nothing is ever deleted: messages and nudges are returned after a new login and after the clock moves on. Not a member → `NotAllowed`.
+**`send_message(sender_code, thread_id, body, send_as_email=False, mentions=None) -> dict`** – members only. **Mentions (A3e):** `@CODE` (e.g. `@DS005`) and `@FirstName` (case ignored, only when it matches exactly one member; otherwise plain text) are parsed from the body; the optional `mentions` list of codes is merged in (backward compatible). An unknown or non-member code → `BadInput`. Each mentioned person other than the sender gets one notification (type Mention), so their `unread_count` rises by one. `mentions` in the result lists the mentioned persona codes (also stored comma-separated). **Nudge reply (A3e):** a reply sent in the 1:1 thread of a nudge (`DM:<A>|<B>`) sets `acknowledged_at` on the nudges sent to the sender and returns their ids in `acknowledged_nudges`; the nudge notification is marked read separately (`mark_read`, or `acknowledge_nudge`). `send_as_email=True` adds an EMAIL_LOG row for the other member(s) (routed to `EMAIL_ROUTE_TO`) and sets `sent_as_email`. `thread_id` in the result is the id the message was stored under (the `GRP:` id for an alias).
+```
+send_message("TS003","GRP:TSE:TS003","@DS005 please call OL000578 today", send_as_email=True) ->
+{"message_id":"MS000002","thread_id":"GRP:TSE:TS003","mentions":["DS005"],"sent_as_email":true,"email_id":"EM000001",
+ "email_status":"Sent","acknowledged_nudges":[]}          # email_status "Skipped" when SMTP is not configured
 ```
 
 ### 3.7 Notifications [engine/notifications.py]
@@ -428,7 +447,7 @@ team_table("AS003", "2026-12-10") ->
 - Every job also sweeps R1, R2, R3 and the R5 second step (ASM).
 ```
 run_job("0730","GT001") -> {"job":"0730","ran_at":"2026-12-10 12:00:00","checklist_items_created":293,
-  "escalations_created":1,"emails":{"Sent":1,"Skipped":0,"Failed":0},"notifications_created":3,"duplicates_skipped":0,"not_closed":[]}
+  "escalations_created":1,"emails":{"Sent":1,"Skipped":0,"Failed":0},"notifications_created":3,"duplicates_skipped":0,"force_closed":[]}
 run_job("0730","GT001") again -> same shape with all "created" values 0 and "duplicates_skipped": 1 (or more)
 ```
 Example data: at 07:30 on 11 Dec, if PH000800 is still Pending, R6 gives one ESCALATION_LOG row (subject PH000800, TS003 → AS003), notifications for TS003 and AS003, one EMAIL_LOG row.

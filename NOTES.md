@@ -150,9 +150,6 @@
 
 Outlet class for the plan editor: `outlet_class` is in `pending_plans` outlets, `plan_detail` outlets, `addable_outlets` and every `my_day` Visit item. No duplicates of these were added.
 
-## Monday
-- 19:00 job should force-close open visits as 'outcome not recorded' (today it skips people with an open visit and lists them in `not_closed`).
-
 ### A4 follow-up – AI page roles (2026-12-04)
 - `pages/6_AI.py` is for GT, CH and RSM only (PROJECT_BRIEF §5). It calls `require_login(roles=["GT","CH","RSM"])` and also checks `st.session_state["role"]` itself, so ASM / TSE / DSR see an error and nothing else even if `require_login` does not filter. Hiding the page in the sidebar is Lane B's (`app.py` / `core/auth.py`): please show "6_AI" only for GT, CH, RSM.
 - Not changed: `ai_summary` / `ai_ask` in the engine still accept any known person (CONTRACT 3.10 lists ASM as a leader for the summary). Say if they should be aligned with the page.
@@ -174,7 +171,6 @@ Outlet class for the plan editor: `outlet_class` is in `pending_plans` outlets, 
 **Not done**
 - Not re-run against real Gemini after the call-reduction changes (free-tier quota used up); embeddings (sentence-transformers) not installed or tested, keyword search runs today.
 - Cortex provider and Snowflake connection untested (no credentials); `loader/push_to_snowflake.py` is A6.
-- Monday: 19:00 job should force-close open visits as "outcome not recorded" (now it skips them and returns `not_closed`).
 - `ai_summary` / `ai_ask` still allow ASM although the page does not; peers in chat are "proposed, please confirm".
 
 **For Lane B (Ashish)**
@@ -275,3 +271,27 @@ CONTRACT ai_summary allow ASM. To show it, add "ASM" to PAGES["ai"] in core/auth
 - `visits.no_order_reasons(role="DSR")` now takes the role and returns the distinct `VISIT_LOG.no_order_reason` values for it: DSR = Competitor scheme, Credit limit issue, Owner not available, Price concern, Stock sufficient; TSE = `TSE review call` only; any other role = []. The default is "DSR", so the old no-argument call is unchanged and never returns the TSE reason.
 - Tests: `tests/test_a3d.py` (DS005 checked in 300 m away -> open_visit gives outlet and 300.0, None after check-out; DSR list has no "TSE review call", TSE list is exactly that).
 **For Lane B:** `core/api.py` `open_visit` / `no_order_reasons(persona_code)` can now call `visits.open_visit(persona_code)` and `visits.no_order_reasons(role)` (role from the session). `pages/1_My_Day.py` and its tests were not touched.
+
+## A3e – group chat, @mentions, nudge replies, history (Lane A, 2026-12-07)
+**Built (`engine/messages.py`, CONTRACT.md Part 3.6 + 1.5 updated, items marked NEW / BREAKING):**
+- **Groups** computed from HIERARCHY_MASTER, no new table: `GRP:ROLE:CH|RSM|ASM|TSE|DSR` ("Cluster Heads" incl. GT001, "RSMs", "ASMs", "TSEs", "DSRs"), `GRP:TSE:<tse>` ("TSE team - TS003 (Kiran Naik)": TSE + DSRs), `GRP:ASM:<asm>` ("ASM area - AS003 (Arjun Singh)": ASM + TSE + that TSE's DSRs). `chat_groups(viewer)`; `chat_threads` lists them; only members read/send/see members.
+- **Aliases:** `TEAM:<TSE>` -> `GRP:TSE:<TSE>`, `TEAM:<ASM>` -> `GRP:ASM:<ASM>` for every function; messages stored under the old id (the seed's) show in the group, new ones are stored under the `GRP:` id. `TEAM:<RSM|CH|GT001>` have no group, so they stay as legacy manager threads (the seed's RS003 and GT001 messages use them).
+- **Mentions:** `send_message` parses `@DS005` and `@FirstName` (only when exactly one member has that first name; else plain text), merges the optional `mentions=` list, non-member code -> `BadInput`, one Mention notification each (sender excluded), returns the codes. `mention_candidates(thread_id, prefix, viewer_code=None)` for the page dropdown (code, name or any name word starts with the prefix).
+- **Nudge replies:** a reply in the DM sets `acknowledged_at` on the nudges sent to the replier (`acknowledged_nudges` in the result); the notification stays unread until read. `list_messages` rows carry `type` (Nudge | Reply | Chat) and `reply_to`.
+- **History:** `list_messages(thread, viewer, limit=None, since_hours=None)` returns everything by default (was `limit=100`).
+- Tests: `tests/test_a3e.py` (15). Changed: `generator/workflow_seed.py` (`make_chat` idempotency check looks under the alias ids), `tests/test_a3b.py` and `tests/test_engine_rest.py` (they listed `TEAM:TS003` in `chat_threads`; now `GRP:TSE:TS003`, the old id is still accepted as input).
+
+**Open questions**
+- ~~GT001 in no group~~ **Closed:** GT001 is added to the "Cluster Heads" role group only (GT001 + CH001 + CH002); no other group changed. GT001 also keeps DMs and the legacy `TEAM:GT001` thread.
+- DSRs now see old AS/TS messages in the ASM area group (the old `TEAM:AS003` thread is an alias of it) and the TSE team group shows the old `TEAM:TS003` messages.
+- "Send as email" in a role group emails every other member (up to 7 rows for DSRs).
+
+**For Lane B (not touched, my lane only):**
+- `pages/5_Messages.py`: the TSE team / ASM area threads now come as `GRP:...` ids. `label()` and `member_names()` assume `TEAM:`; for a group use `chat_threads(...)[i]["title"]`, `kind`, and `thread_members(thread_id, me)` for the @ picker names (`member_names` falls back to the thread title for non-TEAM threads, so every name would show as the title). `mention_candidates` can drive the dropdown. Show `type` ("Nudge" / "Reply") instead of `msg_type`.
+- `tests/test_b3.py` (`test_chat_rules`, `test_messages_page_tag_and_email`, `test_messages_page_shows_the_engine_refusal`) still use `TEAM:TS003` as a listed/selectable thread id; they need `GRP:TSE:TS003` (the engine calls with the old id still work).
+
+## A3f – close_day and overnight open visits (2026-12-07)
+- `close_day`: with no ATTENDANCE_LOG row for the day it now creates one (Present, day_start = first check-in that day or NULL, day_end = now, hours_worked when day_start exists), so `day_closed` is true (e.g. 11 Dec after `advance_day`). Existing rows behave as before (Leave/Absent rows without day_start are untouched).
+- `open_visit(persona)` / `open_visit_id` / `my_day`: with no date they report the latest open visit on or before today, with its `visit_date` (`my_day` adds `open_visit_date`). `check_out` already worked on any date. `check_in` now refuses while any visit is open (not only today's).
+- 19:00 job: `visits.force_close_open_visits` closes every open visit as "outcome not recorded" (before R5, so it counts as an invalid visit), then every day is closed. The `not_closed` skip is gone; the result has `force_closed` instead (BREAKING, CONTRACT 3.3 / 3.9). A visit with other faults (e.g. 300 m away) keeps all its reasons in `invalid_reason`; the JOURNEY_PLAN `miss_reason` is always "Invalid visit - outcome not recorded".
+- Tests: `tests/test_a3f.py` (7); the old A3b "job skips open visits" test was replaced by the force-close test in `tests/test_a3b.py`.
