@@ -1,11 +1,30 @@
 """Smart RTM web app: login and role-based menu."""
+import logging
 from pathlib import Path
 
+import duckdb
 import streamlit as st
 
-from core import api, auth, ui
+from core import auth, db, ui
+from engine import accounts, clock
+from engine.errors import ContractError
 
 ROOT = Path(__file__).resolve().parent
+DB_HELP = ("The database isn't ready or is in use by another program. "
+           "Run: python -m loader.build_duckdb, then python -m loader.apply_sql")
+
+
+def database_problem() -> str | None:
+    """A message for the user if the database can't be used, else None."""
+    try:
+        clock.now_dt()
+        accounts.scope("GT001")
+    except db.DbError as error:
+        return str(error)
+    except (duckdb.Error, KeyError, ContractError):
+        logging.exception("Database check failed")
+        return DB_HELP
+    return None
 
 
 def build_menu(user: dict) -> list:
@@ -21,7 +40,7 @@ def build_menu(user: dict) -> list:
 def main() -> None:
     """Show the login form, or the header and the selected page."""
     st.set_page_config(page_title="Smart RTM", layout="wide")
-    problem = api.database_problem()
+    problem = database_problem()
     if problem:
         st.error(problem)
         return

@@ -1,7 +1,8 @@
 """Login, session and role-based page access."""
 import streamlit as st
 
-from core import api
+from engine import accounts
+from engine.errors import NotAllowed
 
 LEADERS = ("GT", "CH", "RSM", "ASM")
 EVERYONE = LEADERS + ("TSE", "DSR")
@@ -26,17 +27,22 @@ def menu_for(role: str) -> list[str]:
     return [key for key, (_, _, roles) in PAGES.items() if role in roles]
 
 
+def people_below(persona_code: str) -> list[dict]:
+    """Everyone strictly below the persona."""
+    return [p for p in accounts.scope(persona_code) if not p["is_self"]]
+
+
 def check_login(login_name: str, password: str) -> dict | None:
     """Return the session user if the password matches, else None."""
     try:
-        account = api.check_login(login_name, password)
-    except api.NotAllowed:
+        account = accounts.check_login(login_name, password)
+    except NotAllowed:
         return None
     return {
         "persona_code": account["persona_code"],
         "name": account["persona_name"],
         "role": account["role"],
-        "scope": [p["persona_code"] for p in api.scope(account["persona_code"])],
+        "scope": [p["persona_code"] for p in accounts.scope(account["persona_code"])],
         "landing": LANDING[account["home_page"]],
     }
 
