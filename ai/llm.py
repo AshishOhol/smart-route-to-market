@@ -14,7 +14,9 @@ from engine.errors import AIError
 
 log = logging.getLogger("ai.llm")
 
-TIMEOUT_S = 60
+DEFAULT_TIMEOUT_S = 60       # per request; a provider section can set `timeout`
+DEFAULT_TIMEOUTS = {"ollama": 300}   # local models are slow on a laptop
+DEFAULT_NUM_CTX = 8192
 RETRY_PAUSE_S = 1.0          # pause before the one retry after a 5xx / network error
 QUOTA_WAIT_S = 20.0          # pause before the one retry after HTTP 429 when the API gives no retry time
 QUOTA_WAIT_MAX_S = 60.0
@@ -85,10 +87,29 @@ def _retry_after(resp):
     return None
 
 
+def _number(provider: str, key: str, default=None):
+    """A positive number from the provider's secrets section (default when unset); ProviderError when it is not one."""
+    raw = _section(provider).get(key)
+    if raw is None or str(raw).strip() == "":
+        return default
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        raise ProviderError(f"{provider}: [{provider}] {key} must be a number") from None
+    if value <= 0:
+        raise ProviderError(f"{provider}: [{provider}] {key} must be greater than 0")
+    return int(value) if value == int(value) else value
+
+
+def _timeout(provider: str):
+    """Request timeout in seconds: [<provider>] timeout, else the provider default (ollama 300, others 60)."""
+    return _number(provider, "timeout", DEFAULT_TIMEOUTS.get(provider, DEFAULT_TIMEOUT_S))
+
+
 def _post(provider: str, url: str, headers: dict, body: dict) -> dict:
     """POST JSON. On failure raise ProviderError with the HTTP status and the (key-free) response body."""
     try:
-        resp = requests.post(url, headers=headers, json=body, timeout=TIMEOUT_S)
+        resp = requests.post(url, headers=headers, json=body, timeout=_timeout(provider))
     except requests.RequestException as err:
         raise ProviderError(f"{provider}: {type(err).__name__}") from None
     if not resp.ok:
@@ -127,9 +148,14 @@ def _gemini(prompt: str, system) -> str:
 def _ollama(prompt: str, system) -> str:
     cfg = _section("ollama")
     msgs = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": prompt}]
-    data = _post("ollama", str(cfg["host"]).rstrip("/") + "/api/chat", {},
-                 {"model": cfg.get("model") or DEFAULT_MODELS["ollama"], "messages": msgs, "stream": False,
-                  "options": {"temperature": 0.1}})
+    options = {"temperature": 0.1, "num_ctx": _number("ollama", "num_ctx", DEFAULT_NUM_CTX)}
+    if _number("ollama", "num_predict"):
+        options["num_predict"] = _number("ollama", "num_predict")
+    body = {"model": cfg.get("model") or DEFAULT_MODELS["ollama"], "messages": msgs, "stream": False,
+            "options": options}
+    if str(cfg.get("keep_alive", "")).strip():
+        body["keep_alive"] = cfg["keep_alive"]          # e.g. "30m" or -1; a top-level field in the Ollama API
+    data = _post("ollama", str(cfg["host"]).rstrip("/") + "/api/chat", {}, body)
     return data["message"]["content"]
 
 
@@ -181,7 +207,8 @@ def complete(prompt: str, system=None) -> str:
     """Return the model's text. Raises AIError when no provider is configured or all of them fail."""
     providers = chain()
     if not providers:
-        raise AIError("No AI provider is configured. Add a Gemini or Groq key to secrets.toml.")
+        raise AIError("No AI provider is configured. In secrets.toml add an api_key under [groq] or [gemini], "
+                       "a host under [ollama], or set DB_MODE = \"snowflake\" to use cortex.")
     errors = []
     for provider in providers:
         try:

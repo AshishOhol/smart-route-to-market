@@ -54,16 +54,81 @@ def classify(question: str) -> str:
 # ---------------------------------------------------------------- SQL validation
 FORBIDDEN = re.compile(r"\b(insert|update|delete|drop|alter|create|attach|detach|copy|pragma|call|grant|revoke|truncate|"
                        r"merge|replace|export|import|install|load|set|exec|execute|use|describe|show|explain|vacuum|"
-                       r"read_\w+|glob|information_schema|duckdb_\w+|pg_\w+|sqlite_\w+)\b", re.I)
+                       r"read_\w+|\w+_scan|sniff_csv|glob|query|query_table|getenv|current_setting|getvariable|"
+                       r"information_schema|duckdb_\w+|pg_\w+|sqlite_\w+)\b", re.I)
 SCHEMA_REF = re.compile(r"\b(core|app)\s*\.", re.I)
-TABLE_REF = re.compile(r"\b(?:from|join)\s+([A-Za-z_][\w$]*)", re.I)
-COMMA_JOIN = re.compile(r"\b(?:from|join)\s+\w+(?:\s+(?:as\s+)?\w+)?\s*,", re.I)
+TOKEN = re.compile(r"""\s+|'(?:[^']|'')*'|"[^"]*"|[A-Za-z_][\w$]*|\d+(?:\.\d+)?|.""", re.S)
+FROM_STOP = {"where", "group", "order", "having", "limit", "qualify", "window", "union", "intersect", "except",
+             "select", "offset", "fetch"}                 # a keyword that ends the FROM list at its nesting level
+FROM_IN_FUNCTION = {"extract", "substring", "trim", "overlay", "position"}   # EXTRACT(x FROM d): not a table FROM
 OWN_CTE = re.compile(r"(?:\bwith\s+(?:recursive\s+)?|,\s*)([A-Za-z_]\w*)\s+as\s*\(", re.I)
 TRAILING_LIMIT = re.compile(r"\blimit\s+(\d+)\s*$", re.I)
 
 
 class SqlRejected(Exception):
     """The generated SQL is not allowed; the message says why (it is sent back to the LLM for one repair)."""
+
+
+def _tokens(text: str) -> list:
+    """Split SQL into (kind, value): str | qid | word | num | p (one punctuation character). Rejects odd quoting."""
+    out = []
+    for m in TOKEN.finditer(text):
+        t = m.group(0)
+        if t.isspace():
+            continue
+        if t[0] == "'" and len(t) > 1:
+            if m.start() and re.match(r"\w", text[m.start() - 1]):
+                raise SqlRejected("prefixed strings (E'..', x'..') are not allowed")
+            out.append(("str", t))
+        elif t[0] == '"' and len(t) > 1:
+            out.append(("qid", t))
+        elif t in ("'", '"', "$", "\\"):
+            raise SqlRejected("unbalanced quote or '$' / backslash is not allowed")
+        else:
+            out.append(("word" if re.match(r"[A-Za-z_]", t) else "num" if t[0].isdigit() else "p", t))
+    return out
+
+
+def _check_from_target(tokens: list, i: int, ctes: set) -> None:
+    """The token(s) after FROM / JOIN must be a whitelisted view, a CTE of this query, or a ( SELECT subquery."""
+    kind, val = tokens[i] if i < len(tokens) else ("end", "")
+    if kind == "word":
+        after = tokens[i + 1][1] if i + 1 < len(tokens) else ""
+        if val.upper() not in VIEWS and val.upper() not in ctes:
+            raise SqlRejected(f"'{val}' is not one of the allowed views")
+        if after in ("(", "."):
+            raise SqlRejected(f"'{val}' cannot be used like a function or with a prefix")
+        return
+    if (kind, val) == ("p", "("):
+        while i < len(tokens) and tokens[i] == ("p", "("):
+            i += 1
+        if i < len(tokens) and tokens[i][0] == "word" and tokens[i][1].lower() in ("select", "with"):
+            return
+        raise SqlRejected("only a view, a CTE or a (SELECT ...) subquery may follow FROM or JOIN")
+    raise SqlRejected("only a view, a CTE or a (SELECT ...) subquery may follow FROM or JOIN "
+                      "(no quoted names, file paths or table functions)")
+
+
+def _check_tables(tokens: list, ctes: set) -> None:
+    """Walk every FROM / JOIN at any depth; reject a comma between tables and any non-whitelisted source."""
+    frames = [["", False]]                       # per nesting level: [word before its '(', inside a FROM list]
+    prev = ""
+    for i, (kind, val) in enumerate(tokens):
+        top, low = frames[-1], val.lower()
+        if (kind, val) == ("p", "("):
+            frames.append([prev, False])
+        elif (kind, val) == ("p", ")"):
+            if len(frames) > 1:
+                frames.pop()
+        elif (kind, val) == ("p", ",") and top[1]:
+            raise SqlRejected("use JOIN ... ON instead of a comma between tables")
+        elif kind == "word":
+            if low in FROM_STOP:
+                top[1] = False
+            elif low in ("from", "join") and not (low == "from" and (prev == "distinct" or top[0] in FROM_IN_FUNCTION)):
+                top[1] = True
+                _check_from_target(tokens, i + 1, ctes)
+        prev = low if kind == "word" else ""
 
 
 def validate_sql(sql: str) -> str:
@@ -75,26 +140,19 @@ def validate_sql(sql: str) -> str:
         raise SqlRejected("comments and multiple statements are not allowed")
     if not re.match(r"(?is)^(select|with)\b", text):
         raise SqlRejected("only a single SELECT is allowed")
-    if "'" in text or '"' in text:
-        masked = re.sub(r"'[^']*'", "''", text)             # words inside string literals are not code
-        if '"' in masked:
-            raise SqlRejected("double-quoted identifiers are not allowed")
-    else:
-        masked = text
-    masked = re.sub(r"(?i)\b(extract|substring|trim)\s*\(\s*\w+\s+from\s+", r"\1(", masked)   # EXTRACT(x FROM col)
-    bad = FORBIDDEN.search(masked)
+    tokens = _tokens(text)
+    masked = re.sub(r"'(?:[^']|'')*'", "''", text)             # words inside string literals are not code
+    if '"' in masked:
+        raise SqlRejected("double-quoted identifiers are not allowed")
+    bad = FORBIDDEN.search(re.sub(r"(?i)\b(extract|substring|trim)\s*\(\s*\w+\s+from\s+", r"\1(", masked))
     if bad:
         raise SqlRejected(f"'{bad.group(0)}' is not allowed")
     if SCHEMA_REF.search(masked):
         raise SqlRejected("use the view names without a schema prefix")
-    if COMMA_JOIN.search(masked):
-        raise SqlRejected("use JOIN ... ON instead of a comma between tables")
     ctes = {c.upper() for c in OWN_CTE.findall(masked)}
     if ctes & set(VIEWS):
         raise SqlRejected("do not name a CTE like a view")
-    for name in TABLE_REF.findall(masked):
-        if name.upper() not in VIEWS and name.upper() not in ctes:
-            raise SqlRejected(f"'{name}' is not one of the allowed views")
+    _check_tables(tokens, ctes)
     m = TRAILING_LIMIT.search(masked)
     if m is None:
         return f"{text} LIMIT {ROW_LIMIT}"
@@ -187,7 +245,20 @@ def answer_from_rows(rows: list) -> str:
     return text
 
 
+def _lock_external_access() -> None:
+    """DuckDB: switch off file access for the whole instance before an AI query (irreversible until db.close())."""
+    if db.get_mode() != "duckdb":
+        return
+    import duckdb
+    try:
+        if bool(db.query("SELECT current_setting('enable_external_access') AS v").iloc[0]["v"]):
+            db.execute("SET enable_external_access = false")
+    except duckdb.Error as err:
+        log.warning("Could not disable external access (the SQL validator still applies): %s", err)
+
+
 def _run(scoped: str, params: list) -> list:
+    _lock_external_access()
     try:
         return _table(db.query(scoped, params))
     except Exception as err:            # engine errors (bad column, type) are logged; the user sees a clean message

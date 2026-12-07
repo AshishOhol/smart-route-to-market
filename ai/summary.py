@@ -1,5 +1,6 @@
 """Executive summary for a leader (CONTRACT 3.10): numbers from the scoped views -> LLM bullets -> number guard -> cache."""
 import json
+import re
 
 from ai import guard, llm
 from core import db
@@ -104,9 +105,16 @@ def _prompt(numbers: dict, rejected=None) -> str:
     return text
 
 
+MARKER = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s+")
+
+
 def _bullets(text: str) -> list:
-    lines = [ln.strip().lstrip("-*• ").strip() for ln in text.splitlines()]
-    return [ln for ln in lines if len(ln) > 3][:5]
+    """Bullet lines of an LLM answer: fences removed; intro lines ignored; '1.', '-', '*' prefixes stripped."""
+    lines = [ln for ln in text.splitlines() if not ln.strip().startswith("```")]
+    marked = [ln for ln in lines if MARKER.match(ln)]
+    keep = marked or [ln for ln in lines if not ln.strip().endswith(":")]    # no markers: plain lines, minus intros
+    cleaned = [MARKER.sub("", ln).strip() for ln in keep]
+    return [ln for ln in cleaned if len(ln) > 3][:5]
 
 
 def _generate(numbers: dict) -> list:
