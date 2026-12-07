@@ -228,32 +228,37 @@ Replaces the TEMPORARY mock items in B1-B3 above. core/mock.py is deleted; actio
 - Email: if SMTP is set in secrets, the 07:30 job, task escalation and "Send as email" send real mail.
 - Test: `pytest -q` (226 passed, 6 xfailed, on top of A4); `python validate_csv.py` 25/25.
 
-TEMPORARY read-only queries in core/api.py (agreed with Lane A; remove each when the engine provides it):
-| Function | Remove when |
-|---|---|
-| open_visit | my_day returns the open visit_id |
-| attendance_today | my_day returns day status and a closed flag |
-| no_order_reasons | engine lists No order reasons |
-| plan_outlets | my_day items carry outlet class; engine gives a read-only plan list (source, score) |
-| addable_outlets | engine lists outlets that can be added to a plan |
-| team_members | chat_threads returns member names |
-(_rows is their shared helper; remove with the last one.)
-
-Open Lane A items (strict xfail tests start failing "XPASS" once fixed; then remove the marker):
-- close_day accepts an open visit; check_out still works after the day is closed.
-- check_out takes no persona, so it cannot check whose visit it is (from code reading; no test).
-- edit_plan accepts another DSR's outlet.
-- edit_plan reorder does not update plan_seq on an already built checklist.
-- A DSR cannot reply to a nudge from above their TSE.
-- Chat with peers: PROJECT_BRIEF 4 allows it; engine and CONTRACT 3.1 do not.
-- loader.build_duckdb leaves an old data/srtm.duckdb.wal behind (seen after the app was force-stopped);
-  the rebuilt database then fails to open until the .wal is deleted.
-- Gaps: no open escalations in team_table; the 19:00 job creates no TSE plans.
+(The temporary queries and open Lane A items listed at B4 are superseded by the section below.)
 
 Page behaviour kept from earlier decisions, stricter than the engine: Skip and Close day are disabled while the
 plan is Pending; Close day asks to check out first; minutes spent and task due date/time are required.
-OPEN (confirm with Veeru): the AI page is hidden from the ASM menu (Lane B decision); A4's page and
-CONTRACT ai_summary allow ASM. To show it, add "ASM" to PAGES["ai"] in core/auth.py.
+
+## B4b (Lane B): switched to the A3b engine functions - done 4 Dec
+- Pages and tests import from engine/ directly; core/api.py is deleted (see the end of this section).
+  database_problem -> app.py, people_below -> core/auth.py, dm_thread -> core/ui.py.
+- Replaced: attendance_today -> my_day["attendance"] / ["day_closed"]; plan_outlets -> my_day item outlet_class and
+  plans.plan_detail; addable_outlets -> plans.addable_outlets; team_members -> messages.thread_members.
+- Team page shows open_escalations ("Escalations"). An R6 escalation counts against the TSE (its subject), not the DSR.
+- Peer chat works through chat_contacts (CONTRACT 3.1 still marks it "proposed, please confirm").
+- AI page: GT, CH, RSM only (menu and page); ASM block tested.
+- Test: `pytest -q` (see B4c); `python validate_csv.py` 25/25.
+
+core/api.py is deleted: A3d added visits.open_visit(persona_code) and visits.no_order_reasons(role), and nothing temporary is left in Lane B.
+
+Still open for Lane A: the 19:00 job creates no TSE plans, and skips people with an open visit (Monday);
+ai_summary / ai_ask still accept ASM although the page does not.
+
+## B4c (Lane B): core/api.py deleted, checked against A3d and the A5 seed - done 7 Dec
+- A3d gave visits.open_visit(persona_code) and visits.no_order_reasons(role). My Day uses them (role from the session),
+  so core/api.py is deleted and Lane B has nothing TEMPORARY left.
+- Test: `pytest -q` = 287 passed; `python validate_csv.py` 25/25.
+- Browser (localhost, no secrets): plain database, the Friday walkthrough (job from Admin, plan edit and approval, valid and
+  flagged check-in, task, tag, nudge, bell, close day, peer chat) passed. Seeded database (`python -m generator.workflow_seed`):
+  gt001, ch001, ch002, rs001, rs003, as003, ts003, ts004, ds005, ds006 and ds008 each load all their pages with no errors.
+- With the seed, today's checklist is already built, so "Run 07:30 job" is not needed first. Rebuilding the database resets the demo.
+- Email: the seed writes about 27 EMAIL_LOG rows; with SMTP set in secrets it would send real mail, so run it without SMTP.
+- Left for B5 (deployment): requirements, the hosted app needs a build step because data/srtm.duckdb is not in GitHub, secrets in
+  the Cloud settings.
 
 ## A5 – workflow seed (Lane A, 2026-12-07)
 **Built:** `generator/workflow_seed.py` (run `python -m generator.workflow_seed` after `build_duckdb` -> `apply_sql`), `tests/test_workflow_seed.py` (12 tests), README section 9 (run order + "rebuilding resets the demo").

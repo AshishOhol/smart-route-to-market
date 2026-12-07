@@ -4,8 +4,9 @@ from pathlib import Path
 import pytest
 from streamlit.testing.v1 import AppTest
 
+from core import auth, db, ui
+from engine import clock, messages, notifications, visits
 from ai import llm
-from core import api, auth, db
 
 ROOT = Path(__file__).resolve().parent.parent
 PASSWORD = "Demo@123"
@@ -96,8 +97,8 @@ def test_scope():
 
 
 def test_demo_clock_and_bell():
-    assert api.demo_now().isoformat() == "2026-12-10T12:00:00"
-    assert api.unread_count("DS005") == 0
+    assert clock.now_dt().isoformat() == "2026-12-10T12:00:00"
+    assert notifications.unread_count("DS005") == 0
 
 
 def test_missing_database_shows_build_commands(monkeypatch, tmp_path):
@@ -139,9 +140,9 @@ def test_nudge_dialog(target, text, kind, expected):
     click(app, "Nudge")  # the test harness needs the dialog reopened on each run
     click(app, "Send").run()
     assert getattr(app, kind)[0].value == expected
-    assert api.unread_count("DS005") == (kind == "success")
-    thread = api.dm_thread("TS003", "DS005")
-    assert len(api.list_messages(thread, "TS003")) == (kind == "success")
+    assert notifications.unread_count("DS005") == (kind == "success")
+    thread = ui.dm_thread("TS003", "DS005")
+    assert len(messages.list_messages(thread, "TS003")) == (kind == "success")
 
 
 def test_dsr_has_no_nudge_button():
@@ -149,21 +150,21 @@ def test_dsr_has_no_nudge_button():
 
 
 def test_bell_lists_marks_read_and_acknowledges_nudge():
-    nudge = api.send_nudge("TS003", "DS005", "Please check in")
+    nudge = messages.send_nudge("TS003", "DS005", "Please check in")
     app = header_app("ds005")
     assert any("Nudge from Kiran Naik" in m.value for m in app.markdown)
     click(app, "Mark read").run()
-    assert not app.exception and api.unread_count("DS005") == 0
-    sent = api.list_messages(nudge["thread_id"], "DS005")[0]
+    assert not app.exception and notifications.unread_count("DS005") == 0
+    sent = messages.list_messages(nudge["thread_id"], "DS005")[0]
     assert sent["acknowledged_at"] == "2026-12-10 12:00:00"
 
 
 def test_bell_mark_all_read():
     for text in ("one", "two"):
-        api.send_nudge("TS003", "DS005", text)
+        messages.send_nudge("TS003", "DS005", text)
     app = header_app("ds005")
     click(app, "Mark all read").run()
-    assert api.unread_count("DS005") == 0
+    assert notifications.unread_count("DS005") == 0
     assert "Mark all read" not in [b.label for b in app.button]
 
 
@@ -183,6 +184,7 @@ def test_ai_page_gets_the_logged_in_persona(login_name):
 
 
 @pytest.mark.parametrize("login_name,file", [("ds005", "6_AI.py"), ("ts003", "6_AI.py"),
+                                             ("as003", "6_AI.py"),
                                              ("ch002", "7_Admin.py")])
 def test_ai_and_admin_blocked_for_other_roles(login_name, file):
     app = lane_a_page(login_name, file)
@@ -192,7 +194,7 @@ def test_ai_and_admin_blocked_for_other_roles(login_name, file):
 def test_admin_0730_job_builds_the_checklist():
     app = lane_a_page("gt001", "7_Admin.py")
     assert not app.exception
-    assert not api.my_day("DS005")["built"]
+    assert not visits.my_day("DS005")["built"]
     app.button(key="job_0730").click().run()
     assert not app.exception and app.success[0].value == "Run 07:30 job done"
-    assert api.my_day("DS005")["built"]
+    assert visits.my_day("DS005")["built"]

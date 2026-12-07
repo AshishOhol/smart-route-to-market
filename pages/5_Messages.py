@@ -1,15 +1,17 @@
 """Messages page: direct and team threads, @ tags, nudges, send as email."""
 import streamlit as st
 
-from core import api, auth, ui
+from core import auth, ui
+from engine import accounts, messages
+from engine.errors import ContractError
 
 
 def thread_list(me: str) -> dict:
     """{thread_id: thread}: existing threads, plus a direct chat for each contact."""
-    threads = {t["thread_id"]: t for t in api.chat_threads(me)}
-    for contact in api.chat_contacts(me):
-        thread_id = api.dm_thread(me, contact["persona_code"])
-        threads.setdefault(thread_id, {"thread_id": thread_id, "members": [me, contact["persona_code"]],
+    threads = {t["thread_id"]: t for t in messages.chat_threads(me)}
+    for contact in accounts.chat_contacts(me):
+        thread_id = ui.dm_thread(me, contact["persona_code"])
+        threads.setdefault(thread_id, {"thread_id": thread_id,
                                        "title": f"Chat with {contact['persona_name']}"})
     return threads
 
@@ -26,22 +28,18 @@ def choose_thread(user: dict) -> dict | None:
     return threads.get(chosen)
 
 
-def member_names(me: str, thread: dict) -> dict:
+def member_names(me: str, thread_id: str) -> dict:
     """{code: name} of the other people in a thread."""
-    others = [c for c in thread["members"] if c != me]
-    if thread["thread_id"].startswith("TEAM:"):
-        names = api.team_members(me, thread["thread_id"].split(":")[1])
-    else:
-        names = {c: thread["title"].removeprefix("Chat with ") for c in others}
-    return {c: names.get(c, c) for c in others}
+    return {m["persona_code"]: m["persona_name"]
+            for m in messages.thread_members(thread_id, me) if m["persona_code"] != me}
 
 
 def show_messages(user: dict, thread_id: str) -> None:
     """Messages of the open thread; nudges are marked as a separate type."""
-    messages = api.list_messages(thread_id, user["persona_code"])
-    if not messages:
+    sent = messages.list_messages(thread_id, user["persona_code"])
+    if not sent:
         st.caption("No messages yet.")
-    for message in messages:
+    for message in sent:
         with st.container(border=True):
             badge = " :orange-badge[Nudge]" if message["msg_type"] == "Nudge" else ""
             st.markdown(f"**{message['sender_name']}**{badge}")
@@ -52,7 +50,7 @@ def show_messages(user: dict, thread_id: str) -> None:
 def write_box(user: dict, thread: dict) -> None:
     """Message form with an @ picker and Send as email."""
     me, thread_id = user["persona_code"], thread["thread_id"]
-    names = member_names(me, thread)
+    names = member_names(me, thread_id)
     with st.form(f"write_{thread_id}", clear_on_submit=False):
         body = st.text_area("Message")
         tags = st.multiselect("@ Tag people", list(names),
@@ -65,8 +63,8 @@ def write_box(user: dict, thread: dict) -> None:
         return
     missing = [f"@{c}" for c in tags if f"@{c}" not in body.upper()]
     try:
-        result = api.send_message(me, thread_id, " ".join(missing + [body]), email)
-    except api.ContractError as error:
+        result = messages.send_message(me, thread_id, " ".join(missing + [body]), email)
+    except ContractError as error:
         st.error(str(error))
         return
     st.session_state["email_status"] = result.get("email_status")
@@ -89,7 +87,7 @@ def main() -> None:
     user = auth.require_login(auth.PAGES["messages"][2])
     st.title("Messages")
     show_email_status()
-    if api.people_below(user["persona_code"]) and st.button("New nudge"):
+    if auth.people_below(user["persona_code"]) and st.button("New nudge"):
         ui.nudge_dialog(user["persona_code"])
     thread = choose_thread(user)
     if thread:

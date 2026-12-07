@@ -1,14 +1,16 @@
 """Plans page: approve, edit or reject pending plans; read-only status for leaders."""
 import streamlit as st
 
-from core import api, auth
+from core import auth
+from engine import plans, team, visits
+from engine.errors import ContractError
 
 
 def act(action, *args, **kwargs) -> None:
     """Run a plan decision; rerun on success, show the message if refused."""
     try:
         result = action(*args, **kwargs)
-    except api.ContractError as error:
+    except ContractError as error:
         st.error(str(error))
         return
     st.session_state["plan_message"] = f"Plan {result['plan_header_id']}: {result['status']}."
@@ -42,7 +44,7 @@ def edit_form(user: dict, plan: dict) -> None:
     """Remove, add and reorder outlets, then save (which also approves)."""
     key = plan["plan_header_id"]
     names = {o["outlet_code"]: o["outlet_name"] for o in plan["outlets"]}
-    addable = api.addable_outlets(user["persona_code"], plan["dsr_code"], key)
+    addable = plans.addable_outlets(key, user["persona_code"])
     extra = {o["outlet_code"]: o["outlet_name"] for o in addable}
     names.update(extra)
 
@@ -56,7 +58,7 @@ def edit_form(user: dict, plan: dict) -> None:
     order, moved = reorder(key, final, label)
     st.caption(f"{len(order)} outlets after saving. Order: {', '.join(order)}")
     if st.button("Save changes and approve", key=f"save_{key}"):
-        act(api.edit_plan, key, user["persona_code"], remove=remove, add=add,
+        act(plans.edit_plan, key, user["persona_code"], remove=remove, add=add,
             order=order if moved else None)
 
 
@@ -70,19 +72,28 @@ def pending_plan(user: dict, plan: dict) -> None:
     with st.expander(title, expanded=True):
         outlet_table(plan["outlets"])
         if st.button("Approve", type="primary", key=f"approve_{key}"):
-            act(api.approve_plan, key, user["persona_code"])
+            act(plans.approve_plan, key, user["persona_code"])
         st.markdown("**Edit**")
         edit_form(user, plan)
         st.markdown("**Reject**")
         note = st.text_input("Reject note (required)", key=f"note_{key}")
         if st.button("Reject", key=f"reject_{key}"):
-            act(api.reject_plan, key, user["persona_code"], note)
+            act(plans.reject_plan, key, user["persona_code"], note)
+
+
+def show_outlets(user: dict, dsr: str) -> None:
+    """Today's planned outlets of one DSR."""
+    plan = visits.my_day(dsr, viewer_code=user["persona_code"])["plan"]
+    if plan is None:
+        st.caption("No plan for today.")
+        return
+    outlet_table(plans.plan_detail(plan["plan_header_id"], user["persona_code"])["outlets"])
 
 
 def plan_overview(user: dict) -> None:
     """Read-only list of today's DSR plans in the viewer's team."""
     st.subheader("Today's DSR plans")
-    rows = [r for r in api.team_table(user["persona_code"]) if r["role"] == "DSR"]
+    rows = [r for r in team.team_table(user["persona_code"]) if r["role"] == "DSR"]
     st.dataframe([{"DSR": r["persona_code"], "Name": r["persona_name"],
                    "Plan status": r["plan_status"], "Outlets": r["planned"]} for r in rows],
                  hide_index=True)
@@ -90,7 +101,7 @@ def plan_overview(user: dict) -> None:
     dsr = st.selectbox("Show outlets of", list(names), index=None,
                        format_func=lambda c: f"{names[c]} ({c})")
     if dsr:
-        outlet_table(api.plan_outlets(user["persona_code"], dsr))
+        show_outlets(user, dsr)
 
 
 def main() -> None:
@@ -102,10 +113,10 @@ def main() -> None:
         st.success(message)
     if user["role"] in auth.PLAN_ACTION_ROLES:
         st.subheader("Waiting for you")
-        plans = api.pending_plans(user["persona_code"])
-        if not plans:
+        waiting = plans.pending_plans(user["persona_code"])
+        if not waiting:
             st.caption("Nothing waiting for your approval.")
-        for plan in plans:
+        for plan in waiting:
             pending_plan(user, plan)
     else:
         st.caption("Read-only for your role.")

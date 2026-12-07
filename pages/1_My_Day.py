@@ -1,7 +1,9 @@
 """My Day page: today's checklist, visit check-in/out, skip, close day."""
 import streamlit as st
 
-from core import api, auth
+from core import auth
+from engine import plans, visits
+from engine.errors import ContractError
 
 STATUS_COLOUR = {"Open": "blue", "Done": "green", "Flagged": "red", "Missed": "red",
                  "Skipped": "gray", "Awaiting approval": "orange"}
@@ -13,7 +15,7 @@ def act(action, *args, **kwargs) -> None:
     """Run an action; rerun on success, show the message if it is refused."""
     try:
         result = action(*args, **kwargs)
-    except api.ContractError as error:
+    except ContractError as error:
         st.error(str(error))
         return
     st.session_state["last_result"] = result
@@ -34,9 +36,9 @@ def show_last_result() -> None:
         st.success(f"Day closed. Marked Missed: {result['marked_missed']}.")
 
 
-def show_progress(user: dict, progress: dict | None, attendance: dict) -> None:
+def show_progress(user: dict, progress: dict | None, attendance: dict | None) -> None:
     """Show progress toward today's visit target."""
-    if attendance["status"] in ("Leave", "Absent"):
+    if attendance and attendance["status"] in ("Leave", "Absent"):
         st.info(f"Not a working day ({attendance['status']}).")
         return
     if progress is None:
@@ -56,11 +58,11 @@ def show_progress(user: dict, progress: dict | None, attendance: dict) -> None:
 def show_pending_plans(user: dict) -> None:
     """TSE only: DSR plans waiting for approval."""
     st.subheader("DSR plans waiting for your approval")
-    plans = api.pending_plans(user["persona_code"])
-    if not plans:
+    waiting = plans.pending_plans(user["persona_code"])
+    if not waiting:
         st.caption("None waiting.")
         return
-    for plan in plans:
+    for plan in waiting:
         st.write(f"{plan['dsr_name']} ({plan['dsr_code']}): {plan['total_outlets']} outlets, "
                  f"{plan['carry_outlets']} carry-overs")
     st.page_link("pages/2_Plans.py", label="Open Plans")
@@ -75,16 +77,16 @@ def check_out_form(user: dict, visit: dict, names: dict) -> None:
         # The demo clock does not move, so the time spent is typed in (CONTRACT demo_minutes).
         minutes = st.number_input("Minutes spent (manual entry)", min_value=0.0,
                                   value=None, key=f"minutes_{visit_id}")
-        outcome = st.radio("Outcome", api.OUTCOMES, index=None, key=f"outcome_{visit_id}")
+        outcome = st.radio("Outcome", visits.OUTCOMES, index=None, key=f"outcome_{visit_id}")
         reason = None
         if outcome == "No order":
-            reason = st.selectbox("No order reason", api.no_order_reasons(user["persona_code"]),
+            reason = st.selectbox("No order reason", visits.no_order_reasons(user["role"]),
                                   index=None, key=f"reason_{visit_id}")
         if st.button("Check out", type="primary"):
             if minutes is None:
                 st.error("Enter the minutes spent.")
                 return
-            act(api.check_out, visit_id, outcome, reason, demo_minutes=minutes, caller_code=user["persona_code"])
+            act(visits.check_out, visit_id, outcome, reason, demo_minutes=minutes, caller_code=user["persona_code"])
 
 
 def outlet_actions(user: dict, item: dict, locks: dict) -> None:
@@ -94,15 +96,15 @@ def outlet_actions(user: dict, item: dict, locks: dict) -> None:
     columns = st.columns([2, 2, 3, 1], vertical_alignment="bottom")
     for column, (label, mode) in zip(columns, CHECK_IN_MODES.items()):
         if column.button(label, key=f"{mode}_{key}", disabled=stopped or locks["visiting"]):
-            act(api.check_in, persona, item["outlet_code"], mode)
-    reasons = api.SKIP_REASONS + ((api.TSE_ONLY_SKIP,) if user["role"] == "TSE" else ())
+            act(visits.check_in, persona, item["outlet_code"], mode)
+    reasons = visits.SKIP_REASONS + ((visits.TSE_ONLY_SKIP,) if user["role"] == "TSE" else ())
     why = columns[2].selectbox("Skip reason", reasons, index=None, key=f"why_{key}",
                                disabled=stopped)
     if columns[3].button("Skip", key=f"skip_{key}", disabled=stopped):
-        act(api.skip_outlet, persona, key, why)
+        act(visits.skip_outlet, persona, key, why)
 
 
-def visit_card(user: dict, item: dict, outlet: dict, locks: dict, visit: dict | None) -> None:
+def visit_card(user: dict, item: dict, locks: dict, visit: dict | None) -> None:
     """One planned outlet on the checklist."""
     status = item["status"]
     # Carry-overs of an unapproved plan are still waiting for the approver.
@@ -111,7 +113,7 @@ def visit_card(user: dict, item: dict, outlet: dict, locks: dict, visit: dict | 
     with st.container(border=True):
         badge = " :violet-badge[Carry-over]" if item["is_carry_over"] else ""
         st.markdown(f"**{item['title']}** · {item['outlet_code']} · "
-                    f"class {outlet.get('outlet_class', '?')}{badge} "
+                    f"class {item['outlet_class']}{badge} "
                     f":{STATUS_COLOUR.get(status, 'gray')}-badge[{status}]")
         if item["status_note"]:
             st.caption(item["status_note"])
@@ -147,7 +149,7 @@ def close_day_section(user: dict, locks: dict) -> None:
     yes, cancel = st.columns(2)
     if yes.button("Yes, close day"):
         st.session_state.pop("confirm_close")
-        act(api.close_day, user["persona_code"])
+        act(visits.close_day, user["persona_code"])
     if cancel.button("Cancel"):
         st.session_state.pop("confirm_close")
         st.rerun()
@@ -156,34 +158,33 @@ def close_day_section(user: dict, locks: dict) -> None:
 def field_day(user: dict) -> None:
     """My Day for a DSR or TSE."""
     me = user["persona_code"]
-    day, attendance = api.my_day(me), api.attendance_today(me, me)
-    visit = api.open_visit(me, me)
-    outlets = {o["plan_id"]: o for o in api.plan_outlets(me, me)}
+    day = visits.my_day(me)
+    visit = visits.open_visit(me)
+    visits_today = [i for i in day["items"] if i["item_type"] == "Visit"]
     locks = {"locked": bool(day["plan"] and day["plan"]["locked"]),
-             "closed": attendance["closed"], "visiting": visit is not None}
+             "closed": day["day_closed"], "visiting": visit is not None}
     if locks["locked"]:
         st.warning(f"{day['plan']['lock_message']}. Check-in is disabled.")
-    show_progress(user, day["progress"], attendance)
+    show_progress(user, day["progress"], day["attendance"])
     show_last_result()
     if visit:
-        check_out_form(user, visit, {o["outlet_code"]: o["outlet_name"] for o in outlets.values()})
+        check_out_form(user, visit, {i["outlet_code"]: i["title"] for i in visits_today})
     if user["role"] == "TSE":
         show_pending_plans(user)
     st.subheader("Today's checklist")
-    visits = [i for i in day["items"] if i["item_type"] == "Visit"]
-    if outlets and not visits:
+    if day["plan"] and not visits_today:
         st.info(NOT_BUILT)
     elif not day["items"]:
         st.caption("Nothing on your checklist today.")
     other_items([i for i in day["items"] if i["item_type"] != "Visit"])
-    for item in visits:
-        visit_card(user, item, outlets.get(item["ref_id"], {}), locks, visit)
+    for item in visits_today:
+        visit_card(user, item, locks, visit)
     close_day_section(user, locks)
 
 
 def leader_day(user: dict) -> None:
     """My Day for a leader: task and approval items."""
-    day = api.my_day(user["persona_code"])
+    day = visits.my_day(user["persona_code"])
     st.subheader("Today's checklist")
     if not day["items"]:
         st.info("Nothing on your checklist today." if day["built"] else NOT_BUILT)

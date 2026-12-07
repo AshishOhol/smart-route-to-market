@@ -3,7 +3,9 @@ from datetime import datetime
 
 import streamlit as st
 
-from core import api, auth
+from core import auth
+from engine import accounts, clock, tasks
+from engine.errors import ContractError
 
 VIEWS = {"Assigned to me": "assigned_to_me", "Assigned by me": "assigned_by_me",
          "Escalated to me": "escalated_to_me"}
@@ -13,7 +15,7 @@ def act(action, *args, **kwargs) -> None:
     """Run a task action; rerun on success, show the message if refused."""
     try:
         result = action(*args, **kwargs)
-    except api.ContractError as error:
+    except ContractError as error:
         st.error(str(error))
         return
     st.session_state["task_message"] = f"Task {result['task_id']}: {result['status']}."
@@ -22,7 +24,7 @@ def act(action, *args, **kwargs) -> None:
 
 def assign_form(user: dict) -> None:
     """Assign a task to someone below. Hidden when nobody is below."""
-    people = {p["persona_code"]: p for p in api.people_below(user["persona_code"])}
+    people = {p["persona_code"]: p for p in auth.people_below(user["persona_code"])}
     if not people:
         return
     st.subheader("Assign a task")
@@ -31,9 +33,9 @@ def assign_form(user: dict) -> None:
         detail = st.text_area("Detail")
         owner = st.selectbox("Owner", list(people), index=None,
                              format_func=lambda c: f"{people[c]['persona_name']} ({c})")
-        day, clock = st.columns(2)
-        due_date = day.date_input("Due date", value=api.demo_now().date())
-        due_time = clock.time_input("Due time", value=None)
+        left, right = st.columns(2)
+        due_date = left.date_input("Due date", value=clock.now_dt().date())
+        due_time = right.time_input("Due time", value=None)
         if not st.form_submit_button("Assign"):
             return
     if owner is None:
@@ -43,7 +45,7 @@ def assign_form(user: dict) -> None:
         st.error("Choose a due date and time.")
         return
     due = f"{datetime.combine(due_date, due_time):%Y-%m-%d %H:%M:%S}"
-    act(api.create_task, user["persona_code"], owner, title, due, detail or None)
+    act(tasks.create_task, user["persona_code"], owner, title, due, detail or None)
 
 
 def task_actions(user: dict, task: dict, view: str) -> None:
@@ -51,17 +53,17 @@ def task_actions(user: dict, task: dict, view: str) -> None:
     key, me = f"{view}_{task['task_id']}", user["persona_code"]
     done, hours, snooze, escalate = st.columns([1, 2, 1, 1], vertical_alignment="bottom")
     if done.button("Done", key=f"done_{key}"):
-        act(api.update_task, task["task_id"], me, "done")
+        act(tasks.update_task, task["task_id"], me, "done")
     amount = hours.number_input("Snooze hours", min_value=0.0, value=None, key=f"hours_{key}")
     if snooze.button("Snooze", key=f"snooze_{key}"):
-        act(api.update_task, task["task_id"], me, "snooze", hours=amount)
+        act(tasks.update_task, task["task_id"], me, "snooze", hours=amount)
     if escalate.button("Escalate", key=f"escalate_{key}"):
-        act(api.escalate_task, task["task_id"], me)
+        act(tasks.escalate_task, task["task_id"], me)
 
 
 def person_label(user: dict, code: str) -> str:
     """Name of someone below or a chat contact; otherwise the code."""
-    known = api.people_below(user["persona_code"]) + api.chat_contacts(user["persona_code"])
+    known = auth.people_below(user["persona_code"]) + accounts.chat_contacts(user["persona_code"])
     return next((p["persona_name"] for p in known if p["persona_code"] == code), code)
 
 
@@ -90,13 +92,13 @@ def main() -> None:
     if message:
         st.success(message)
     assign_form(user)
-    labels = list(VIEWS) if api.people_below(user["persona_code"]) else ["Assigned to me"]
+    labels = list(VIEWS) if auth.people_below(user["persona_code"]) else ["Assigned to me"]
     for tab, label in zip(st.tabs(labels), labels):
         with tab:
-            tasks = api.list_tasks(user["persona_code"], VIEWS[label])
-            if not tasks:
+            found = tasks.list_tasks(user["persona_code"], VIEWS[label])
+            if not found:
                 st.caption("No tasks.")
-            for task in tasks:
+            for task in found:
                 task_card(user, task, VIEWS[label])
 
 
