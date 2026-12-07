@@ -2,10 +2,11 @@
 from pathlib import Path
 
 import pytest
+from streamlit.runtime.pages_manager import PagesManager
 from streamlit.testing.v1 import AppTest
 
 from core import auth
-from engine import clock, jobs, messages, plans, visits
+from engine import clock, jobs, messages, plans, tasks, visits
 from engine.errors import BadInput, InvalidState, NotAllowed, PlanLocked
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -87,7 +88,7 @@ def test_away_check_in_is_flagged_at_once(built):
     item = open_items("DS006")[0]
     started = visits.check_in("DS006", item["outlet_code"], "away_300m")
     assert (started["status"], started["reason"]) == ("Flagged", "outside geo-fence (300 m)")
-    assert visits.open_visit("DS006") == {"visit_id": started["visit_id"], "outlet_code": item["outlet_code"],
+    assert visits.open_visit("DS006") == {"visit_id": started["visit_id"], "visit_date": "2026-12-10", "outlet_code": item["outlet_code"],
                                            "distance_m": 300.0}
     visits.check_out(started["visit_id"], "Order", demo_minutes=5, caller_code="DS006")
     assert visits.open_visit("DS006") is None
@@ -257,3 +258,109 @@ def test_page_leader_items():
     app = page("as003")
     assert not app.exception
     assert any("Approve plan for" in m.value and "Approval" in m.value for m in app.markdown)
+
+
+def check_in_on_page(app: AppTest) -> str:
+    """Click "Check in at outlet" on the first Open outlet; return the visit id."""
+    buttons(app, "Check in at outlet")[0].click().run()
+    return visits.open_visit_id("DS006")
+
+
+def test_page_valid_visit(built):
+    app = page("ds006")
+    check_in_on_page(app)
+    app.number_input[0].set_value(5.0)
+    app.radio[0].set_value("Order")
+    buttons(app, "Check out")[0].click().run()
+    assert not app.exception and app.success[0].value == "Valid visit"
+    assert visits.my_day("DS006")["progress"]["genuine"] == 8
+
+
+def test_page_no_order_visit(built):
+    app = page("ds006")
+    visit_id = check_in_on_page(app)
+    app.number_input[0].set_value(5.0)
+    app.radio[0].set_value("No order").run()
+    reason = app.selectbox(key=f"reason_{visit_id}")
+    assert reason.options == visits.no_order_reasons("DSR")
+    reason.set_value("Price concern")
+    buttons(app, "Check out")[0].click().run()
+    assert not app.exception and app.success[0].value == "Valid visit"
+    assert visits.open_visit("DS006") is None
+
+
+def results(app: AppTest) -> list:
+    """The target result messages on the page."""
+    return [m.value for m in list(app.success) + list(app.error) if m.value.startswith("Target ")]
+
+
+def test_page_says_target_missed_after_close(built):
+    assert not results(page("ds006"))  # the day is still running
+    visits.close_day("DS006")
+    app = page("ds006")
+    assert [m.value for m in app.error] == ["Target missed"]
+
+
+def test_page_says_target_met_after_close(built):
+    for item in open_items("DS006")[:13]:  # 7 genuine + 13 = 20, the target for 30 outlets
+        started = visits.check_in("DS006", item["outlet_code"])
+        visits.check_out(started["visit_id"], "Order", demo_minutes=5, caller_code="DS006")
+    visits.close_day("DS006")
+    assert results(page("ds006")) == ["Target met"]
+
+
+def test_page_close_day_disabled_until_the_checklist_is_built():
+    assert [b.disabled for b in buttons(page("ds006"), "Close day")] == [True]
+    jobs.run_job("0730", "GT001")
+    assert [b.disabled for b in buttons(page("ds006"), "Close day")] == [False]
+
+
+def test_page_task_item_alone_does_not_enable_close_day():
+    tasks.create_task("TS003", "DS006", "Call", "2026-12-10 17:00:00")
+    assert visits.my_day("DS006")["built"]  # the engine counts the task item
+    assert [b.disabled for b in buttons(page("ds006"), "Close day")] == [True]
+
+
+@pytest.mark.parametrize("day,status", [("2026-12-08", "Absent"), ("2026-12-04", "Leave")])
+def test_page_no_close_day_when_not_working(day, status):
+    persona = "DS006" if status == "Absent" else "TS002"
+    clock.set_now(f"{day} 12:00")
+    jobs.run_job("0730", "GT001")
+    assert visits.my_day(persona)["attendance"]["status"] == status
+    app = page(persona.lower())
+    assert not app.exception and not buttons(app, "Close day")
+
+
+def test_page_no_close_day_without_a_plan(built):
+    clock.set_now("2026-12-13 12:00")  # a Sunday: nobody has a plan
+    assert visits.my_day("DS006")["plan"] is None
+    app = page("ds006")
+    assert not app.exception and not buttons(app, "Close day")
+
+
+@pytest.fixture
+def server_navigation(monkeypatch):
+    """Run app.py on page switches, as a server does: AppTest alone would run only the page file."""
+    original = PagesManager.__init__
+
+    def started(self, *args, **kwargs):
+        original(self, *args, **kwargs)
+        PagesManager.uses_pages_directory = False  # what st.navigation leaves set in a server
+
+    monkeypatch.setattr(PagesManager, "__init__", started)
+
+
+def test_page_close_confirmation_is_dropped_on_leaving(built, server_navigation):
+    app = page("ds006")
+    buttons(app, "Close day")[0].click().run()
+    assert buttons(app, "Yes, close day")
+    app.switch_page("pages/3_Tasks.py").run()
+    assert app.title[0].value == "Tasks" and buttons(app, "Log out")  # the header proves app.py ran
+    app.switch_page("pages/1_My_Day.py").run()
+    assert not buttons(app, "Yes, close day") and buttons(app, "Close day")
+    assert not visits.day_closed("DS006")
+
+
+def test_page_tse_checklist_comes_before_dsr_approvals(built):
+    headings = [h.value for h in page("ts003").subheader]
+    assert headings.index("Today's checklist") < headings.index("DSR plans waiting for your approval")

@@ -1,11 +1,12 @@
 """B3: plans, tasks, team and messages through the engine."""
+from datetime import time
 from pathlib import Path
 
 import pytest
 from streamlit.testing.v1 import AppTest
 
 from core import auth, ui
-from engine import accounts, jobs, messages, notifications, plans, tasks, team, visits
+from engine import accounts, clock, jobs, messages, notifications, plans, tasks, team, visits
 from engine.errors import BadInput, InvalidState, NotAllowed
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -189,17 +190,18 @@ def test_team_checklist_after_the_0730_job():
 def test_chat_rules():
     assert [c["persona_code"] for c in accounts.chat_contacts("DS005")] == ["TS003", "DS006"]      # manager + peer
     assert [c["persona_code"] for c in accounts.chat_contacts("TS003")] == ["AS003", "DS005", "DS006"]
-    assert [t["thread_id"] for t in messages.chat_threads("DS005")] == ["TEAM:TS003"]
+    assert sorted(t["thread_id"] for t in messages.chat_threads("DS005")) == [
+        "GRP:ASM:AS003", "GRP:ROLE:DSR", "GRP:TSE:TS003"]
     with pytest.raises(NotAllowed, match="cannot chat"):
         messages.send_message("DS005", ui.dm_thread("DS005", "DS001"), "hi")                       # another TSE's DSR
     with pytest.raises(BadInput, match="not in this conversation"):
-        messages.send_message("TS003", "TEAM:TS003", "@DS001 hello")
+        messages.send_message("TS003", "GRP:TSE:TS003", "@DS001 hello")
     with pytest.raises(NotAllowed):
-        messages.list_messages("TEAM:TS003", "DS001")
-    sent = messages.send_message("TS003", "TEAM:TS003", "@DS005 please call", send_as_email=True)
+        messages.list_messages("GRP:TSE:TS003", "DS001")
+    sent = messages.send_message("TS003", "GRP:TSE:TS003", "@DS005 please call", send_as_email=True)
     assert (sent["mentions"], sent["email_status"], sent["sent_as_email"]) == (
         ["DS005"], "Skipped", True)
-    assert messages.send_message("DS005", "TEAM:TS003", "@DS006 ok")["mentions"] == ["DS006"]
+    assert messages.send_message("DS005", "GRP:TSE:TS003", "@DS006 ok")["mentions"] == ["DS006"]
     assert notifications.unread_count("DS005") == 1
 
 
@@ -306,19 +308,19 @@ def test_team_page_drill_down(built):
 
 def test_messages_page_tag_and_email():
     app = page("ts003", "5_Messages.py")
-    app.selectbox(key="thread").set_value("TEAM:TS003").run()
+    app.selectbox(key="thread").set_value("GRP:TSE:TS003").run()
     app.text_area[0].input("please call")
     app.multiselect[0].set_value(["DS005"])
     app.checkbox[0].check()
     button(app, "Send").click().run()
     assert app.warning[0].value == "Message sent. Email skipped: email isn't configured."
-    assert messages.list_messages("TEAM:TS003", "TS003")[0]["body"] == "@DS005 please call"
+    assert messages.list_messages("GRP:TSE:TS003", "TS003")[0]["body"] == "@DS005 please call"
 
 
 def test_messages_page_shows_the_engine_refusal():
     messages.send_nudge("GT001", "DS005", "Start now")
     app = page("ds005", "5_Messages.py")
-    app.selectbox(key="thread").set_value("TEAM:TS003").run()
+    app.selectbox(key="thread").set_value("GRP:TSE:TS003").run()
     app.text_area[0].input("@DS001 hello")                      # DS001 is not in this team chat
     button(app, "Send").click().run()
     assert app.error[0].value == "@DS001 is not in this conversation"
@@ -350,7 +352,139 @@ def test_team_page_shows_open_escalations(built, expected):
         """The Escalations cell of the row that starts with this name."""
         start = next(i for i, c in enumerate(cells)
                      if c.markdown and c.markdown[0].value.startswith(name))
-        return cells[start + 8].markdown[0].value
+        return cells[start + 9].markdown[0].value
 
     assert escalations("Kiran Naik (TS003") == expected  # the escalation's subject is the TSE
     assert escalations("Mahesh Rao (DS005") == "0"
+
+
+def test_plans_page_approve():
+    app = page("ts003", "2_Plans.py")
+    button(app, "Approve").click().run()
+    assert not app.exception and app.success[0].value == f"Plan {PLAN}: Approved."
+    assert visits.my_day("DS005")["plan"]["status"] == "Approved"
+
+
+def test_plans_page_move_then_save():
+    app = page("ts003", "2_Plans.py")
+    app.selectbox(key=f"move_{PLAN}").set_value("OL000571")
+    app.number_input(key=f"pos_{PLAN}").set_value(1)
+    app.button(key=f"do_move_{PLAN}").click().run()
+    assert any("Order: OL000571," in c.value for c in app.caption)
+    button(app, "Save changes and approve").click().run()
+    assert not app.exception and outlets()[0]["outlet_code"] == "OL000571"
+
+
+def test_plan_titles_show_the_plan_date():
+    title = page("ts003", "2_Plans.py").expander[0].label
+    assert title.endswith("29 outlets, 4 carry-overs · plan for 2026-12-10")
+    my_day = page("ts003", "1_My_Day.py")
+    assert any("(DS005): 29 outlets, 4 carry-overs · plan for 2026-12-10" in m.value for m in my_day.markdown)
+
+
+def fill_assign_form(app: AppTest, title: str) -> None:
+    """Fill every required field of the assign form and submit it."""
+    app.text_input[0].input(title)
+    app.selectbox[0].set_value("DS005")
+    app.time_input[0].set_value(time(17, 0))
+    button(app, "Assign").click().run()
+
+
+def test_tasks_page_assign_once_and_clears_the_form():
+    app = page("ts003", "3_Tasks.py")
+    fill_assign_form(app, "Call the carry-overs")
+    assert not app.exception and app.success[0].value == "Task TK000001: Open."
+    assert tasks.list_tasks("DS005")[0]["due_at"] == DUE
+    assert (app.text_input[0].value, app.selectbox[0].value, app.time_input[0].value) == ("", None, None)
+    button(app, "Assign").click().run()  # a second click must not assign again
+    assert app.error[0].value == "Choose an owner."
+    assert len(tasks.list_tasks("DS005")) == 1
+
+
+def test_tasks_page_keeps_the_form_when_refused():
+    app = page("ts003", "3_Tasks.py")
+    fill_assign_form(app, "  ")
+    assert app.error[0].value == "A task needs a title"
+    assert app.selectbox[0].value == "DS005"
+
+
+def test_tasks_page_snooze():
+    tasks.create_task("TS003", "DS005", "Call", DUE)
+    app = page("ds005", "3_Tasks.py")
+    app.number_input(key="hours_assigned_to_me_TK000001").set_value(2.0)
+    button(app, "Snooze").click().run()
+    assert not app.exception and app.success[0].value == "Task TK000001: Snoozed."
+    assert tasks.list_tasks("DS005")[0]["snoozed_until"] == "2026-12-10 19:00:00"
+
+
+def test_team_row_nudge():
+    app = page("ts003", "4_Team.py")
+    app.button(key="nudge_DS005").click().run()
+    assert app.selectbox[0].value == "DS005"  # the row's person is already chosen
+    app.text_input[0].input("Please start")
+    app.button(key="nudge_DS005").click()  # the test harness needs the dialog reopened on each run
+    button(app, "Send").click().run()
+    assert not app.exception and app.success[0].value == "Nudge sent."
+    assert messages.list_messages("DM:DS005|TS003", "DS005")[0]["body"] == "Please start"
+
+
+def test_team_page_shows_leave_and_absent():
+    clock.set_now("2026-12-08 12:00")  # DS006 is absent
+    app = page("ts003", "4_Team.py")
+    cells = list(app.columns)
+    start = next(i for i, c in enumerate(cells)
+                 if c.markdown and c.markdown[0].value.startswith("Ganesh Nayak (DS006"))
+    assert any(m.value == "**Day**" for m in app.markdown)
+    assert cells[start + 1].markdown[0].value == "Absent"
+    app.button(key="view_DS006").click().run()
+    assert any(m.value.startswith("Day: Absent.") for m in app.markdown)
+
+
+def test_messages_page_send_once_and_clears_the_form():
+    app = page("ts003", "5_Messages.py")
+    app.selectbox(key="thread").set_value("GRP:TSE:TS003").run()
+    app.text_area[0].input("please call")
+    app.checkbox[0].check()
+    button(app, "Send").click().run()
+    assert (app.text_area[0].value, app.checkbox[0].value) == ("", False)
+    button(app, "Send").click().run()  # a second click must not send or email again
+    assert app.error[0].value == "Write a message."
+    assert len(messages.list_messages("GRP:TSE:TS003", "TS003")) == 1
+
+
+def test_messages_page_keeps_the_text_when_refused():
+    app = page("ts003", "5_Messages.py")
+    app.selectbox(key="thread").set_value("GRP:TSE:TS003").run()
+    app.text_area[0].input("@DS001 hello")
+    button(app, "Send").click().run()
+    assert app.error[0].value == "@DS001 is not in this conversation"
+    assert app.text_area[0].value == "@DS001 hello"
+
+
+def test_system_nudge_thread_has_no_reply_box():
+    messages.send_nudge("SYSTEM", "DS005", "Please check in")
+    app = page("ds005", "5_Messages.py")
+    app.selectbox(key="thread").set_value("DM:DS005|SYSTEM").run()
+    assert not app.exception and any(t.value == "Please check in" for t in app.text)
+    assert not app.text_area and "Send" not in [b.label for b in app.button]
+    assert any(c.value == "System messages can't be replied to." for c in app.caption)
+    app.selectbox(key="thread").set_value("GRP:TSE:TS003").run()
+    assert app.text_area  # other threads keep the box
+
+
+def test_messages_page_labels_group_chats():
+    options = page("ds005", "5_Messages.py").selectbox(key="thread").options
+    assert {"TSE team - TS003 (Kiran Naik) (Group)", "ASM area - AS003 (Arjun Singh) (Group)",
+            "DSRs (Group)", "Chat with Kiran Naik (Direct, DS005|TS003)"} <= set(options)
+    manager = page("rs003", "5_Messages.py").selectbox(key="thread").options
+    assert "Team of Kavitha Reddy (Team, RS003)" in manager
+
+
+def test_messages_page_marks_a_reply_to_a_nudge():
+    thread = messages.send_nudge("TS003", "DS005", "Please start")["thread_id"]
+    messages.send_message("DS005", thread, "On my way")
+    app = page("ts003", "5_Messages.py")
+    app.selectbox(key="thread").set_value(thread).run()
+    names = [m.value for m in app.markdown]
+    assert "**Kiran Naik** :orange-badge[Nudge]" in names
+    assert "**Mahesh Rao** :blue-badge[Reply]" in names

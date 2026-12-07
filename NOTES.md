@@ -300,3 +300,23 @@ ai_summary / ai_ask still accept ASM although the page does not.
 - `open_visit(persona)` / `open_visit_id` / `my_day`: with no date they report the latest open visit on or before today, with its `visit_date` (`my_day` adds `open_visit_date`). `check_out` already worked on any date. `check_in` now refuses while any visit is open (not only today's).
 - 19:00 job: `visits.force_close_open_visits` closes every open visit as "outcome not recorded" (before R5, so it counts as an invalid visit), then every day is closed. The `not_closed` skip is gone; the result has `force_closed` instead (BREAKING, CONTRACT 3.3 / 3.9). A visit with other faults (e.g. 300 m away) keeps all its reasons in `invalid_reason`; the JOURNEY_PLAN `miss_reason` is always "Invalid visit - outcome not recorded".
 - Tests: `tests/test_a3f.py` (7); the old A3b "job skips open visits" test was replaced by the force-close test in `tests/test_a3b.py`.
+
+## Lane B review fixes - done 7 Dec
+Review of the Lane B files against docs/REVIEW_PROMPT.md.
+- Files: app.py, pages/1-5, tests/test_auth.py, test_my_day.py, test_b3.py.
+- Assign and Send clear their form after success only (a refused one keeps its text), so a second click adds nothing.
+- My Day: "Target met" / "Target missed" for a DSR once the day is closed. Close day is hidden on Leave, Absent and
+  no-plan days and disabled until the outlet items are built (and, as before, while the plan is Pending). Leaving the page
+  cancels "Close the day?". A TSE's own checklist now comes before the DSR plans waiting for approval.
+- Plans and My Day show the plan date. Team has a "Day" column (Present / Leave / Absent), also in the drill-down.
+- A system-nudge thread has no reply box. System nudges themselves are not created yet (Lane A).
+- DELIBERATE: Tasks accepts a due time in the past, so overdue and escalation can be demoed.
+- Test note: AppTest runs only the page file after switch_page; the confirmation test patches PagesManager so app.py
+  runs as it does on a server (see tests/test_my_day.py, server_navigation).
+- Test: `pytest -q`; `python validate_csv.py`. Not checked in a real browser.
+
+After pulling 675dc51 (A3d/A3e/A3f):
+- Messages: group chats are labelled "(Group)" and replies to a nudge show a "Reply" badge.
+- Tests moved to the GRP:TSE:<tse> thread id and to open_visit returning visit_date.
+- Not used yet: messages.mention_candidates (the @ picker still lists thread_members).
+- Lane A: close day from 11 Dec and the overnight open visit are fixed by A3f. Nothing creates system nudges yet.

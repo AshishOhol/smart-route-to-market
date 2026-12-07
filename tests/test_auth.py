@@ -60,8 +60,7 @@ def test_every_allowed_page_loads(login_name):
     app = log_in(login_name)
     for key in auth.menu_for(app.session_state["user"]["role"]):
         path, title, _ = auth.PAGES[key]
-        if not (ROOT / path).exists():
-            continue
+        assert (ROOT / path).exists(), f"page file missing: {path}"
         app.switch_page(path).run()
         assert not app.exception and not app.error, (login_name, key)
         assert app.title[0].value == title

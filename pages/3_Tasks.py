@@ -11,7 +11,7 @@ VIEWS = {"Assigned to me": "assigned_to_me", "Assigned by me": "assigned_by_me",
          "Escalated to me": "escalated_to_me"}
 
 
-def act(action, *args, **kwargs) -> None:
+def act(action, *args, after=None, **kwargs) -> None:
     """Run a task action; rerun on success, show the message if refused."""
     try:
         result = action(*args, **kwargs)
@@ -19,7 +19,14 @@ def act(action, *args, **kwargs) -> None:
         st.error(str(error))
         return
     st.session_state["task_message"] = f"Task {result['task_id']}: {result['status']}."
+    if after:
+        after()
     st.rerun()
+
+
+def new_assign_form() -> None:
+    """Give the assign form new widget keys, so it comes back empty."""
+    st.session_state["assign_round"] = st.session_state.get("assign_round", 0) + 1
 
 
 def assign_form(user: dict) -> None:
@@ -28,14 +35,15 @@ def assign_form(user: dict) -> None:
     if not people:
         return
     st.subheader("Assign a task")
+    round_ = st.session_state.get("assign_round", 0)  # changes only after a successful assign
     with st.form("assign"):
-        title = st.text_input("Title")
-        detail = st.text_area("Detail")
-        owner = st.selectbox("Owner", list(people), index=None,
+        title = st.text_input("Title", key=f"title_{round_}")
+        detail = st.text_area("Detail", key=f"detail_{round_}")
+        owner = st.selectbox("Owner", list(people), index=None, key=f"owner_{round_}",
                              format_func=lambda c: f"{people[c]['persona_name']} ({c})")
         left, right = st.columns(2)
-        due_date = left.date_input("Due date", value=clock.now_dt().date())
-        due_time = right.time_input("Due time", value=None)
+        due_date = left.date_input("Due date", value=clock.now_dt().date(), key=f"date_{round_}")
+        due_time = right.time_input("Due time", value=None, key=f"time_{round_}")
         if not st.form_submit_button("Assign"):
             return
     if owner is None:
@@ -45,7 +53,8 @@ def assign_form(user: dict) -> None:
         st.error("Choose a due date and time.")
         return
     due = f"{datetime.combine(due_date, due_time):%Y-%m-%d %H:%M:%S}"
-    act(tasks.create_task, user["persona_code"], owner, title, due, detail or None)
+    act(tasks.create_task, user["persona_code"], owner, title, due, detail or None,
+        after=new_assign_form)
 
 
 def task_actions(user: dict, task: dict, view: str) -> None:

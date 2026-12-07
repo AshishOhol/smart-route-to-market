@@ -66,7 +66,7 @@ def pending_plan(user: dict, plan: dict) -> None:
     """One plan waiting for this user."""
     key = plan["plan_header_id"]
     title = (f"{plan['dsr_name']} ({plan['dsr_code']}) · {plan['total_outlets']} outlets, "
-             f"{plan['carry_outlets']} carry-overs")
+             f"{plan['carry_outlets']} carry-overs · plan for {plan['plan_date']}")
     if plan["escalated_to"]:
         title += f" · escalated to {plan['escalated_to']}"
     with st.expander(title, expanded=True):

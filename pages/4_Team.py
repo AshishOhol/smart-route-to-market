@@ -5,8 +5,8 @@ from core import auth, ui
 from engine import team, visits
 from engine.errors import ContractError
 
-WIDTHS = [2.5, 1.3, 0.9, 1, 1, 1.1, 1.3, 0.8, 1.6, 1, 1.2]
-HEADINGS = ["Person", "Checklist", "66% met", "Market day", "Invalid", "Genuine",
+WIDTHS = [2.5, 1, 1.3, 0.9, 1, 1, 1.1, 1.3, 0.8, 1.6, 1, 1.2]
+HEADINGS = ["Person", "Day", "Checklist", "66% met", "Market day", "Invalid", "Genuine",
             "Plan", "Tasks", "Escalations", "", ""]
 
 
@@ -26,22 +26,22 @@ def team_row(user: dict, row: dict) -> None:
     cells = st.columns(WIDTHS, vertical_alignment="center")
     pct = None if row["checklist_pct"] is None else f"{row['checklist_pct']:.0%}"
     genuine = None if row["planned"] is None else f"{row['genuine_visits']}/{row['planned']}"
-    values = [f"{row['persona_name']} ({code}, {row['role']})", shown(pct),
+    values = [f"{row['persona_name']} ({code}, {row['role']})", shown(row["day_status"]), shown(pct),
               yes_no(row["target_met"]), yes_no(row["market_day"]),
               shown(row["invalid_visits"]), shown(genuine), shown(row["plan_status"]),
               str(row["open_tasks"]), str(row["open_escalations"])]
     for cell, value in zip(cells, values):
         cell.write(value)
-    if cells[9].button("View", key=f"view_{code}"):
+    if cells[10].button("View", key=f"view_{code}"):
         st.session_state["team_view"] = code
-    if cells[10].button("Nudge", key=f"nudge_{code}"):
+    if cells[11].button("Nudge", key=f"nudge_{code}"):
         ui.nudge_dialog(user["persona_code"], code)
 
 
 def day_summary(day: dict) -> str:
-    """One line with the person's visits and plan status."""
+    """One line with the person's attendance, visits and plan status."""
     progress, plan = day["progress"], day["plan"]
-    parts = []
+    parts = [f"Day: {day['attendance']['status']}."] if day["attendance"] else []
     if progress:
         target = progress.get("target", progress.get("min_visits"))
         parts.append(f"Genuine visits: {progress['genuine']} of {target} needed.")
