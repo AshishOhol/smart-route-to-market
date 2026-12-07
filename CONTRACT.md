@@ -180,7 +180,7 @@ Unique: (persona_code, summary_date) – latest wins on refresh.
 - **JOURNEY_PLAN** – visit_status: Open → `Visited` (genuine, with visit_id) or `Missed` with miss_reason `Invalid visit - <reason>` / the skip reason (same convention as the CSV). `Awaiting approval` → Open on approve. Edits add rows with source `Approver add` (new value) and remove rows by setting visit_status `Removed` (new value).
 - **PLAN_HEADER** – plan_status Pending → `Approved` (approved_by, approved_at); reject → `Rejected` (new value). total_outlets / carry_outlets recomputed on edit.
 - **ATTENDANCE_LOG** – close_day fills day_end and hours_worked.
-- **CONFIG_THRESHOLD** – new keys (A2): `DSR_MIN_COMPLETION_PCT=0.66`, `INVALID_VISITS_ESCALATE=2` (R5), `DEMO_NOW=2026-12-10 12:00` (the live demo clock, updated by advance_day/run_job). `EMAIL_ROUTE_TO` currently exists there as a placeholder; the real value is read from secrets.
+- **CONFIG_THRESHOLD** – new keys (A2): `DSR_MIN_COMPLETION_PCT=0.66`, `INVALID_VISITS_ESCALATE=2` (R5), `KPI_TEAM_TARGET_PCT=0.80` (A8: Dashboard target for every role except DSR), `DEMO_NOW=2026-12-10 12:00` (the live demo clock, updated by advance_day/run_job). `EMAIL_ROUTE_TO` currently exists there as a placeholder; the real value is read from secrets.
 
 ---
 
@@ -251,6 +251,23 @@ Month in progress is month-to-date because the data stops at 10 Dec 12:00.
 | visits, genuine, invalid, invalid_pct | |
 | invalid_geofence, invalid_too_short, invalid_mock | counts by reason (one visit can have two reasons, so they may add to more than `invalid`) |
 | avg_duration_min | |
+
+### 2.7 – 2.12 KPI views for the Dashboard (A8, NEW) [sql/04_kpi_views.sql]
+Read-only, no new tables. **Row meaning: `persona_code` is the person whose TEAM the row covers** (a DSR's team is only themselves). Scope them like every other view: `SELECT x.* FROM V_KPI_SUMMARY x JOIN V_SCOPE s ON s.persona_code = x.persona_code WHERE s.viewer_code = ?`. The viewer's own row is `persona_code = viewer` (V_SCOPE always contains the viewer), a direct report is a row with `reports_to = viewer`. A row only aggregates the subtree of its `persona_code`, so a viewer never sees more than their own scope. A DSR sees exactly one row, their own.
+- **Who counts:** adherence, target days, quality and sales cover the **DSRs in scope**. A TSE's own visits are only in the `tse_*` columns of V_KPI_SUMMARY.
+- **Window (V_KPI_SUMMARY, V_KPI_QUALITY): month to date on the demo clock** (`CONFIG_THRESHOLD.DEMO_NOW`, never the laptop clock), **including the partial current day**, the same window as `ai_summary` (`plan_date` from the 1st of the month up to and including today). At 10 Dec 12:00 the 10 Dec plan counts in full as planned while only the morning's visits are done. V_KPI_DAILY has all dates (pick any window), V_KPI_SALES all months (`is_current_month` marks the demo month).
+- Ratios are fractions (0.66 = 66%) and are NULL when the denominator is 0 (zero-plan days, empty teams, zero sales target), so charts must handle null. Leave and absent days are excluded from planned, genuine and the target-day counts. Carry-overs count, Removed rows do not (same `planned` as V_DSR_DAY).
+
+| View | One row per | Columns |
+|---|---|---|
+| **V_KPI_SUMMARY** (2.7) | person, month to date | persona_code, persona_name, role, reports_to, period_start, period_end, dsr_count, **planned**, **genuine_visits**, **adherence_pct** (genuine / planned), working_days (DSR days worked with a plan), days_target_met, days_target_pct, invalid_visits, **target_pct**, **on_target** (adherence_pct >= target_pct, NULL if nothing planned), tse_planned, tse_genuine, tse_working_days, tse_market_days (own visits of the TSEs in scope, same as V_TSE_DAY) |
+| **V_KPI_DAILY** (2.8) | person × date | persona_code, plan_date, dsrs_working, planned, genuine_visits, invalid_visits, completion_pct, dsrs_on_target |
+| **V_KPI_BY_REPORT** (2.9) | person (not GT) | persona_code, persona_name, role, reports_to, planned, genuine_visits, adherence_pct, working_days, days_target_met, days_target_pct, invalid_visits, target_pct, on_target. Same numbers as V_KPI_SUMMARY; for ranking bars use `reports_to = viewer` |
+| **V_KPI_SALES** (2.10) | person × month | persona_code, persona_name, role, reports_to, month_start, is_current_month, ordered_value, invoiced_value, target_value, achievement_pct (invoiced / target), bills, target_bills, billed_outlets, target_billed_outlets (sums over the DSRs in scope) |
+| **V_KPI_QUALITY** (2.11) | person, month to date | persona_code, persona_name, role, reports_to, period_start, period_end, visits, genuine, invalid, invalid_pct, invalid_geofence, invalid_mock, invalid_too_short (reasons can overlap) |
+| **V_KPI_OPEN** (2.12) | person, now | persona_code, persona_name, role, reports_to, open_escalations (subject in scope, status Open), pending_plans (plan Pending), open_tasks (assigned to someone in scope, not Done), unchecked_items (today's checklist items still Open) |
+
+**Targets:** `target_pct` is the existing `DSR_MIN_COMPLETION_PCT` (0.66) on a DSR's own row and the new **`KPI_TEAM_TARGET_PCT` (0.80, one cell in CONFIG_THRESHOLD)** on every other role's row (built-in fallback 0.80 if the key is missing). `invalid_visits` in V_KPI_SUMMARY comes from V_DSR_DAY, V_KPI_QUALITY's `invalid` from V_VISIT_QUALITY (equal on the current data, they could differ only for a visit on a day with no plan and no attendance row). **Cost** (GT001, DuckDB, 30 runs): SUMMARY 44 ms, BY_REPORT 39 ms, DAILY 24 ms, SALES 22 ms, QUALITY 16 ms, OPEN 13 ms, all six 155 ms. V_KPI_BY_REPORT recomputes V_KPI_SUMMARY, so a page that already loaded SUMMARY can derive the ranking from it (`reports_to = viewer`) and skip that query. **AI text-to-SQL** may use V_KPI_SUMMARY, V_KPI_BY_REPORT and V_KPI_OPEN (same V_SCOPE wrapping, safe because of the row meaning above); DAILY, SALES and QUALITY are not offered to the model (they overlap V_DSR_DAY, V_SALES_MTD, V_VISIT_QUALITY).
 
 ---
 
@@ -461,7 +478,7 @@ ai_summary("GT001") -> {"bullets":["DS008 had 28% invalid visits in December, in
   "generated_at":"2026-12-10 12:00:00","cached":true,"fallback":false,"notice":null}
 ```
 `numbers` also has `period`, `dsr_target_pct`, `team` and `tses`. **A7c (NEW) keys `fallback` (bool) and `notice` (str or null):** `fallback` is true for the template summary, with `notice` = "Auto-generated from data, AI summary unavailable."; `notice` is also set when a refresh failed and the saved summary is shown. The page shows the notice and keeps the numbers table visible. Other errors (`NotAllowed`, `NotFound`) still raise.
-**`ai_ask(viewer_code, question) -> dict`** [ai/ask.py] – router: numbers → text-to-SQL on the six views only, wrapped with V_SCOPE for the viewer, read-only, `LIMIT 200`; rules → RAG over `docs/policies/*.md` (top-3 chunks). Logs every call to CHAT_LOG. LLM or SQL failure → `AIError`.
+**`ai_ask(viewer_code, question) -> dict`** [ai/ask.py] – router: numbers → text-to-SQL on the views only (the six of Part 2.1–2.6 plus, A8, V_KPI_SUMMARY, V_KPI_BY_REPORT, V_KPI_OPEN), wrapped with V_SCOPE for the viewer, read-only, `LIMIT 200`; rules → RAG over `docs/policies/*.md` (top-3 chunks). Logs every call to CHAT_LOG. LLM or SQL failure → `AIError`.
 ```
 ai_ask("AS003","How many outlets did DS005 not visit on 3 Dec?") ->
 {"answer":"DS005 did not visit 13 planned outlets on 3 Dec.","table":[{"persona_code":"DS005","not_visited":13}],

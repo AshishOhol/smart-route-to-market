@@ -1,4 +1,4 @@
-"""Apply sql/02_app_tables.sql and sql/03_views.sql through core.db (A2).
+"""Apply sql/02_app_tables.sql, 03_views.sql and 04_kpi_views.sql through core.db (A2, A8).
 
 Run:  python -m loader.apply_sql      (safe to run twice)
 """
@@ -8,7 +8,7 @@ from pathlib import Path
 from core import db
 
 SQL_DIR = Path(__file__).resolve().parent.parent / "sql"
-FILES = ["02_app_tables.sql", "03_views.sql"]
+FILES = ["02_app_tables.sql", "03_views.sql", "04_kpi_views.sql"]
 
 
 def split_statements(text: str) -> list:
