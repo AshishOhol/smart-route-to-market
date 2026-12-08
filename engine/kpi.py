@@ -248,3 +248,49 @@ def behind_pace(viewer_code: str, at=None, persona_code=None) -> list:
                         "expected_genuine": round(expected_genuine(r["target"], when), 1),
                         "first_check_in": r["first_check_in"], "as_of": clock.now()})
     return out
+
+
+# ---------------------------------------------------------------- A10c: leave counts, sales by person, beats
+def attendance_counts(viewer_code: str, whole_window=False, persona_codes=None) -> list:
+    """Absent / leave / late-start days of the DSRs and TSEs in scope up to the demo date (this month, or the whole window).
+
+    The viewer is left out when somebody else is in scope. `persona_codes` keeps only those people (viewer allowed).
+    """
+    _person(viewer_code)
+    where, params = "s.viewer_code = ? AND x.att_date <= CAST(? AS DATE)", [viewer_code, clock.today()]
+    if not whole_window:
+        where += " AND x.att_date >= CAST(? AS DATE)"
+        params.append(clock.today()[:8] + "01")
+    rows = fetch(
+        "SELECT x.persona_code, x.persona_name, x.role, CAST(SUM(CASE WHEN x.status = 'Absent' THEN 1 ELSE 0 END) AS INTEGER) AS absent_days, "
+        "CAST(SUM(CASE WHEN x.status = 'Leave' THEN 1 ELSE 0 END) AS INTEGER) AS leave_days, "
+        "CAST(SUM(CASE WHEN x.late_start THEN 1 ELSE 0 END) AS INTEGER) AS late_days, MIN(x.att_date) AS first_date "
+        f"FROM APP.V_KPI_ATTENDANCE x JOIN APP.V_SCOPE s ON s.persona_code = x.persona_code WHERE {where} "
+        f"GROUP BY x.persona_code, x.persona_name, x.role ORDER BY MIN({ROLE_ORDER}), x.persona_code", params)
+    if persona_codes is not None:
+        return [r for r in rows if r["persona_code"] in set(persona_codes)]
+    others = [r for r in rows if r["persona_code"] != viewer_code]
+    return others or rows
+
+
+def sales_by_person(viewer_code: str, who="dsr") -> list:
+    """This month's sales per person in scope: who='dsr' (the DSRs), 'reports' (the viewer's direct reports) or 'all'.
+
+    Row of a manager = the team's totals. Values: ordered_value, invoiced_value, target_value, achievement_pct (a fraction), bills.
+    """
+    _person(viewer_code)
+    extra = {"dsr": " AND x.role = 'DSR'", "reports": " AND x.reports_to = ?", "all": ""}[who]
+    params = [viewer_code] + ([viewer_code] if who == "reports" else [])
+    return fetch(
+        "SELECT x.persona_code, x.persona_name, x.role, x.reports_to, x.ordered_value, x.invoiced_value, x.target_value, "
+        "x.achievement_pct, x.bills, x.billed_outlets FROM APP.V_KPI_SALES x JOIN APP.V_SCOPE s ON s.persona_code = x.persona_code "
+        f"WHERE s.viewer_code = ? AND x.is_current_month{extra} ORDER BY x.invoiced_value DESC, x.persona_code", params)
+
+
+def area_rows(viewer_code: str) -> list:
+    """Beats of the DSRs in scope (V_KPI_AREA): code, name, locality, area, weekday, owner DSR, TSE, planned outlets."""
+    _person(viewer_code)
+    return fetch(
+        "SELECT x.persona_code, x.persona_name, x.tse_code, x.tse_name, x.beat_code, x.beat_name, x.locality, x.area, "
+        "x.weekday_iso, x.weekday_name, x.planned_outlets FROM APP.V_KPI_AREA x JOIN APP.V_SCOPE s ON s.persona_code = x.persona_code "
+        "WHERE s.viewer_code = ? ORDER BY x.persona_code, x.weekday_iso, x.beat_code", [viewer_code])

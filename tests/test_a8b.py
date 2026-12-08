@@ -434,7 +434,7 @@ def test_the_ai_schema_text_has_the_score_columns_for_two_views_only(kp):
         assert "legacy" in lines[view].lower()
     assert "score_pct" not in lines["V_KPI_OPEN"]
     assert ask.VIEWS == ["V_DSR_DAY", "V_TSE_DAY", "V_TEAM_CHECKLIST", "V_SALES_MTD", "V_VISIT_QUALITY", "V_KPI_SUMMARY",
-                         "V_KPI_BY_REPORT", "V_KPI_OPEN", "V_SCOPE"]
+                         "V_KPI_BY_REPORT", "V_KPI_OPEN", "V_KPI_AREA", "V_SCOPE"]        # A10c adds V_KPI_AREA
     ask.validate_sql("SELECT persona_code, score_pct FROM V_KPI_SUMMARY")
     for view in ("V_KPI_TODAY", "V_KPI_ATTENDANCE", "V_KPI_ESCALATIONS", "V_KPI_ATTENDANCE_MTD", "V_KPI_ESCALATION_COUNTS"):
         with pytest.raises(Exception):

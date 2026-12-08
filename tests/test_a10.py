@@ -214,14 +214,16 @@ BY_INTENT = {
     "visits_today": "how many visits today", "present_today": "how many are working today",
     "pending_plans": "which plans are waiting for approval", "open_tasks": "what are my open tasks",
     "what_today": "what should I do today", "invalid_visits": "who has invalid visits", "sales": "show me the sales",
-    "market_day": "how many market days did the TSEs have", "team_size": "how many DSRs do I have"}
+    "market_day": "how many market days did the TSEs have", "team_size": "how many DSRs do I have",
+    "leave_ranking": "who took the most leaves"}                                   # A10c
 VIEWERS = ["GT001", "CH002", "TS003", "DS006"]
 
 
 def test_there_are_about_26_intents_with_phrases_and_a_question_each():
     assert len(intents.INTENTS) >= 25
-    assert {i.name for i in intents.INTENTS} - {"person"} == set(BY_INTENT)        # A10b adds the person intent
-    assert all(i.doc and (i.patterns or i.name == "person") for i in intents.INTENTS) and len({i.name for i in intents.INTENTS}) == len(intents.INTENTS)
+    own_function = {"person", "area", "compare"}                                    # answered by their own functions, no trigger phrases
+    assert {i.name for i in intents.INTENTS} - own_function == set(BY_INTENT)
+    assert all(i.doc and (i.patterns or i.name in own_function) for i in intents.INTENTS) and len({i.name for i in intents.INTENTS}) == len(intents.INTENTS)
 
 
 @pytest.mark.parametrize("name", sorted(BY_INTENT))
@@ -339,7 +341,25 @@ def check_present(v, res):
     assert res["table"][0]["dsrs_working"] == t["dsrs_working"] and res["table"][0]["dsrs_absent"] == t["dsrs_absent"]
 
 
+def check_leave_ranking(v, res):
+    rows = kpi.attendance_counts(v)
+    month = {r["persona_code"]: r["leave_days"] for r in rows}
+    assert {r["persona_code"]: r["leave_days_this_month"] for r in res["table"]} == month
+    top = max(month.values())
+    if len(month) == 1:
+        assert f": {top} leave day" in res["answer"]
+    elif top == 0:
+        assert "Nobody has any leave days this month" in res["answer"]
+    else:
+        assert f"with {top}" in res["answer"] and all(p in res["answer"] for p, n in month.items() if n == top)
+
+
 def check_sales(v, res):
+    inv = {r["persona_code"]: round(float(r["invoiced_value"])) for r in fetch(
+        "SELECT persona_code, invoiced_value FROM APP.V_SALES_MTD WHERE month_start = DATE '2026-12-01' AND achievement_pct IS NOT NULL "
+        "AND persona_code IN (SELECT persona_code FROM APP.V_SCOPE WHERE viewer_code = ?)", [v])}
+    assert {r["persona_code"]: r["invoiced_value"] for r in res["table"]} == inv                  # A10c: sales numbers, not only scores
+    assert [r["invoiced_value"] for r in res["table"]] == sorted(inv.values(), reverse=True)
     exp = {r["persona_code"]: round(100 * float(r["achievement_pct"])) for r in fetch(
         "SELECT persona_code, achievement_pct FROM APP.V_SALES_MTD WHERE month_start = DATE '2026-12-01' AND achievement_pct IS NOT NULL "
         "AND persona_code IN (SELECT persona_code FROM APP.V_SCOPE WHERE viewer_code = ?)", [v])}
@@ -354,7 +374,7 @@ CHECKS = {"team_status": check_team_status, "missed_target": check_missed, "behi
           "best": check_best, "below_target": check_below, "absent": check_absent, "leave": check_leave, "late": check_late,
           "visits_today": check_visits, "target_gap_today": check_gap, "score_trend": check_trend,
           "open_escalations": check_open_esc, "not_checked_in": check_not_checked_in, "completion": check_completion,
-          "present_today": check_present, "sales": check_sales, "team_size": check_team_size}
+          "present_today": check_present, "sales": check_sales, "team_size": check_team_size, "leave_ranking": check_leave_ranking}
 NO_TEAM_ONLY = {i.name for i in intents.INTENTS if i.needs_team}
 
 
@@ -508,11 +528,16 @@ def test_windows_and_topics_the_intents_do_not_cover_go_to_sql(q):
 
 
 def test_sales_most_lists_the_highest_first(test_db):
+    """A10c: sales questions are ranked by the sales numbers (invoiced value), not by the achievement score."""
     top = intents.answer(intents.match("who sold the most"), "GT001", "who sold the most")
-    low = intents.answer(intents.match("show me the sales"), "GT001", "show me the sales")
-    assert top["table"][0]["achievement_pct"] == max(r["achievement_pct"] for r in top["table"])
-    assert low["table"][0]["achievement_pct"] == min(r["achievement_pct"] for r in low["table"])
-    assert top["answer"].split("; ")[1].startswith("highest")
+    least = intents.answer(intents.match("who sold the least"), "GT001", "who sold the least")
+    by_target = intents.answer(intents.match("which DSR has the best sales achievement"), "GT001", "which DSR has the best sales achievement")
+    assert top["table"][0]["invoiced_value"] == max(r["invoiced_value"] for r in top["table"])
+    assert least["table"][0]["invoiced_value"] == min(r["invoiced_value"] for r in least["table"])
+    assert top["answer"].startswith("Highest invoiced value this month: ") and least["answer"].startswith("Lowest invoiced value")
+    assert f"{top['table'][0]['invoiced_value']:,}" in top["answer"] and "%" not in top["answer"]          # a rupee number, not a score
+    assert by_target["table"][0]["achievement_pct"] == max(r["achievement_pct"] for r in by_target["table"])
+    assert by_target["answer"].startswith("Highest sales against target")
 
 
 def test_how_far_from_target_is_an_intent_but_how_far_from_the_shop_is_a_rule():

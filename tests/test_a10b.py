@@ -116,14 +116,22 @@ def test_every_suggestion_the_ranking_can_return_really_answers(test_db, counted
     for cand in suggest.candidates():
         if not suggest._allowed(cand, role):
             continue
-        examples = [suggest._person_example(viewer, role)] if cand.name == "person" else cand.examples
-        assert examples, cand.name
+        examples = suggest.examples(cand, viewer, role)
+        assert examples or cand.name == "compare", cand.name                       # compare needs two people in scope
         for text in examples:
             checked += 1
             if cand.name.startswith("rule:"):
                 res = rag.answer(text)
                 assert res["confident"] and res["source"] and not res["llm_used"] and res["answer"], text      # fast path, no LLM
                 assert counted == [], text
+            elif cand.name == "area":
+                res = intents.area_answer(text, viewer)
+                assert res and "missing" not in res and res["table"] and res["source"] == "intent:area", text
+                assert {r["persona_code"] for r in res["table"]} <= scope(viewer), text
+            elif cand.name == "compare":
+                kind, codes = intents.compare_match(text, viewer)
+                assert kind == "found" and set(codes) <= scope(viewer), text
+                assert intents.compare_answer(viewer, codes)["table"], text
             elif cand.name == "person":
                 kind, code = intents.person_match(text, viewer)
                 assert kind == "found" and code in scope(viewer), text
@@ -234,7 +242,7 @@ def test_how_many_outlets_gets_the_no_answer_text_and_the_outlet_note(fresh_db, 
 def test_the_allowed_views_hold_no_outlet_count():
     import re
     words = set(re.findall(r"\b\w*outlet\w*\b", ask.SCHEMA))
-    assert words - {"outlets"} == {"billed_outlets", "target_billed_outlets"}      # outlets billed, not a count of outlets
+    assert words - {"outlets"} == {"billed_outlets", "target_billed_outlets", "planned_outlets"}     # billed / planned per beat, no count of outlets
 
 
 def test_a_who_which_question_needs_a_confident_passage_with_its_own_topic_words(fresh_db, monkeypatch):

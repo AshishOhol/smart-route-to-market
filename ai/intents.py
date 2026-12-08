@@ -4,8 +4,10 @@ No LLM and no text-to-SQL: every intent calls engine/kpi.py or reads an allowed 
 equal the dashboard and are scoped to the viewer. Questions that name a person code, a date, a month or a number are
 left to the text-to-SQL path; definition questions ("what is a ...", "why is my ...") are left to the rule book.
 """
+import difflib
 import re
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Callable
 
 from engine import clock, kpi
@@ -368,22 +370,6 @@ def invalid_visits(viewer, q):
             f"{top['invalid_visits']} of {top['visits']} visits."), rows[:8]
 
 
-def sales(viewer, q):
-    rows = fetch(
-        "SELECT m.persona_code, sc.persona_name, m.invoiced_value, m.target_value, m.achievement_pct FROM APP.V_SALES_MTD m "
-        "JOIN APP.V_SCOPE sc ON sc.persona_code = m.persona_code WHERE sc.viewer_code = ? AND m.month_start = CAST(? AS DATE) "
-        "AND m.achievement_pct IS NOT NULL ORDER BY m.achievement_pct, m.persona_code", [viewer, clock.today()[:8] + "01"])
-    if not rows:
-        return "There are no sales targets in your team this month.", []
-    for r in rows:
-        r["achievement_pct"] = round(100 * float(r["achievement_pct"]))
-    most = bool(re.search(r"\b(most|top|best|highest)\b", q))
-    rows = rows[::-1] if most else rows
-    first = rows[0]
-    return (f"Sales achievement this month for {len(rows)} DSRs; {'highest' if most else 'lowest'} {first['persona_code']} "
-            f"({first['persona_name']}) at {first['achievement_pct']}%."), rows
-
-
 def market_day(viewer, q):
     rows = fetch(
         "SELECT t.persona_code, sc.persona_name, CAST(SUM(CASE WHEN t.market_day THEN 1 ELSE 0 END) AS INTEGER) AS market_days, "
@@ -520,6 +506,397 @@ def _person_unreachable(viewer, q):
     raise AssertionError("the person intent is answered by person_answer")
 
 
+# ---------------------------------------------------------------- helpers for A10c: people, windows, dates
+MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+DAY_NAMES = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+SELF_WORDS = {"i", "me", "my", "mine", "myself"}
+
+
+def _low(question: str) -> str:
+    return " ".join(question.lower().replace("?", " ").replace("'s", " ").replace("'", "").replace(",", " ").split())
+
+
+def _dm(day: str) -> str:
+    """'2026-12-01' -> '1 Dec'."""
+    d = datetime.strptime(day[:10], "%Y-%m-%d")
+    return f"{d.day} {d:%b}"
+
+
+def resolve_people(low: str, viewer: str) -> dict:
+    """People named in a lower-case question: codes and first/last names inside the viewer's team.
+
+    {codes: [in-scope codes in order], outside: n codes not in the team, ambiguous: [[codes]], rest: words left over}.
+    """
+    people = _scope_people(viewer)
+    by_code = {p["persona_code"].lower(): p["persona_code"] for p in people}
+    codes = re.findall(PERSON_CODE, low)
+    found = [by_code[c] for c in dict.fromkeys(codes) if c in by_code]
+    outside = len({c for c in codes if c not in by_code})
+    rest, ambiguous = re.sub(PERSON_CODE, " ", low), []
+    for word in dict.fromkeys(re.findall(r"[a-z]{3,}", rest)):
+        if word in PERSON_FILLER or word in NOT_NAMES:
+            continue
+        owners = [p["persona_code"] for p in people if word in re.findall(r"[a-z]{3,}", p["persona_name"].lower())]
+        if not owners:
+            continue
+        rest = re.sub(rf"\b{word}\b", " ", rest)
+        if len(owners) == 1:
+            found.append(owners[0]) if owners[0] not in found else None
+        else:
+            ambiguous.append(owners)
+    return {"codes": found, "outside": outside, "ambiguous": ambiguous, "rest": re.findall(r"[a-z0-9]+", rest)}
+
+
+# ---------------------------------------------------------------- no future leave data
+NO_FUTURE_LEAVE = ("There is no future leave data: leave and absence are only recorded up to the demo date ({today}), so I "
+                   "can't say who will be on leave or absent on a later day. Ask about today or a day that has passed.")
+OFF_WORDS = r"\b(leaves?|holidays?|absen\w*|bunk\w*|vacation|time off|days? off|off tomorrow|off next|no[- ]shows?)\b"
+FUTURE_WORDS = (r"\b(tomorrow|tomorow|tommorow|tmrw|tomoro|day after|upcoming|next (week|month|few days|monday|tuesday|wednesday|"
+                r"thursday|friday|saturday|sunday)|coming (week|month|days|monday|tuesday|wednesday|thursday|friday)|"
+                r"later this (week|month)|this weekend|who will|will be (on leave|absent|off)|will (take|go on) leave)\b")
+
+
+def _future_date(low: str) -> bool:
+    """True when the question names a day after the demo date ('15 dec', 'dec 15', '2026-12-15')."""
+    today = clock.today()
+    now = datetime.strptime(today, "%Y-%m-%d")
+    for m in re.finditer(rf"\b(\d{{1,2}})(?:st|nd|rd|th)? (?:of )?({'|'.join(MONTHS)})[a-z]*\b|\b({'|'.join(MONTHS)})[a-z]* (\d{{1,2}})\b", low):
+        day, mon = (m.group(1), m.group(2)) if m.group(1) else (m.group(4), m.group(3))
+        try:
+            if datetime(now.year, MONTHS.index(mon) + 1, int(day)) > now:
+                return True
+        except ValueError:
+            continue
+    return any(d > today for d in re.findall(r"\b20\d\d-\d\d-\d\d\b", low))
+
+
+def future_leave(question: str) -> bool:
+    """True for a leave/absence question about tomorrow or any later day (not for a rule question like 'can I take leave tomorrow')."""
+    low = _low(question)
+    if any(re.search(p, low) for p in RULE_LEAD) or re.search(r"\btarget\b", low) or not re.search(OFF_WORDS, low):
+        return False
+    return bool(re.search(FUTURE_WORDS, low) or _future_date(low))
+
+
+def future_leave_text() -> str:
+    return NO_FUTURE_LEAVE.format(today=_dm(clock.today()) + " " + clock.today()[:4])
+
+
+# ---------------------------------------------------------------- most / least leave, absence, late starts
+MORE = r"most|highest|maximum|max|top|biggest|largest|worst|frequent\w*|habitual\w*|repeat\w*|regular\w*|chronic"
+LESS = r"fewest|least|lowest|minimum|smallest"
+OFF_NOUN = r"leaves?|holidays?|absen\w+|bunk\w*|skipp?\w* (?:work|office|days?)|time off|days? off|off days|late(?: starts?)?|no[- ]shows?|truant\w*"
+ALL_TIME = r"\b(overall|in total|all time|ever|since|till date|to date|altogether|entire|whole|so far)\b"
+OFF_LABEL = {"leave": "leave days", "absent": "absent days", "late": "late starts", "both": "days off (leave plus absent)"}
+
+
+def _off_kind(q: str) -> str:
+    leave_w = re.search(r"\b(leaves?|holidays?|time off|days? off|off days|vacation)\b", q)
+    absent_w = re.search(r"\b(absen\w+|bunk\w*|no[- ]shows?|truant\w*|skipp?\w* (work|office|days?))\b", q)
+    if re.search(r"\blate\b", q) and not (leave_w or absent_w):
+        return "late"
+    return "both" if leave_w and absent_w else ("absent" if absent_w else "leave")
+
+
+def _off_value(row: dict, kind: str) -> int:
+    return row["leave_days"] + row["absent_days"] if kind == "both" else row[{"leave": "leave_days", "absent": "absent_days", "late": "late_days"}[kind]]
+
+
+def _who(rows: list) -> str:
+    names = [f"{r['persona_code']} ({r['persona_name']})" for r in rows[:5]]
+    return ", ".join(names) + (f" and {len(rows) - 5} more" if len(rows) > 5 else "")
+
+
+def _leaders(rows: list, kind: str, least: bool):
+    """(people tied at the top or bottom, their value); ([], None) when nobody is listed."""
+    if not rows:
+        return [], None
+    best = (min if least else max)(_off_value(r, kind) for r in rows)
+    return [r for r in rows if _off_value(r, kind) == best], best
+
+
+def leave_ranking(viewer, q):
+    kind, least = _off_kind(q), bool(re.search(rf"\b({LESS})\b", q))
+    month, whole = kpi.attendance_counts(viewer), kpi.attendance_counts(viewer, whole_window=True)
+    if not month:
+        return NO_TEAM, []
+    label, today = OFF_LABEL[kind], clock.today()
+    since = min(str(r["first_date"]) for r in whole)[:10]
+    this_month = f"this month ({_dm(today[:8] + '01')} to {_dm(today)})"
+    in_all = f"since {_dm(since)} (up to {_dm(today)})"
+    all_time = bool(re.search(ALL_TIME, q)) and "this month" not in q
+    rows, window = (whole, in_all) if all_time else (month, this_month)
+    top, best = _leaders(rows, kind, least)
+    word = "Fewest" if least else "Most"
+    if len(rows) == 1:
+        text = f"{_who(rows)}: {best} {label} {window}."
+    elif best == 0 and not least:
+        text = f"Nobody has any {label} {window}."
+    else:
+        text = f"{word} {label} {window}: {_who(top)} with {best}" + (" each." if len(top) > 1 else ".")
+    if not all_time and len(rows) > 1:                    # the whole window too, when its answer differs
+        top_all, best_all = _leaders(whole, kind, least)
+        if {r["persona_code"] for r in top_all} != {r["persona_code"] for r in top} or best_all != best:
+            text += f" {word} {label} {in_all}: {_who(top_all)} with {best_all}" + (" each." if len(top_all) > 1 else ".")
+    month_by = {r["persona_code"]: r for r in month}
+    name = {"leave": "leave_days", "absent": "absent_days", "late": "late_days", "both": "days_off"}[kind]
+    table = [{"persona_code": r["persona_code"], "persona_name": r["persona_name"], "role": r["role"],
+              f"{name}_this_month": _off_value(month_by[r["persona_code"]], kind) if r["persona_code"] in month_by else 0,
+              f"{name}_since_start": _off_value(r, kind)} for r in whole]
+    table.sort(key=lambda r: (r[f"{name}_this_month"] if not all_time else r[f"{name}_since_start"]) * (1 if least else -1))
+    return text, table
+
+
+# ---------------------------------------------------------------- sales: ranked by sales numbers, not by score
+def _money(v) -> str:
+    return f"{round(float(v or 0)):,}"
+
+
+def sales(viewer, q):
+    team = bool(re.search(r"\b(clusters?|regions?|zones?|teams?|asms?|tses?|rsms?)\b", q)) and _role(viewer) not in ("DSR", "TSE")
+    rows = (kpi.sales_by_person(viewer, "reports") if team else []) or kpi.sales_by_person(viewer, "dsr")
+    rows = [r for r in rows if r["achievement_pct"] is not None]
+    if not rows:
+        return "There are no sales targets in your team this month.", []
+    pct = bool(re.search(r"achiev|attain|target|percent|%|\bvs\b|against", q))
+    key = "achievement_pct" if pct else ("ordered_value" if re.search(r"\borders?\b|\bordered\b", q) else "invoiced_value")
+    least = bool(re.search(rf"\b({LESS}|lowest|worst|weakest|bottom|poorest)\b", q))
+    rows.sort(key=lambda r: (float(r[key]), r["persona_code"]) if least else (-float(r[key]), r["persona_code"]))
+    table = [{"persona_code": r["persona_code"], "persona_name": r["persona_name"], "role": r["role"],
+              "invoiced_value": round(float(r["invoiced_value"])), "ordered_value": round(float(r["ordered_value"])),
+              "target_value": round(float(r["target_value"])), "achievement_pct": round(100 * float(r["achievement_pct"])),
+              "bills": int(r["bills"])} for r in rows]
+    show = (lambda r: f"{r['achievement_pct']}% of target") if pct else (lambda r: _money(r[key]))
+    label = {"achievement_pct": "sales against target", "ordered_value": "order value", "invoiced_value": "invoiced value"}[key]
+    if len(table) == 1 and table[0]["persona_code"] == viewer:
+        r = table[0]
+        return (f"Your invoiced value this month is {_money(r['invoiced_value'])} against a target of {_money(r['target_value'])} "
+                f"({r['achievement_pct']}% of target), {r['bills']} bills."), table
+    ranked = bool(re.search(rf"\b({MORE}|{LESS}|best|lowest|worst|weakest|bottom|poorest|sold|seller|sellers|rank\w*)\b", q))
+    head = "Lowest" if least else "Highest"
+    k = 3 if ranked else min(5, len(table))
+    noun = "people" if any(r["role"] != "DSR" for r in table) else "DSRs"
+    text = (f"{head} {label} this month: " + "; ".join(f"{r['persona_code']} ({r['persona_name']}) {show(r)}" for r in table[:k]) + "."
+            + (f" {len(table)} {noun} in all." if len(table) > k else ""))
+    total, target = sum(r["invoiced_value"] for r in table), sum(r["target_value"] for r in table)
+    if key != "achievement_pct" and not ranked:
+        text += f" Together {_money(total)} invoiced against a target of {_money(target)}."
+    return text, table
+
+
+# ---------------------------------------------------------------- two or more named people (compare)
+COMPARE = (r"\bcompare\b|\bcomparison\b|\bversus\b|\bvs\b|difference between|who('s| is) (doing )?better|\bbetter than\b|"
+           r"\bor\b.*\b(better|best|worse|worst)\b")
+
+
+def compare_match(question: str, viewer: str):
+    """('found', [codes]) | ('missing', None) | ('ambiguous', [codes]) | None: a compare question naming two or more people."""
+    low = _low(question)
+    if not re.search(COMPARE, low) or re.search(SPECIFIC_MONTH, low) or re.search(r"\d", re.sub(PERSON_CODE, " ", low)):
+        return None
+    r = resolve_people(low, viewer)
+    named = len(r["codes"]) + r["outside"] + len(r["ambiguous"])
+    if named < 2:
+        return None
+    if r["outside"]:
+        return ("missing", None)
+    if r["ambiguous"]:
+        return ("ambiguous", sorted({c for group in r["ambiguous"] for c in group}))
+    return ("found", r["codes"][:4])
+
+
+def _better(values: list, codes: list, high=True) -> str:
+    """' (DS007 higher)' for the best of the numbers, ' (level)' when tied or missing."""
+    nums = [v for v in values if v is not None]
+    if len(nums) < 2 or len(set(nums)) == 1:
+        return ""
+    best = (max if high else min)(nums)
+    return f" ({codes[values.index(best)]} {'higher' if high else 'lower'})"
+
+
+def compare_answer(viewer: str, codes: list) -> dict:
+    """Score, completion, sales, absence and invalid visits of two to four people side by side, from kpi.py."""
+    summ = {c: kpi.kpi_summary(viewer, c) for c in codes}
+    sales_by = {r["persona_code"]: r for r in kpi.sales_by_person(viewer, "all")}
+    att = {r["persona_code"]: r for r in kpi.attendance_counts(viewer, persona_codes=codes)}
+    inv = lambda c: None if sales_by.get(c) is None else round(float(sales_by[c]["invoiced_value"]))
+    ach = lambda c: None if sales_by.get(c) is None or sales_by[c]["achievement_pct"] is None else round(100 * float(sales_by[c]["achievement_pct"]))
+    items = [("score %", [_pc(summ[c]["score_pct"]) for c in codes], True),
+             ("visit completion %", [_pc(summ[c]["completion_done_pct"]) for c in codes], True),
+             ("invoiced value", [inv(c) for c in codes], True), ("sales against target %", [ach(c) for c in codes], True),
+             ("absent days this month", [att[c]["absent_days"] if c in att else None for c in codes], False),
+             ("leave days this month", [att[c]["leave_days"] if c in att else None for c in codes], None),
+             ("late starts this month", [att[c]["late_days"] if c in att else None for c in codes], False),
+             ("invalid visits this month", [summ[c]["invalid_visits"] for c in codes], False)]
+    shown = lambda v: "n/a" if v is None else (_money(v) if isinstance(v, int) and abs(v) >= 1000 else _g(v))
+    parts = [f"{label} " + " vs ".join(shown(v) for v in vals) + ("" if high is None else _better(vals, codes, high))
+             for label, vals, high in items if any(v is not None for v in vals)]
+    title = " vs ".join(f"{c} ({summ[c]['persona_name']})" for c in codes)
+    table = [{"measure": label, **{c: v for c, v in zip(codes, vals)}} for label, vals, _ in items]
+    return {"answer": f"{title}: " + "; ".join(parts) + ".", "table": table, "sql": None, "source": "intent:compare"}
+
+
+# ---------------------------------------------------------------- one person, one fact (leaves taken, late starts, sales)
+FACTS = {"leave": r"\b(leaves?|holidays?|time off|days? off)\b", "absent": r"\b(absen\w+|bunk\w*)\b", "late": r"\blate\b",
+         "sales": r"\b(sales|sold|sell\w*|revenue|invoic\w*|billed|billing)\b"}
+FACT_FILLER = PERSON_FILLER | set("""how many much number count total taken took take taking has have had times days day in all overall so far
+month this since until till date start started starts been was were i me my mine myself""".split())
+
+
+def person_fact_match(question: str, viewer: str):
+    """('found', code, fact) | ('missing', None, None) | None: a question that is only one person plus one fact."""
+    low = _low(question)
+    facts = [f for f, p in FACTS.items() if re.search(p, low)]
+    if len(facts) != 1 or re.search(SPECIFIC_MONTH, low) or re.search(r"\d", re.sub(PERSON_CODE, " ", low)):
+        return None
+    if re.search(rf"\b({MORE}|{LESS})\b", low) or any(re.search(p, low) for p in RULE_LEAD):
+        return None
+    if future_leave(question) or re.search(r"\b(compare|versus|vs|who|which|everyone|anyone|team|all dsrs)\b", low):
+        return None
+    r = resolve_people(low, viewer)
+    named = len(r["codes"]) + r["outside"] + len(r["ambiguous"])
+    me = bool(set(low.split()) & SELF_WORDS)
+    if named > 1 or r["ambiguous"] or (named == 0 and not me):
+        return None
+    left = [w for w in r["rest"] if w not in FACT_FILLER and not re.search(FACTS[facts[0]], w)]
+    if left:
+        return None
+    if r["outside"]:
+        return ("missing", None, None)
+    return ("found", r["codes"][0] if r["codes"] else viewer, facts[0])
+
+
+def _times(n: int, word: str) -> str:
+    return f"{n} {word}" + ("" if n == 1 else "s")
+
+
+def person_fact_answer(viewer: str, code: str, fact: str) -> dict:
+    """'Venkat Swamy (DS007) took 1 leave day this month and 1 since 1 Sep' / sales numbers of one person."""
+    s = kpi.kpi_summary(viewer, code)
+    who = "You" if code == viewer else f"{code} ({s['persona_name']})"
+    today = clock.today()
+    if fact == "sales":
+        r = next((x for x in kpi.sales_by_person(viewer, "all") if x["persona_code"] == code), None)
+        if r is None or r["achievement_pct"] is None:
+            return {"answer": f"{'You have' if who == 'You' else who + ' has'} no sales target or sales this month.", "table": [], "sql": None, "source": "intent:person_fact"}
+        row = {"persona_code": code, "persona_name": s["persona_name"], "invoiced_value": round(float(r["invoiced_value"])),
+               "target_value": round(float(r["target_value"])), "achievement_pct": round(100 * float(r["achievement_pct"])), "bills": int(r["bills"])}
+        head = "Your invoiced value this month is" if who == "You" else f"{who}: invoiced value this month is"
+        return {"answer": (f"{head} {_money(r['invoiced_value'])} against a target of {_money(r['target_value'])} "
+                           f"({row['achievement_pct']}% of target), {row['bills']} bills."), "table": [row], "sql": None, "source": "intent:person_fact"}
+    month = kpi.attendance_counts(viewer, persona_codes=[code])
+    whole = kpi.attendance_counts(viewer, whole_window=True, persona_codes=[code])
+    if not month:
+        return {"answer": f"{who}: attendance is only recorded for DSRs and TSEs.", "table": [], "sql": None, "source": "intent:person_fact"}
+    key = {"leave": "leave_days", "absent": "absent_days", "late": "late_days"}[fact]
+    n, total, since = month[0][key], whole[0][key], _dm(str(whole[0]["first_date"]))
+    phrase = {"leave": lambda k: f"took {_times(k, 'leave day')}", "absent": lambda k: f"{'were' if who == 'You' else 'was'} absent {_times(k, 'day')}",
+              "late": lambda k: f"started late {_times(k, 'time')}"}[fact]
+    text = f"{who} {phrase(n)} this month ({_dm(today[:8] + '01')} to {_dm(today)}) and {total} in all since {since}."
+    row = {"persona_code": code, "persona_name": s["persona_name"], f"{key}_this_month": n, f"{key}_since_start": total}
+    return {"answer": text, "table": [row], "sql": None, "source": "intent:person_fact"}
+
+
+# ---------------------------------------------------------------- areas and beats (V_KPI_AREA)
+NO_AREA = "I can't find that area in your team."
+AREA_TRIGGER = (r"\bcover(s|ed|ing)?\b|\bworking (in|at|on|around)\b|\bareas?\b|\blocalit(y|ies)\b|\bbeats?\b|\bterritor(y|ies)\b|"
+                r"\bwho (handles?|looks after|manages|owns|serves|is responsible for|takes care of|is in charge of)\b|\bpatch\b")
+AREA_BLOCK = (r"\b(plans?|approv\w*|visit\w*|outlets?|shops?|stores?|sales?|sold|sell\w*|invoic\w*|revenue|escalat\w*|tasks?|leaves?|"
+              r"absen\w*|late|scores?|targets?|check\w*|complain\w*|orders?|nudges?|messages?|rules?|geo\w*|performance|performing|best|"
+              r"worst|per|by|each|distributors?|skus?)\b")
+AREA_NOUN = r"\b(beats?|areas?|localit(y|ies)|territor(y|ies))\b"
+AREA_STOP = set("""who whose whom which what is are was were am be been does do did has have had the a an of in on at for to from under over
+within around my me i our us we you your all any every each list show give tell name please can could would should will now currently
+cover covers covered covering working work works area areas locality localities beat beats territory territories handle handles looks
+look after manages manage owns own serves serve responsible takes take care charge patch fall falls come comes belong belongs located
+situated there here team teams dsr dsrs tse tses rep reps person people one anyone someone covers also and or this that these those
+today tomorrow tomorow yesterday week month ones where how many much so far whos""".split()) | set(DAY_NAMES)
+AREA_GENERIC = set("layout road main cross stage nagar beat colony extension block junction circle street market".split())
+
+
+def _beat_words(row: dict) -> set:
+    return set(re.findall(r"[a-z]{3,}", f"{row['beat_name']} {row['locality']} {row['area']}".lower()))
+
+
+def _weekday_of(low: str):
+    """The weekday number a question asks about (today / tomorrow / yesterday / a day name) or None."""
+    today = datetime.strptime(clock.today(), "%Y-%m-%d")
+    for word, shift in (("today", 0), ("tomorrow", 1), ("tomorow", 1), ("yesterday", -1)):
+        if re.search(rf"\b{word}\b", low):
+            return (today.weekday() + shift) % 7 + 1, word
+    for i, day in enumerate(DAY_NAMES):
+        if re.search(rf"\b{day}s?\b", low):
+            return i + 1, day
+    return None
+
+
+def area_answer(question: str, viewer: str):
+    """A beat/area question answered from V_KPI_AREA, or {'missing': 'area'|'person'}, or None when it is not an area question."""
+    low = _low(question)
+    if not re.search(AREA_TRIGGER, low) or re.search(AREA_BLOCK, low) or re.search(SPECIFIC_MONTH, low) \
+            or re.search(r"\d", re.sub(r"\b\d+(st|nd|rd|th)\b", " ", re.sub(PERSON_CODE, " ", low))) or any(re.search(p, low) for p in RULE_LEAD):
+        return None
+    people = resolve_people(low, viewer)
+    named = bool(people["codes"] or people["outside"])
+    if people["outside"] and not people["codes"]:
+        return {"missing": "person"}
+    rows = kpi.area_rows(viewer)
+    vocab = set().union(*[_beat_words(r) for r in rows]) if rows else set()
+    me = bool(set(low.split()) & SELF_WORDS)
+    day = _weekday_of(low)
+    terms = [w for w in re.findall(r"[a-z]{3,}", " ".join(people["rest"]) if people["rest"] else "")
+             if w not in AREA_STOP and w not in PERSON_FILLER and w not in NOT_NAMES]
+    matched = []
+    for w in terms:
+        hit = w if w in vocab else next(iter(difflib.get_close_matches(w, vocab, 1, 0.82)), None) if len(w) >= 5 else None
+        if hit and (hit not in AREA_GENERIC or hit == w):
+            matched.append(hit)
+    specific = [w for w in matched if w not in AREA_GENERIC]
+    explicit = bool(re.search(AREA_NOUN, low))
+    if terms and not specific:
+        return {"missing": "area"}
+    if not (terms or named or me or explicit):
+        return None
+    pick = rows
+    if specific:
+        pick = [r for r in pick if set(specific) & _beat_words(r)]
+    if people["codes"]:
+        pick = [r for r in pick if r["persona_code"] in people["codes"]]
+    elif me and len(rows) and not specific:
+        pick = [r for r in pick if r["persona_code"] == viewer] or pick
+    if day:
+        pick = [r for r in pick if r["weekday_iso"] == day[0]]
+    if not pick:
+        return {"answer": f"No beat matches {'on ' + day[1] if day else 'that'}. Beats run Monday to Friday.", "table": [], "sql": None,
+                "source": "intent:area"}
+    return _area_result(pick, people, viewer, day)
+
+
+def _area_result(pick: list, people: dict, viewer: str, day) -> dict:
+    """The sentence and the table for the matching beats."""
+    table = [{"beat_code": r["beat_code"], "beat_name": r["beat_name"], "locality": r["locality"], "area": r["area"],
+              "weekday": r["weekday_name"], "persona_code": r["persona_code"], "persona_name": r["persona_name"],
+              "tse_code": r["tse_code"], "tse_name": r["tse_name"], "planned_outlets": r["planned_outlets"]} for r in pick]
+    owners = list(dict.fromkeys(r["persona_code"] for r in pick))
+    one = lambda r: f"{r['beat_name']} ({r['beat_code']}, {r['area']}, {r['weekday_name']})"
+    if len(pick) == 1:
+        r = pick[0]
+        who = "you" if r["persona_code"] == viewer else f"{r['persona_name']} ({r['persona_code']})"
+        text = (f"{one(r)} is covered by {who}, under TSE {r['tse_name']} ({r['tse_code']}); {r['planned_outlets']} outlets planned.")
+    elif len(owners) == 1:
+        r = pick[0]
+        who = "You cover" if owners[0] == viewer else f"{r['persona_name']} ({r['persona_code']}) covers"
+        text = f"{who} {len(pick)} beats: " + "; ".join(one(x) for x in pick[:6]) + (f"; {len(pick) - 6} more." if len(pick) > 6 else ".")
+    else:
+        text = (f"{len(pick)} beats from {len(owners)} DSRs: " + "; ".join(f"{one(x)} by {x['persona_name']} ({x['persona_code']})" for x in pick[:5])
+                + ("." if len(pick) <= 5 else f"; {len(pick) - 5} more, see the table."))
+    return {"answer": text, "table": table, "sql": None, "source": "intent:area"}
+
+
+def _unreachable(viewer, q):
+    raise AssertionError("this intent is answered by its own function, not by the intent table")
+
+
 # ---------------------------------------------------------------- the table
 @dataclass(frozen=True)
 class Intent:
@@ -551,9 +928,11 @@ INTENTS = (
     Intent("my_score", (r"\b(my|our|team) score\b", r"days at target", r"^what('s| is) (the )?score", r"\bhow is the score"), my_score, False, "the score"),
     Intent("completion", (r"visit completion", r"completion", r"outlets? (did we|have we|were) visit(?!.*today)", r"how many outlets .*visit(?!.*today)",
                           r"visited so far"), completion, False, "visit completion on completed days"),
+    Intent("leave_ranking", (rf"\b({MORE}|{LESS})\b.{{0,30}}\b({OFF_NOUN})\b", rf"\b({OFF_NOUN})\b.{{0,25}}\b({MORE}|{LESS})\b"),
+           leave_ranking, False, "who took the most or fewest leave days, absent days or late starts"),
     Intent("absent", (r"anyone (off|away|missing)", r"\babsent\b", r"\babsentees?\b", r"\bno[- ]show", r"(did not|didn'?t|not) (come|turn up|show up)",
                       r"\babsence"), absent, False, "absent days and absent today"),
-    Intent("leave", (r"\bon leave\b", r"\bleave\b", r"\bholiday"), leave, False, "leave days and on leave today"),
+    Intent("leave", (r"\bon leave\b", r"\bleaves?\b", r"\bholiday"), leave, False, "leave days and on leave today"),
     Intent("late", (r"\blate\b", r"started late", r"late start"), late, False, "late starts"),
     Intent("not_checked_in", (r"(not|n'?t|yet to) (have )?check(ed)?[- ]?in", r"haven'?t checked", r"no check-?ins?", r"not (started|begun)",
                               r"who has not started"), not_checked_in, True, "working DSRs with no check-in today"),
@@ -582,10 +961,13 @@ INTENTS = (
            what_today, False, "what needs attention now"),
     Intent("invalid_visits", (r"invalid visits?", r"mock gps", r"fake gps", r"bad visits", r"flagged visits", r"outside the geo-?fence",
                               r"visits? (that )?(did not|didn'?t) count"), invalid_visits, False, "invalid visits this month"),
-    Intent("sales", (r"\bsales\b", r"achievement", r"invoic", r"revenue", r"selling", r"who sold", r"sold the most"), sales, False, "sales achievement this month"),
+    Intent("sales", (r"\bsales\b", r"achievement", r"invoic", r"revenue", r"\bsell\w*", r"\bsold\b", r"\bseller", r"\b(earn|earned|brought in|billed)\b",
+                     r"turnover", r"billing"), sales, False, "sales this month: invoiced value, orders, target"),
     Intent("market_day", (r"how many market days?", r"market days? (so far|this month|did)", r"market days?\b.*\btse", r"\btse\b.*market days?"),
            market_day, True, "market days of the TSEs"),
     Intent("person", (), _person_unreachable, False, "one named person: score, absence, visits, escalations"),
+    Intent("area", (), _unreachable, False, "which DSR covers which beat or area"),
+    Intent("compare", (), _unreachable, True, "two or more named people side by side"),
     Intent("team_size", (r"how many (dsrs|tses|asms|rsms|people|persons|members|reports|salespeople)(?! (were|was|had|have|came|come|turned|showed|are (absent|late|behind|below)))",
                          r"who('s| is| are) in my team", r"my team members?", r"list my team"), team_size, True, "who is in the team"),
 )
@@ -598,11 +980,18 @@ def _eligible(q: str) -> bool:
     return not (re.search(r"\b[a-z]{2}\d{3}\b", q) or re.search(r"\d", q) or re.search(SPECIFIC_MONTH, q))
 
 
+FIRST = ("leave_ranking", "sales")        # specific intents win over the general ones ("highest number of leaves" is not "best")
+
+
 def match(question: str):
     """The intent whose phrases match the question best (most phrases; ties keep table order), or None."""
     q = " ".join(question.lower().replace("?", " ").split())
     if not _eligible(q):
         return None
+    for name in FIRST:
+        intent = next(i for i in INTENTS if i.name == name)
+        if any(re.search(p, q) for p in intent.patterns):
+            return intent
     best_intent, best_hits = None, 0
     for intent in INTENTS:
         hits = sum(bool(re.search(p, q)) for p in intent.patterns)

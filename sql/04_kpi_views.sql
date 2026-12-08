@@ -528,3 +528,24 @@ FROM CORE.HIERARCHY_MASTER h
 CROSS JOIN clk k
 LEFT JOIN dsr_roll r ON r.viewer_code = h.persona_code
 LEFT JOIN tse_roll x ON x.viewer_code = h.persona_code;
+
+-- 2.19 V_KPI_AREA (A10c): one row per beat, with its owner and weekday. Row meaning: persona_code = the DSR who owns the beat
+-- Source: CORE.BEAT_MASTER (locality, area, beat_name, dsr_code, tse_code, weekday_iso). Scope as always (JOIN APP.V_SCOPE on persona_code).
+CREATE OR REPLACE VIEW APP.V_KPI_AREA AS
+SELECT b.dsr_code AS persona_code,
+       d.persona_name AS persona_name,
+       d.role AS role,
+       d.reports_to AS reports_to,
+       b.beat_code,
+       b.beat_name,
+       b.locality,
+       b.area,
+       CAST(b.weekday_iso AS INTEGER) AS weekday_iso,
+       CASE CAST(b.weekday_iso AS INTEGER) WHEN 1 THEN 'Monday' WHEN 2 THEN 'Tuesday' WHEN 3 THEN 'Wednesday'
+            WHEN 4 THEN 'Thursday' WHEN 5 THEN 'Friday' WHEN 6 THEN 'Saturday' WHEN 7 THEN 'Sunday' END AS weekday_name,
+       b.tse_code,
+       t.persona_name AS tse_name,
+       CAST(b.planned_outlet_count AS INTEGER) AS planned_outlets
+FROM CORE.BEAT_MASTER b
+JOIN CORE.HIERARCHY_MASTER d ON d.persona_code = b.dsr_code
+LEFT JOIN CORE.HIERARCHY_MASTER t ON t.persona_code = b.tse_code;

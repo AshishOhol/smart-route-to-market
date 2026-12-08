@@ -10,7 +10,7 @@ from engine._util import fetch_one, insert_once, next_id
 from engine.errors import AIError, BadInput, NotFound
 
 VIEWS = ["V_DSR_DAY", "V_TSE_DAY", "V_TEAM_CHECKLIST", "V_SALES_MTD", "V_VISIT_QUALITY", "V_KPI_SUMMARY",
-         "V_KPI_BY_REPORT", "V_KPI_OPEN", "V_SCOPE"]
+         "V_KPI_BY_REPORT", "V_KPI_OPEN", "V_KPI_AREA", "V_SCOPE"]
 ROW_LIMIT = 200
 log = logging.getLogger("ai.ask")
 CODE_RE = re.compile(r"^[A-Z]{2}\d{3}$")
@@ -29,6 +29,7 @@ V_VISIT_QUALITY(persona_code, role, visit_date, visits, genuine, invalid, invali
 V_KPI_SUMMARY(persona_code, persona_name, role, reports_to, period_start, period_end, dsr_count, planned, genuine_visits, adherence_pct, working_days, days_target_met, days_target_pct, invalid_visits, target_pct, on_target, score_pct, score_days_met, score_days, score_from, score_through, score_target_pct, score_on_target, score_trend_pts, planned_done, genuine_done, completion_done_pct)  -- one row per person = that person's whole team (a DSR: themselves), month to date. THE SCORE is score_pct (days at target on completed days; a manager = the average of the people directly under them), score_on_target true/false vs score_target_pct, score_trend_pts = change in points since the previous completed day. Use score_pct for any question about score, days at target or who is on target. completion_done_pct = genuine_visits/planned on completed days. LEGACY (they include the day in progress, do not use them for the score): adherence_pct, days_target_met, days_target_pct, working_days, on_target, target_pct. Use it for team-level KPI questions
 V_KPI_BY_REPORT(persona_code, persona_name, role, reports_to, planned, genuine_visits, adherence_pct, working_days, days_target_met, days_target_pct, invalid_visits, target_pct, on_target, score_pct, score_days_met, score_days, score_from, score_through, score_target_pct, score_on_target, score_trend_pts, planned_done, genuine_done, completion_done_pct)  -- same numbers per person, for rankings: WHERE reports_to = <the asker> lists the asker's direct reports. Rank by score_pct (the score), not by the legacy days_target_pct
 V_KPI_OPEN(persona_code, persona_name, role, reports_to, open_escalations, pending_plans, open_tasks, unchecked_items)  -- open items of the person's team right now
+V_KPI_AREA(persona_code, persona_name, role, reports_to, beat_code, beat_name, locality, area, weekday_iso, weekday_name, tse_code, tse_name, planned_outlets)  -- one row per beat: persona_code = the DSR who owns the beat (Monday to Friday, weekday_iso 1 to 5), locality and area are the place names, tse_code the TSE above. Use it for "who covers <place>" and "which beats does <DSR> have"
 V_SCOPE(viewer_code, persona_code, persona_name, role, reports_to, is_self)  -- join it to get names: JOIN V_SCOPE n ON n.persona_code = x.persona_code
 Persona codes look like DS005 (DSR), TS003 (TSE), AS003 (ASM). Dates are DATE columns: write DATE '2026-12-03'. Percent columns are fractions (0.66 = 66%)."""
 
@@ -272,7 +273,7 @@ def _table(df) -> list:
 
 
 def _label(column: str) -> str:
-    return column.replace("_", " ")
+    return column.replace("count_star()", "count").replace("_", " ")
 
 
 def _row_text(row: dict) -> str:
@@ -415,6 +416,18 @@ def _no_person(viewer: str, question: str) -> dict:
             "suggestions": suggest.suggest(question, _role_of(viewer), viewer)}
 
 
+def _no_area(viewer: str, question: str) -> dict:
+    """An area (or a code) that is not in the asker's team: one plain message, then suggestions about the question."""
+    return {"answer": intents.NO_AREA + " Try one of these:", "table": [], "sql": None, "source": None,
+            "suggestions": suggest.suggest(question, _role_of(viewer), viewer)}
+
+
+def _no_future(viewer: str, question: str) -> dict:
+    """Leave or absence for tomorrow or a later day: there is no such data, say so (never today's list)."""
+    return {"answer": intents.future_leave_text(), "table": [], "sql": None, "source": "intent:future_leave",
+            "suggestions": suggest.suggest(question, _role_of(viewer), viewer)}
+
+
 def _rule_shown(question: str, result: dict) -> bool:
     """A rule-book answer is shown for a count/who/which/list question only when it is confident and the passage's own
     topic words (its file title and heading) appear in the question."""
@@ -459,7 +472,7 @@ def _cached(viewer: str, question: str):
         return None                                     # intents are cheap and must show today's numbers: run again
     if str(row["source"]).startswith("rag:"):
         return {"answer": row["answer"], "table": [], "sql": None, "source": row["source"]}
-    if row["answer"].startswith(intents.NO_PERSON):
+    if row["answer"].startswith((intents.NO_PERSON, intents.NO_AREA)):
         return None
     if row["answer"].startswith(NO_ANSWER):
         return _no_answer(viewer, question)
@@ -503,10 +516,15 @@ def ai_ask(viewer_code: str, question: str) -> dict:
     if fetch_one("SELECT 1 AS ok FROM CORE.HIERARCHY_MASTER WHERE persona_code = ?", [viewer_code]) is None:
         raise NotFound(f"Unknown person {viewer_code}")
     question = question.strip()[:500]
-    result = _cached(viewer_code, question)
+    try:
+        result = _known(viewer_code, question) or _cached(viewer_code, question)      # a vetted answer beats an old cached one
+    except AIError as err:
+        _log(viewer_code, question, {"sql": getattr(err, "sql", None)}, "Error", getattr(err, "detail", "") or err.message)
+        err.suggestions = suggest.suggest(question, _role_of(viewer_code), viewer_code)
+        raise
     if result is None:
         try:
-            result = _answer(viewer_code, question)
+            result = _route_answer(viewer_code, question)
         except AIError as err:
             _log(viewer_code, question, {"sql": getattr(err, "sql", None)}, "Error", getattr(err, "detail", "") or err.message)
             err.suggestions = suggest.suggest(question, _role_of(viewer_code), viewer_code)
@@ -516,15 +534,38 @@ def ai_ask(viewer_code: str, question: str) -> dict:
 
 
 def _answer(viewer: str, question: str) -> dict:
-    """A named person, then the intent table, then the route: rule -> rule book; data -> SQL; vague -> SQL, then rule book."""
+    """The vetted paths first, then the route (rule book / SQL)."""
+    return _known(viewer, question) or _route_answer(viewer, question)
+
+
+def _known(viewer: str, question: str):
+    """Future leave, a named person, a compare, one person's fact, an area, then the intent table; None when none applies."""
+    if intents.future_leave(question):
+        return _no_future(viewer, question)
     person = intents.person_match(question, viewer)
     if person is not None:
         if person[0] == "missing":
             return _no_person(viewer, question)
         return intents.person_ambiguous(person[1], viewer) if person[0] == "ambiguous" else intents.person_answer(viewer, person[1], question)
+    pair = intents.compare_match(question, viewer)
+    if pair is not None:
+        if pair[0] == "missing":
+            return _no_person(viewer, question)
+        return intents.person_ambiguous(pair[1], viewer) if pair[0] == "ambiguous" else intents.compare_answer(viewer, pair[1])
+    fact = intents.person_fact_match(question, viewer)
+    if fact is not None:
+        return _no_person(viewer, question) if fact[0] == "missing" else intents.person_fact_answer(viewer, fact[1], fact[2])
+    area = intents.area_answer(question, viewer)
+    if area is not None:
+        if "missing" in area:
+            return _no_person(viewer, question) if area["missing"] == "person" else _no_area(viewer, question)
+        return area
     intent = intents.match(question)
-    if intent is not None:
-        return intents.answer(intent, viewer, question)
+    return intents.answer(intent, viewer, question) if intent is not None else None
+
+
+def _route_answer(viewer: str, question: str) -> dict:
+    """rule -> rule book; data -> SQL; vague -> SQL, then rule book; nothing found -> the no-answer text with suggestions."""
     if OUTLET_COUNT.search(question):
         return _no_answer(viewer, question)
     route = _route(question)
