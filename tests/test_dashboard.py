@@ -1,0 +1,216 @@
+"""DSR, TSE and Head of GT dashboards on engine/kpi.py, with "Waiting for data" where no function exists."""
+import re
+from html import unescape
+from pathlib import Path
+
+import pandas as pd
+import pytest
+from streamlit.testing.v1 import AppTest
+
+from core import auth, charts
+from engine import clock, jobs, kpi, tasks, visits
+
+ROOT = Path(__file__).resolve().parent.parent
+PASSWORD = "Demo@123"
+
+
+@pytest.fixture(autouse=True)
+def private_db(fresh_db):
+    """Each test gets its own copy of the database."""
+
+
+def dashboard(login_name: str) -> AppTest:
+    """Run the dashboard page for a user (through app.py's login state)."""
+    app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=60)
+    app.session_state["user"] = auth.check_login(login_name, PASSWORD)
+    app.run()
+    return app.switch_page("pages/8_Dashboard.py").run()
+
+
+def cards(app: AppTest) -> dict:
+    """{title: (value, whole card text)} of every card on the page."""
+    found = {}
+    for element in app.get("html"):
+        body = unescape(element.proto.body)
+        title = re.search(r'class="kpi-title">(.*?)</div>', body)
+        if title:
+            value = re.search(r'class="kpi-value">(.*?)</div>', body).group(1)
+            found[title.group(1)] = (value, re.sub(r"<[^>]+>", " ", body))
+    return found
+
+
+def test_ds005_today_cards():
+    jobs.run_job("0730", "GT001")
+    app = dashboard("ds005")
+    assert not app.exception and not app.error
+    shown = cards(app)
+    items = [i for i in visits.my_day("DS005")["items"] if i["item_type"] == "Visit"]
+    still_open = [i for i in items if i["status"] == "Open"]
+    assert shown["Today's target"][0] == "7 of 20"
+    assert "13 more needed" in shown["Today's target"][1]
+    assert shown["Pending outlets"][0] == str(len(still_open))
+    assert "4 carry-overs" in shown["Pending outlets"][1]
+    assert shown["Plan"][0] == "Pending" and "Waiting for TSE approval" in shown["Plan"][1]
+    assert len(app.dataframe[0].value) == len(still_open)
+
+
+def test_open_tasks_are_counted():
+    before = len([t for t in tasks.list_tasks("DS005") if t["status"] != "Done"])
+    tasks.create_task("TS003", "DS005", "Call two outlets", "2026-12-01 09:00:00")
+    shown = cards(dashboard("ds005"))
+    assert shown["Open tasks"][0] == str(before + 1)
+    assert "overdue" in shown["Open tasks"][1]
+
+
+def test_before_0730_no_checklist_figures_are_invented():
+    shown = cards(dashboard("ds005"))
+    assert shown["Pending outlets"][0] == "Waiting for data"
+    assert shown["Checklist"][0] == "Waiting for data"
+
+
+def test_absent_day_shows_no_today_cards():
+    clock.set_now("2026-12-08 12:00")
+    app = dashboard("ds006")
+    assert any("Not a working day (Absent)" in i.value for i in app.info)
+    assert "Today's target" not in cards(app)
+
+
+def test_a_dsr_sees_only_their_own_figures():
+    jobs.run_job("0730", "GT001")
+    mine = {i["title"] for i in visits.my_day("DS006")["items"] if i["item_type"] == "Visit" and i["status"] == "Open"}
+    app = dashboard("ds006")
+    assert set(app.dataframe[0].value["Outlet"]) == mine
+
+
+# score_pct on completed days (before 10 Dec): (days met, days)
+DSR_SCORE = {"DS001": (7, 7), "DS004": (5, 5), "DS006": (2, 4), "DS008": (1, 6)}
+
+
+def charts_on(app: AppTest) -> int:
+    """Number of charts on the page."""
+    return len(app.get("arrow_vega_lite_chart")) + len(app.get("vega_lite_chart"))
+
+
+@pytest.mark.parametrize("code", DSR_SCORE)
+def test_dsr_score_is_completed_days_only(code):
+    app = dashboard(code.lower())
+    assert not app.exception and not app.error
+    value, text = cards(app)["My score"]
+    met, days = DSR_SCORE[code]
+    assert value == f"{met / days:.1%}" and f"{met} of {days} days" in text and "target 66%" in text
+    assert charts_on(app) == 1
+
+
+@pytest.mark.parametrize("code,band", [("DS001", "At target"), ("DS006", "50% to target"), ("DS008", "Below 50%")])
+def test_score_band_is_written_out(code, band):
+    assert band in cards(dashboard(code.lower()))["My score"][1]
+
+
+def test_only_ds004_is_behind_the_usual_pace():
+    assert "behind the usual pace" in cards(dashboard("ds004"))["Pace today"][1]
+    assert "not behind" in cards(dashboard("ds005"))["Pace today"][1]
+
+
+def test_dsr_sales_waits_without_a_number():
+    value, text = cards(dashboard("ds005"))["Sales vs target"]
+    assert value == "Waiting for data" and not re.search(r"\d", text)
+
+
+def test_ts003_today_cards():
+    jobs.run_job("0730", "GT001")
+    app = dashboard("ts003")
+    assert not app.exception and not app.error
+    shown = cards(app)
+    own = kpi.today_progress("TS003")
+    assert shown["My market day today"][0] == f"{own['tse_genuine_today']} of 10"
+    assert shown["Plans waiting"][0] == "1"
+    assert set(app.dataframe[0].value["DSR"].str.extract(r"\((\w+)\)")[0]) == {"DS005", "DS006"}
+
+
+def test_ts003_month_cards_and_charts():
+    app = dashboard("ts003")
+    shown = cards(app)
+    assert shown["Team score"][0] == "67.9%" and "average of 2 below" in shown["Team score"][1]
+    assert shown["Absent this month"][0] == "3 days" and "3 (last 09 Dec)" in shown["Absent this month"][1]
+    for title in ("My market days", "Sales vs target"):
+        assert shown[title][0] == "Waiting for data" and not re.search(r"\d", shown[title][1])
+    assert charts_on(app) == 4                     # score bars, two daily trends, heat map
+
+
+def test_ts002_late_starts_and_pace():
+    shown = cards(dashboard("ts002"))
+    assert shown["Late starts this month"][0] == str(sum(p["late_days"] for p in kpi.attendance_today("TS002")))
+    assert shown["Behind the usual pace"][0] == "1" and "(" in shown["Behind the usual pace"][1]
+
+
+def test_tse_sees_only_their_own_dsrs():
+    app = dashboard("ts003")
+    text = " ".join(card[1] for card in cards(app).values())
+    others = [p["persona_name"] for p in kpi.attendance_today("GT001")
+              if p["role"] == "DSR" and p["persona_code"] not in ("DS005", "DS006")]
+    assert not any(name in text for name in others)
+
+
+@pytest.mark.parametrize("value,expected", [(0.66, "At target"), (0.659, "50% to target"),
+                                            (0.50, "50% to target"), (0.499, "Below 50%"), (None, "No figure")])
+def test_heat_bands(value, expected):
+    assert charts.band(value, 0.66) == expected
+
+
+def test_a_value_just_under_target_does_not_read_as_the_target():
+    """DS006 on 1 Dec: 19 of 29 is 65.5%, amber; whole percentages would print it as 66%."""
+    row = pd.DataFrame([{"persona_code": "DS006", "persona_name": "G", "plan_date": "2026-12-01",
+                         "day_status": "Present", "completion_pct": 19 / 29}])
+    drawn = str(charts.heat_map(row, 0.66).to_dict())
+    assert "65.5%" in drawn and "50% to target" in drawn
+    assert ".1%" in str(charts.trend(row, 0.66).to_dict())
+
+
+def test_gt_month_scores_and_charts():
+    app = dashboard("gt001")
+    assert not app.exception and not app.error
+    shown = cards(app)
+    assert shown["All clusters score"][0] == "81.5%" and "average of 2 below" in shown["All clusters score"][1]
+    assert "Ganesh Nayak: 3 (last 09 Dec)" in shown["Absent this month"][1]
+    assert shown["Sales vs target"][0] == "Waiting for data"
+    assert charts_on(app) >= 5                  # clusters, two cluster trends, ranking, heat map
+    assert [kpi.kpi_summary("GT001", c)["score_pct"] for c in ("CH001", "CH002")] == pytest.approx([1.0, 0.631], abs=0.001)
+
+
+def test_gt_today_cards_and_escalation_wording():
+    jobs.run_job("0730", "GT001")
+    jobs.run_job("1100", "GT001")
+    app = dashboard("gt001")
+    assert not app.exception and not app.error
+    shown = cards(app)
+    today = kpi.today_progress("GT001")
+    assert shown["DSRs at target so far"][0] == f"{today['dsrs_on_target']} of {today['dsrs_working']}"
+    assert shown["DSR plans pending today"][0] == "1" and "Mahesh Rao" in shown["DSR plans pending today"][1]
+    assert shown["Behind the usual pace"][0] == "1"
+    assert list(app.dataframe[0].value["Cluster"].str.extract(r"\((\w+)\)")[0]) == ["CH001", "CH002"]
+    words = " ".join(str(frame.value.to_dict()) for frame in app.dataframe)
+    assert "resolved by" not in words.lower()
+    assert not [b for b in app.button if "AI" in b.label]
+
+
+def test_escalation_chart_wording():
+    row = pd.DataFrame([{"persona_code": "TS001", "persona_name": "T", "received_total": 3,
+                         "received_open": 1, "received_resolved": 2}])
+    drawn = str(charts.escalation_bars(row).to_dict())
+    assert "1 open · 2 resolved" in drawn and "Resolved while held" in drawn and "resolved by" not in drawn.lower()
+
+
+def test_page_uses_the_engine_and_no_database_or_temporary_reader():
+    source = (ROOT / "pages/8_Dashboard.py").read_text(encoding="utf-8")
+    assert "from engine import checklist, kpi," in source
+    assert "db." not in source and "APP." not in source and "api" not in source
+    assert not (ROOT / "core/api.py").exists()
+
+
+@pytest.mark.parametrize("login_name", ["ch002", "rs003", "as003"])
+def test_other_roles_have_no_dashboard_yet(login_name):
+    app = AppTest.from_file(str(ROOT / "pages/8_Dashboard.py"), default_timeout=60)
+    app.session_state["user"] = auth.check_login(login_name, PASSWORD)
+    app.run()
+    assert app.error[0].value == "This page is not available for your role."
+    assert "dashboard" not in auth.menu_for(app.session_state["user"]["role"])

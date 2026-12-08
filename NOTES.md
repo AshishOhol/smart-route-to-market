@@ -388,3 +388,11 @@ After pulling 675dc51 (A3d/A3e/A3f):
 - `DELETE FROM APP.CHAT_LOG WHERE source = 'sql' AND (sql_text LIKE '%days_target_pct%' OR sql_text LIKE '%adherence_pct%' OR sql_text LIKE '%working_days%');` removes cached answers built on the legacy columns. A repeat of a question on the same demo day replays its logged SQL, so these would keep the legacy numbers.
 - `DELETE FROM APP.CHAT_LOG WHERE answer LIKE 'Not in the rule book%';` removes the old bare not-found answers (they are replayed as the new no-answer text anyway).
 - Rule-book answers (source rag:...) and intent answers need no clearing (intents are never replayed from the log).
+## Lane B dashboard - DSR, TSE and Head of GT on engine/kpi.py (8 Dec)
+- **Built:** `pages/8_Dashboard.py` for DSR, TSE and GT (landing pages unchanged); cards in `core/ui.py`; charts in `core/charts.py` (score bars, daily completion, DSR-by-day heat map). The temporary `core/api.py` is deleted.
+- **Data:** `engine/kpi.py` for score, trend, attendance, today and pace; `my_day`, `pending_plans`, `list_tasks`, `team_completion` for the rest. The page reads no view or table.
+- **"Waiting for data" (no engine function):** sales vs target; invalid share and reasons (only the count is shown); a TSE's own market days this month. Ask Lane A for kpi_sales, kpi_quality, and tse_market_days / tse_working_days in kpi_summary.
+- **Score** is `score_pct` (completed days only); heat bands: green at or above `score_target_pct`, amber 50% to below it, red below 50%, value always printed.
+- **GT:** today (DSRs at target, behind the usual pace, absentees, pending plans, escalations with holder), month (score, clusters side by side, DSR ranking, heat map). DSR rows come from `kpi_summary` per DSR (no function lists all DSRs below).
+- **Not built:** RSM and CH, then ASM; AI box; draft pre-fill.
+- **Tests:** `tests/test_dashboard.py`; the DS005, TS003 and GT001 menus in `tests/test_auth.py` include the dashboard. Not yet checked in a browser.
