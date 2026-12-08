@@ -1,4 +1,6 @@
-"""Shared screen pieces: header, notification bell, nudge dialog."""
+"""Shared screen pieces: header, notification bell, nudge dialog, dashboard cards."""
+from html import escape
+
 import streamlit as st
 
 from core import auth
@@ -6,6 +8,40 @@ from engine import clock, messages, notifications
 from engine.errors import ContractError
 
 BELL_REFRESH_SECONDS = 20
+
+# Dashboard colour tokens and card style. Status is always written as text too, never colour alone.
+DASHBOARD_CSS = """<style>
+:root{--surface:#FFFFFF;--sunk:#F5F8FA;--ink:#111A3A;--ink2:#43506A;--ink3:#6F7D93;--line:#D9E2EA;
+--r:#C0392B;--r-s:#FBE9E7;--a:#B7700A;--a-s:#FDF1DD;--g:#1E7B47;--g-s:#E4F3EA;}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:9px 11px;min-height:96px;
+font-family:"Segoe UI",system-ui,sans-serif;color:var(--ink)}
+.kpi-title{font-size:11.5px;color:var(--ink2)}
+.kpi-value{font-size:19px;font-weight:600;font-variant-numeric:tabular-nums}
+.kpi-sub{font-size:11px;color:var(--ink3)}
+.kpi-status{display:inline-block;font-size:11px;border-radius:12px;padding:1px 8px;margin-top:4px}
+.kpi-g{color:var(--g);background:var(--g-s)}
+.kpi-a{color:var(--a);background:var(--a-s)}
+.kpi-r{color:var(--r);background:var(--r-s)}
+.kpi-wait{background:var(--sunk);border-style:dashed;color:var(--ink3)}
+</style>"""
+
+
+def dashboard_css() -> None:
+    """Add the dashboard styles to the page."""
+    st.html(DASHBOARD_CSS)
+
+
+def kpi_card(title: str, value: str, sub: str = "", status: tuple | None = None) -> None:
+    """One figure; status is (colour "g" | "a" | "r", label)."""
+    chip = f'<div class="kpi-status kpi-{status[0]}">{escape(status[1])}</div>' if status else ""
+    st.html(f'<div class="kpi"><div class="kpi-title">{escape(title)}</div>'
+            f'<div class="kpi-value">{escape(value)}</div><div class="kpi-sub">{escape(sub)}</div>{chip}</div>')
+
+
+def waiting_card(title: str, why: str) -> None:
+    """A box for a figure that has no data source yet; it never shows a number."""
+    st.html(f'<div class="kpi kpi-wait"><div class="kpi-title">{escape(title)}</div>'
+            f'<div class="kpi-value">Waiting for data</div><div class="kpi-sub">{escape(why)}</div></div>')
 
 
 def dm_thread(first: str, second: str) -> str:

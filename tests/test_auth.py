@@ -17,7 +17,7 @@ MENUS = {
     "rs003": LEADER_PAGES + ["ai"],
     "as003": LEADER_PAGES,
     "ts003": LEADER_PAGES,
-    "ds005": ["my_day", "tasks", "messages"],
+    "ds005": ["my_day", "dashboard", "tasks", "messages"],
 }
 LANDING_TITLE = {"gt001": "Team", "ch002": "Team", "rs003": "Team",
                  "as003": "Team", "ts003": "My Day", "ds005": "My Day"}

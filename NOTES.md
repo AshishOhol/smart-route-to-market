@@ -348,3 +348,12 @@ After pulling 675dc51 (A3d/A3e/A3f):
 - **AI:** `ai/ask.py` now also offers V_KPI_SUMMARY, V_KPI_BY_REPORT, V_KPI_OPEN (schema text +3 lines, about 1.2k characters). DAILY, SALES, QUALITY are not offered. Existing CHAT_LOG cache rows still unwrap.
 - **Timings** (GT001, DuckDB, seeded copy, 30 runs, median): SUMMARY 44 ms, BY_REPORT 39, DAILY 24, SALES 22, QUALITY 16, OPEN 13, all six 155 ms. A 30 s refresh is fine. SUMMARY does not get cheaper for a DSR (35-50 ms): the view builds all 23 people and the filter is applied after.
 - **Tests:** `tests/test_a8.py` (26): totals reconcile with V_DSR_DAY / V_TSE_DAY / V_SALES_MTD / V_VISIT_QUALITY for all 23 people, GT001 = its direct reports, scope for GT001, CH001, RS003, AS003, TS003, DS005, DS005 sees one row with 66%, others 80% (and the cell is configurable), zero-plan days / empty team / zero sales target, window follows the demo clock, `apply_sql` twice keeps APP data and the clock, AI whitelist and scoping.
+
+## Lane B dashboard, step 1 - design system and DSR dashboard (8 Dec)
+- **Built:** `pages/8_Dashboard.py` (DSR only; My Day stays the landing page); colour tokens, `kpi_card`, `waiting_card` in `core/ui.py`; charts in `core/charts.py` (daily completion, invalid reasons, sales by month).
+- **TEMPORARY `core/api.py`:** stand-in for Lane A's `engine/kpi.py` with the same 13 names, `viewer_code` first. Real A8 data through V_SCOPE. Swap = one import line in the page, then delete the file.
+- **Returns nothing (page shows "Waiting for data"):** score_pct, score_trend_pts, attendance, escalations, behind_pace. Only stated sample scores: GT001, CH001, CH002 (labelled; no page for them yet). The DSR score therefore waits.
+- **UNKNOWN until CONTRACT.md lists them:** arguments after viewer_code, return shapes, score_pct as a fraction, where score_target_pct comes from (read from DSR_MIN_COMPLETION_PCT for now).
+- **Heat bands (to confirm):** green at or above score_target_pct, amber 50% to below it, red below 50%.
+- **Not built:** other roles (page plan first), AI box (until A10), draft pre-fill (until `suggest_draft`). `score_bars` and `heat_map` in `core/charts.py` are written for those roles and not used yet.
+- **Tests:** `tests/test_dashboard.py`; DS005 menu in `tests/test_auth.py` includes the dashboard. Not yet checked in a browser.
