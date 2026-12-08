@@ -180,7 +180,7 @@ Unique: (persona_code, summary_date) – latest wins on refresh.
 - **JOURNEY_PLAN** – visit_status: Open → `Visited` (genuine, with visit_id) or `Missed` with miss_reason `Invalid visit - <reason>` / the skip reason (same convention as the CSV). `Awaiting approval` → Open on approve. Edits add rows with source `Approver add` (new value) and remove rows by setting visit_status `Removed` (new value).
 - **PLAN_HEADER** – plan_status Pending → `Approved` (approved_by, approved_at); reject → `Rejected` (new value). total_outlets / carry_outlets recomputed on edit.
 - **ATTENDANCE_LOG** – close_day fills day_end and hours_worked.
-- **CONFIG_THRESHOLD** – new keys (A2): `DSR_MIN_COMPLETION_PCT=0.66`, `INVALID_VISITS_ESCALATE=2` (R5), `KPI_TEAM_TARGET_PCT=0.80` (A8: Dashboard target for every role except DSR), `DEMO_NOW=2026-12-10 12:00` (the live demo clock, updated by advance_day/run_job). `EMAIL_ROUTE_TO` currently exists there as a placeholder; the real value is read from secrets.
+- **CONFIG_THRESHOLD** – new keys (A2): `DSR_MIN_COMPLETION_PCT=0.66`, `INVALID_VISITS_ESCALATE=2` (R5), `KPI_TEAM_TARGET_PCT=0.80` (A8: Dashboard target for every role except DSR), `DEMO_NOW=2026-12-10 12:00` (the live demo clock, updated by advance_day/run_job). **A8b NEW keys** (insert-if-missing): `KPI_SCORE_TARGET_PCT=0.66` (target of the score for every role), `KPI_DAY_CLOSE_TIME=19:00` (from this clock time a day counts as completed), `KPI_TREND_FLAT_PTS=5` (a score change within +/- 5 points is "flat"), `PACE_START_TIME=09:40`, `PACE_END_TIME=15:30`, `PACE_TOLERANCE=0.30` (behind-pace rule, 3.11); `LATE_START_AFTER=10:30` already existed and is now read by V_KPI_ATTENDANCE. `EMAIL_ROUTE_TO` currently exists there as a placeholder; the real value is read from secrets.
 
 ---
 
@@ -257,6 +257,7 @@ Read-only, no new tables. **Row meaning: `persona_code` is the person whose TEAM
 - **Who counts:** adherence, target days, quality and sales cover the **DSRs in scope**. A TSE's own visits are only in the `tse_*` columns of V_KPI_SUMMARY.
 - **Window (V_KPI_SUMMARY, V_KPI_QUALITY): month to date on the demo clock** (`CONFIG_THRESHOLD.DEMO_NOW`, never the laptop clock), **including the partial current day**, the same window as `ai_summary` (`plan_date` from the 1st of the month up to and including today). At 10 Dec 12:00 the 10 Dec plan counts in full as planned while only the morning's visits are done. V_KPI_DAILY has all dates (pick any window), V_KPI_SALES all months (`is_current_month` marks the demo month).
 - Ratios are fractions (0.66 = 66%) and are NULL when the denominator is 0 (zero-plan days, empty teams, zero sales target), so charts must handle null. Leave and absent days are excluded from planned, genuine and the target-day counts. Carry-overs count, Removed rows do not (same `planned` as V_DSR_DAY).
+- **LEGACY (A8b):** `days_target_met`, `days_target_pct`, `working_days`, `adherence_pct`, `on_target` and `target_pct` include the day in progress (the A8 window above) and stay unchanged. **A page must show the score from `score_pct`, not `days_target_pct`.** `score_pct` counts COMPLETED days only (Option B): a day counts once its `plan_date` is before the demo date, or the demo clock is at or after `KPI_DAY_CLOSE_TIME` (19:00). **Moving the demo clock to 19:00 or later (or to a new day) changes `score_pct`, `score_days`, `score_trend_pts`, `completion_done_pct` and `planned_done` / `genuine_done`**, because the day just finished starts to count. Today is shown separately by V_KPI_TODAY.
 
 | View | One row per | Columns |
 |---|---|---|
@@ -268,6 +269,27 @@ Read-only, no new tables. **Row meaning: `persona_code` is the person whose TEAM
 | **V_KPI_OPEN** (2.12) | person, now | persona_code, persona_name, role, reports_to, open_escalations (subject in scope, status Open), pending_plans (plan Pending), open_tasks (assigned to someone in scope, not Done), unchecked_items (today's checklist items still Open) |
 
 **Targets:** `target_pct` is the existing `DSR_MIN_COMPLETION_PCT` (0.66) on a DSR's own row and the new **`KPI_TEAM_TARGET_PCT` (0.80, one cell in CONFIG_THRESHOLD)** on every other role's row (built-in fallback 0.80 if the key is missing). `invalid_visits` in V_KPI_SUMMARY comes from V_DSR_DAY, V_KPI_QUALITY's `invalid` from V_VISIT_QUALITY (equal on the current data, they could differ only for a visit on a day with no plan and no attendance row). **Cost** (GT001, DuckDB, 30 runs): SUMMARY 44 ms, BY_REPORT 39 ms, DAILY 24 ms, SALES 22 ms, QUALITY 16 ms, OPEN 13 ms, all six 155 ms. V_KPI_BY_REPORT recomputes V_KPI_SUMMARY, so a page that already loaded SUMMARY can derive the ranking from it (`reports_to = viewer`) and skip that query. **AI text-to-SQL** may use V_KPI_SUMMARY, V_KPI_BY_REPORT and V_KPI_OPEN (same V_SCOPE wrapping, safe because of the row meaning above); DAILY, SALES and QUALITY are not offered to the model (they overlap V_DSR_DAY, V_SALES_MTD, V_VISIT_QUALITY).
+
+### 2.7b – 2.8b Columns ADDED in A8b (nothing above is changed or BREAKING)
+All appended at the end of the view, so every A8 query and test keeps working.
+
+| View | New columns |
+|---|---|
+| **V_KPI_SUMMARY** and **V_KPI_BY_REPORT** | **score_pct** (DSR: `score_days_met / score_days`; any other role: the simple average of the `score_pct` of the people directly under them, NULLs skipped, NULL if none), score_days_met and score_days (DSR rows only, completed working days), score_from (how many direct reports were averaged, NULL on a DSR), score_through (the latest completed plan date counted), score_target_pct (`KPI_SCORE_TARGET_PCT`, 0.66 for every role), score_on_target (`score_pct >= score_target_pct`, NULL without a score), score_trend_pts (score through the latest completed date minus the score through the one before, in points, same roll-up for managers, NULL with fewer than two completed dates), planned_done, genuine_done, completion_done_pct (genuine / planned on completed days, pooled over the DSRs in scope) |
+| **V_KPI_DAILY** | day_status (DSR rows: Present / Absent / Leave, else NULL), target_met (DSR rows, working days), target_visits (sum of CEIL(0.66 x planned) over the working DSRs of the team, the DSR's own target on a DSR row), is_complete (the day counts as completed, False for the day in progress) |
+
+### 2.13 – 2.17 More KPI views (A8b, NEW) [sql/04_kpi_views.sql]
+Scope exactly like A8 (`JOIN V_SCOPE s ON s.persona_code = x.persona_code WHERE s.viewer_code = ?`). Ratios are fractions, NULL on a zero denominator.
+
+| View | One row per | Row meaning of `persona_code` | Columns |
+|---|---|---|---|
+| **V_KPI_ATTENDANCE** (2.13) | person × date, DSR and TSE only | the person | persona_code, persona_name, role, reports_to, att_date, status (Present / Absent / Leave), day_start, day_end, leave_type (LEAVE_LOG, only on Leave days), late_start (Present and day_start later than `LATE_START_AFTER`, else NULL), is_today, absent_today. ATTENDANCE_LOG has **no rows for ASM, RSM, CH and GT**, and Absent rows carry no reason |
+| **V_KPI_ATTENDANCE_MTD** (2.14) | DSR and TSE, month to date up to and including the demo date | the person | persona_code, persona_name, role, reports_to, period_start, period_end, present_days, absent_days, leave_days, late_days, last_absent_date, status_today, day_start_today, leave_type_today, absent_today, leave_today, late_today |
+| **V_KPI_ESCALATIONS** (2.15) | escalation | the person the escalation is ABOUT (`subject_persona`) | persona_code, persona_name, escalation_id, rule_code, escalated_at, step, reason, status (Open / Resolved), resolved_at, from_persona, from_name, from_role, to_persona, to_name, to_role, age_hours (Open: hours since escalated_at on the demo clock, Resolved: escalated_at to resolved_at) |
+| **V_KPI_ESCALATION_COUNTS** (2.16) | person as the holder (`to_persona`), all time | the holder | persona_code, persona_name, role, reports_to, received_total, received_open, received_resolved, forwarded_onward (escalations the person passed on: `from_persona` = the person and not the subject), oldest_open_hours |
+| **V_KPI_TODAY** (2.17) | person (their team), the demo date | the person whose team the row covers | persona_code, persona_name, role, reports_to, today, dsr_count, dsrs_working, dsrs_absent, dsrs_on_leave, planned_today, genuine_today, invalid_today, target_today (sum of CEIL(0.66 x planned) over the working DSRs), remaining_to_target (sum of max(target - genuine, 0)), completion_today, dsrs_on_target (so far), dsrs_not_checked_in (working, no check-in yet), tse_count, tse_planned_today, tse_genuine_today, tse_min_visits (`MIN_VISITS_MARKET_DAY`, 10), tses_market_day. The `tse_*` columns are NULL when no TSE is in the team (a DSR row); on a TSE row they are that TSE's own visits |
+
+**ESCALATION_LOG stores no resolver.** `status = Resolved` and `resolved_at` are set by the engine when the cause is cleared (task Done, plan no longer Pending, nudge acknowledged, DSR-day issue read by the holder). The views therefore only offer "received", "held by", "resolved while held by" and "forwarded onward", never "resolved by". **Cost** (GT001 / DS005, DuckDB, 30 runs, median ms): SUMMARY 79 / 56, BY_REPORT 67 / 62, DAILY 19 / 20, ATTENDANCE 9 / 9, ATTENDANCE_MTD 12 / 12, ESCALATIONS 8 / 8, ESCALATION_COUNTS 12 / 12, TODAY 32 / 32; SUMMARY is slower than in A8 (44 ms) because it also rolls the score up the hierarchy. Not offered to the AI text-to-SQL: only V_KPI_SUMMARY, V_KPI_BY_REPORT and V_KPI_OPEN, and the first two show the score columns in the schema text.
 
 ---
 
@@ -478,7 +500,7 @@ ai_summary("GT001") -> {"bullets":["DS008 had 28% invalid visits in December, in
   "generated_at":"2026-12-10 12:00:00","cached":true,"fallback":false,"notice":null}
 ```
 `numbers` also has `period`, `dsr_target_pct`, `team` and `tses`. **A7c (NEW) keys `fallback` (bool) and `notice` (str or null):** `fallback` is true for the template summary, with `notice` = "Auto-generated from data, AI summary unavailable."; `notice` is also set when a refresh failed and the saved summary is shown. The page shows the notice and keeps the numbers table visible. Other errors (`NotAllowed`, `NotFound`) still raise.
-**`ai_ask(viewer_code, question) -> dict`** [ai/ask.py] – router: numbers → text-to-SQL on the views only (the six of Part 2.1–2.6 plus, A8, V_KPI_SUMMARY, V_KPI_BY_REPORT, V_KPI_OPEN), wrapped with V_SCOPE for the viewer, read-only, `LIMIT 200`; rules → RAG over `docs/policies/*.md`. Logs every call to CHAT_LOG. LLM or SQL failure → `AIError`.
+**`ai_ask(viewer_code, question) -> dict`** [ai/ask.py] – router: numbers → text-to-SQL on the views only (the six of Part 2.1–2.6 plus, A8, V_KPI_SUMMARY, V_KPI_BY_REPORT, V_KPI_OPEN; A8b: the schema text of the first two shows the `score_*` columns and calls the A8 ones legacy), wrapped with V_SCOPE for the viewer, read-only, `LIMIT 200`; rules → RAG over `docs/policies/*.md`. Logs every call to CHAT_LOG. LLM or SQL failure → `AIError`.
 **A9 (BREAKING for callers that print `source`):** `source` is **null** when the rule book has no confident answer; `answer` is then "Not in the rule book." plus a pointer to `docs/policies/glossary.md`, `docs/policies/roles.md` and a hint to ask it as a data question (`ai.rag.NOT_FOUND`). Otherwise `source` is `rag:<file>` of the text that is shown (never a file that was only searched). **LLM calls for a rule question are now 0 or 1:** one clear passage is shown as it is with no LLM call; the LLM is called once only when a second confident passage of another file is almost as good, to combine them, and its text is used only if it cites one of those files and adds no number that is not in the passages (else the best passage is shown). The router (`ai.ask.classify`) calls the LLM only when the rule words and data words weigh the same; policy wording (what is / what does … mean / who approves / how long / what happens / who gets …) is a rule question, counts, lists, "who missed / was absent" and names of people or dates are data. Backends of `ai.rag.search(question, k=3, backend="auto")`: `auto` (MiniLM when installed, else keywords), `keywords` (synonyms, a minimum coverage score of 0.60), `embeddings` (cosine, minimum 0.50); each hit has `score`, `rank`, `method`, `confident`; chunks with no match are never returned. New policy files: `glossary.md`, `roles.md`.
 ```
 ai_ask("AS003","How many outlets did DS005 not visit on 3 Dec?") ->
@@ -487,6 +509,37 @@ ai_ask("AS003","How many outlets did DS005 not visit on 3 Dec?") ->
 ai_ask("GT001","What is the geo-fence rule?") ->
 {"answer":"A visit must be within 100 m of the outlet ...","table":[],"sql":null,"source":"rag:docs/policies/geofence.md"}
 ```
+
+### 3.11 KPI for the dashboards [engine/kpi.py] (A8b, NEW)
+Pages never read the KPI views directly: every function below takes `viewer_code` first and joins V_SCOPE. A person outside the viewer's team raises `NotAllowed`, an unknown code `NotFound`, a bad argument `BadInput`. Rows are plain dicts, dates are text, ratios are fractions with `None` on a zero denominator. "Today" is the demo clock. **The score is `score_pct` (completed days only); see the LEGACY note in Part 2.**
+
+```python
+kpi_summary(viewer_code, persona_code=None) -> dict
+# score card of one person (default: the viewer): persona_code, persona_name, role, reports_to, score_pct, score_days_met,
+# score_days, score_from, score_through, score_target_pct, score_on_target, score_trend_pts, score_trend ("up"|"down"|"flat"|None),
+# planned_done, genuine_done, completion_done_pct, invalid_visits, dsr_count, period_start
+kpi_by_report(viewer_code, persona_code=None) -> list[dict]      # direct reports of persona_code, same keys, worst score first
+kpi_daily(viewer_code, persona_code=None, start=None, end=None) -> list[dict]
+# per date (default: this month up to the demo date): plan_date, dsrs_working, planned, genuine_visits, invalid_visits,
+# completion_pct, dsrs_on_target, day_status, target_met, target_visits, is_complete
+attendance_today(viewer_code, persona_code=None, only_issues=False) -> list[dict]
+# DSRs and TSEs below persona_code: persona_code, persona_name, role, reports_to, today_status, day_start, is_late_today,
+# absent_today, leave_today, leave_type, present_days, absent_days, leave_days, late_days (month to date), last_absent_date
+attendance_days(viewer_code, persona_code, start=None, end=None) -> list[dict]   # att_date, status, day_start, day_end, late_start, leave_type, is_today
+escalation_counts(viewer_code) -> list[dict]       # per holder in the team: received_total/open/resolved, forwarded_onward, oldest_open_hours
+escalation_list(viewer_code, which="received", status=None, limit=None) -> list[dict]
+# which: "received" (to the viewer) | "held_by_reports" (to a direct report) | "forwarded" (passed on by the viewer); status: "Open" | "Resolved" | None
+today_progress(viewer_code, persona_code=None, at=None) -> dict
+# the V_KPI_TODAY row + as_of, expected_genuine and behind_pace (DSR rows, else None), behind_pace_dsrs (team rows, else None)
+today_by_report(viewer_code, persona_code=None, at=None) -> list[dict]
+behind_pace(viewer_code, at=None, persona_code=None) -> list[dict]
+# DSRs below persona_code behind the usual pace at `at` ("HH:MM", default: the demo clock): persona_code, persona_name, tse_code,
+# planned, target, genuine_visits, expected_genuine, first_check_in, as_of
+expected_genuine(target, at) -> float ; is_behind_pace(genuine, target, at) -> bool       # the pure pace rule
+```
+- **Trend:** `score_trend_pts` is the change in points since the previous completed date; `score_trend` is "flat" inside +/- `KPI_TREND_FLAT_PTS`. A person who did not work the latest day shows no change.
+- **Behind pace:** `expected = target x clamp((at - PACE_START_TIME) / (PACE_END_TIME - PACE_START_TIME), 0, 1)`, behind when `genuine < expected x (1 - PACE_TOLERANCE)`. Values come from the data: median first visit 09:47, median day start 09:41, median last visit 15:25 (the end of day marker, median 18:15, is after the last visit). It is a "behind the usual pace" signal, not a forecast: at 12:00 on 10 Dec it flags DS004 only.
+- **Escalations:** "Resolved" means the cause was cleared, not who did it (the log stores no resolver).
 
 ---
 

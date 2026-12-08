@@ -164,6 +164,12 @@ FROM (VALUES
     ('DSR_MIN_COMPLETION_PCT',  '0.66'),
     ('INVALID_VISITS_ESCALATE', '2'),
     ('DEMO_NOW',                '2026-12-10 12:00'),
-    ('KPI_TEAM_TARGET_PCT',     '0.80')
+    ('KPI_TEAM_TARGET_PCT',     '0.80'),
+    ('KPI_SCORE_TARGET_PCT',    '0.66'),
+    ('KPI_DAY_CLOSE_TIME',      '19:00'),
+    ('KPI_TREND_FLAT_PTS',      '5'),
+    ('PACE_START_TIME',         '09:40'),
+    ('PACE_END_TIME',           '15:30'),
+    ('PACE_TOLERANCE',          '0.30')
 ) AS v (param_name, value)
 WHERE NOT EXISTS (SELECT 1 FROM CORE.CONFIG_THRESHOLD c WHERE c.param_name = v.param_name);
