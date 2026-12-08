@@ -170,12 +170,12 @@ def test_engine_replacements_are_scoped(built):
     for call in (lambda: plans.plan_detail("PH000800", "TS001"),
                  lambda: plans.addable_outlets("PH000800", "TS001"),
                  lambda: plans.addable_outlets("PH000800", "DS005"),
-                 lambda: messages.thread_members("TEAM:TS003", "DS001"),
+                 lambda: messages.thread_members("GRP:TSE:TS003", "DS001"),
                  lambda: visits.my_day("DS005", viewer_code="TS001")):
         with pytest.raises(NotAllowed):
             call()
     assert plans.plan_detail("PH000800", "TS003")["outlets"]
-    assert sorted(m["persona_code"] for m in messages.thread_members("TEAM:TS003", "DS005")) == [
+    assert sorted(m["persona_code"] for m in messages.thread_members("GRP:TSE:TS003", "DS005")) == [
         "DS005", "DS006", "TS003"]
 
 
