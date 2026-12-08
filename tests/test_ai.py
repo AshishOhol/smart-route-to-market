@@ -221,20 +221,23 @@ def test_summary_leaders_only(fresh_db):
     ("What is the geo-fence rule?", "geofence.md"),
     ("When does a plan escalate to the ASM?", "escalation-rules.md"),
     ("How many outlets can a re-plan have?", "replan-and-approval.md"),
-    ("What counts as a market day for a TSE?", "tse-market-day.md"),
+    ("What counts as a market day for a TSE?", "tse-market-day.md|glossary.md"),     # A9: the glossary defines it too
     ("What happens when a shop is closed twice?", "move-day.md"),
     ("What is the daily target for a DSR?", "dsr-daily-target.md"),
 ])
 def test_keyword_search_finds_the_file(monkeypatch, question, file):
     monkeypatch.setattr(rag, "embeddings_available", lambda: False)
-    hits = rag.search(question)
-    assert len(hits) == 3 and hits[0]["file"] == f"docs/policies/{file}" and hits[0]["method"] == "keywords"
+    hits = rag.search(question)         # A9: only chunks that match (no zero-score filler), so 1 to 3 hits
+    assert 1 <= len(hits) <= 3 and hits[0]["method"] == "keywords" and hits[0]["confident"]
+    assert hits[0]["file"].removeprefix("docs/policies/") in file.split("|")
 
 
 def test_policy_files_have_no_company_name():
     for path in rag.POLICY_DIR.glob("*.md"):
         assert "ola" not in path.read_text().lower().split() and path.stat().st_size > 100
-    assert len(list(rag.POLICY_DIR.glob("*.md"))) == 6
+    assert {p.name for p in rag.POLICY_DIR.glob("*.md")} == {      # A9: glossary.md and roles.md added
+        "dsr-daily-target.md", "escalation-rules.md", "geofence.md", "glossary.md", "move-day.md",
+        "replan-and-approval.md", "roles.md", "tse-market-day.md"}
 
 
 def test_rag_answer_cites_file_and_falls_back_without_llm(monkeypatch):
@@ -244,12 +247,8 @@ def test_rag_answer_cites_file_and_falls_back_without_llm(monkeypatch):
         raise AIError("down")
 
     monkeypatch.setattr(llm, "complete", down)
-    res = rag.answer("What is the geo-fence rule?")
-    assert res["source"] == "rag:docs/policies/geofence.md" and "100 m" in res["answer"]
-    monkeypatch.setattr(llm, "complete", lambda p, s=None: "A visit must be within 100 m [docs/policies/geofence.md]")
-    assert rag.answer("What is the geo-fence rule?")["answer"].startswith("A visit must be within 100 m")
-    monkeypatch.setattr(llm, "complete", lambda p, s=None: "It is 250 m.")           # invented number -> chunk text
-    assert "100 m" in rag.answer("What is the geo-fence rule?")["answer"]
+    res = rag.answer("What is the geo-fence rule?")             # A9: one clear passage, shown as it is (see test_a9.py)
+    assert res["source"] == "rag:docs/policies/geofence.md" and "100 m" in res["answer"] and not res["llm_used"]
 
 
 # ------------------------------------------------------------------ sql validation
@@ -349,7 +348,7 @@ def test_cached_rule_answer_and_errors_are_handled(fresh_db, monkeypatch):
     calls = []
     monkeypatch.setattr(llm, "complete", lambda p, s=None: calls.append(p) or "Within 100 m [docs/policies/geofence.md]")
     first = ask.ai_ask("GT001", "What is the geo-fence rule?")
-    assert ask.ai_ask("GT001", "What is the geo-fence rule?") == first and len(calls) == 1     # router: keywords only
+    assert ask.ai_ask("GT001", "What is the geo-fence rule?") == first and len(calls) == 0     # A9: fast path, no LLM
     calls.clear()
     monkeypatch.setattr(llm, "complete", lambda p, s=None: calls.append(p) or "DROP TABLE x")
     for _ in range(2):                                                              # failures are not cached

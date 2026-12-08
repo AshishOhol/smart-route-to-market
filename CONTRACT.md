@@ -170,7 +170,7 @@ Unique: (persona_code, summary_date) – latest wins on refresh.
 | question | VARCHAR | |
 | answer | VARCHAR | |
 | sql_text | VARCHAR | SQL actually run (null for rule questions) |
-| source | VARCHAR | sql \| rag:<policy file> |
+| source | VARCHAR | sql \| rag:<policy file> \| null (A9: a rule question the rule book cannot answer, "Not in the rule book") |
 | row_count | INTEGER | |
 | status | VARCHAR | OK \| Error |
 | error | VARCHAR | |
@@ -478,7 +478,8 @@ ai_summary("GT001") -> {"bullets":["DS008 had 28% invalid visits in December, in
   "generated_at":"2026-12-10 12:00:00","cached":true,"fallback":false,"notice":null}
 ```
 `numbers` also has `period`, `dsr_target_pct`, `team` and `tses`. **A7c (NEW) keys `fallback` (bool) and `notice` (str or null):** `fallback` is true for the template summary, with `notice` = "Auto-generated from data, AI summary unavailable."; `notice` is also set when a refresh failed and the saved summary is shown. The page shows the notice and keeps the numbers table visible. Other errors (`NotAllowed`, `NotFound`) still raise.
-**`ai_ask(viewer_code, question) -> dict`** [ai/ask.py] – router: numbers → text-to-SQL on the views only (the six of Part 2.1–2.6 plus, A8, V_KPI_SUMMARY, V_KPI_BY_REPORT, V_KPI_OPEN), wrapped with V_SCOPE for the viewer, read-only, `LIMIT 200`; rules → RAG over `docs/policies/*.md` (top-3 chunks). Logs every call to CHAT_LOG. LLM or SQL failure → `AIError`.
+**`ai_ask(viewer_code, question) -> dict`** [ai/ask.py] – router: numbers → text-to-SQL on the views only (the six of Part 2.1–2.6 plus, A8, V_KPI_SUMMARY, V_KPI_BY_REPORT, V_KPI_OPEN), wrapped with V_SCOPE for the viewer, read-only, `LIMIT 200`; rules → RAG over `docs/policies/*.md`. Logs every call to CHAT_LOG. LLM or SQL failure → `AIError`.
+**A9 (BREAKING for callers that print `source`):** `source` is **null** when the rule book has no confident answer; `answer` is then "Not in the rule book." plus a pointer to `docs/policies/glossary.md`, `docs/policies/roles.md` and a hint to ask it as a data question (`ai.rag.NOT_FOUND`). Otherwise `source` is `rag:<file>` of the text that is shown (never a file that was only searched). **LLM calls for a rule question are now 0 or 1:** one clear passage is shown as it is with no LLM call; the LLM is called once only when a second confident passage of another file is almost as good, to combine them, and its text is used only if it cites one of those files and adds no number that is not in the passages (else the best passage is shown). The router (`ai.ask.classify`) calls the LLM only when the rule words and data words weigh the same; policy wording (what is / what does … mean / who approves / how long / what happens / who gets …) is a rule question, counts, lists, "who missed / was absent" and names of people or dates are data. Backends of `ai.rag.search(question, k=3, backend="auto")`: `auto` (MiniLM when installed, else keywords), `keywords` (synonyms, a minimum coverage score of 0.60), `embeddings` (cosine, minimum 0.50); each hit has `score`, `rank`, `method`, `confident`; chunks with no match are never returned. New policy files: `glossary.md`, `roles.md`.
 ```
 ai_ask("AS003","How many outlets did DS005 not visit on 3 Dec?") ->
 {"answer":"DS005 did not visit 13 planned outlets on 3 Dec.","table":[{"persona_code":"DS005","not_visited":13}],
