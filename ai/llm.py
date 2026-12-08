@@ -17,6 +17,8 @@ log = logging.getLogger("ai.llm")
 DEFAULT_TIMEOUT_S = 60       # per request; a provider section can set `timeout`
 DEFAULT_TIMEOUTS = {"ollama": 300}   # local models are slow on a laptop
 DEFAULT_NUM_CTX = 8192
+DEFAULT_TEMPERATURE = 0      # Groq and Ollama; Gemini gets none (Google: leave it at the default), Cortex none
+DEFAULT_OLLAMA_SEED = 42
 RETRY_PAUSE_S = 1.0          # pause before the one retry after a 5xx / network error
 QUOTA_WAIT_S = 20.0          # pause before the one retry after HTTP 429 when the API gives no retry time
 QUOTA_WAIT_MAX_S = 60.0
@@ -35,9 +37,9 @@ LAST_PROVIDER = {"name": None}
 class ProviderError(Exception):
     """One provider failed; the message never contains a key. `status` is the HTTP status when there was one."""
 
-    def __init__(self, message: str, status=None, retry_after=None):
+    def __init__(self, message: str, status=None, retry_after=None, timeout=False):
         super().__init__(message)
-        self.status, self.retry_after = status, retry_after
+        self.status, self.retry_after, self.timeout = status, retry_after, timeout   # timeout: also no connection
 
 
 def _section(name: str) -> dict:
@@ -101,6 +103,31 @@ def _number(provider: str, key: str, default=None):
     return int(value) if value == int(value) else value
 
 
+def _temperature(provider: str):
+    """[<provider>] temperature (0 to 2), else DEFAULT_TEMPERATURE. 0 is allowed."""
+    raw = _section(provider).get("temperature")
+    if raw is None or str(raw).strip() == "":
+        return DEFAULT_TEMPERATURE
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        raise ProviderError(f"{provider}: [{provider}] temperature must be a number") from None
+    if not 0 <= value <= 2:
+        raise ProviderError(f"{provider}: [{provider}] temperature must be between 0 and 2")
+    return int(value) if value == int(value) else value
+
+
+def _seed(provider: str) -> int:
+    """[<provider>] seed (a whole number, 0 allowed), else DEFAULT_OLLAMA_SEED."""
+    raw = _section(provider).get("seed")
+    if raw is None or str(raw).strip() == "":
+        return DEFAULT_OLLAMA_SEED
+    try:
+        return int(float(raw))
+    except (TypeError, ValueError):
+        raise ProviderError(f"{provider}: [{provider}] seed must be a number") from None
+
+
 def _timeout(provider: str):
     """Request timeout in seconds: [<provider>] timeout, else the provider default (ollama 300, others 60)."""
     return _number(provider, "timeout", DEFAULT_TIMEOUTS.get(provider, DEFAULT_TIMEOUT_S))
@@ -110,6 +137,10 @@ def _post(provider: str, url: str, headers: dict, body: dict) -> dict:
     """POST JSON. On failure raise ProviderError with the HTTP status and the (key-free) response body."""
     try:
         resp = requests.post(url, headers=headers, json=body, timeout=_timeout(provider))
+    except requests.Timeout:
+        raise ProviderError(f"{provider}: Timeout", timeout=True) from None
+    except requests.ConnectionError:
+        raise ProviderError(f"{provider}: ConnectionError", timeout=True) from None
     except requests.RequestException as err:
         raise ProviderError(f"{provider}: {type(err).__name__}") from None
     if not resp.ok:
@@ -126,18 +157,18 @@ def _groq(prompt: str, system) -> str:
     msgs = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": prompt}]
     data = _post("groq", "https://api.groq.com/openai/v1/chat/completions",
                  {"Authorization": f"Bearer {cfg['api_key']}"},
-                 {"model": cfg.get("model") or DEFAULT_MODELS["groq"], "messages": msgs, "temperature": 0.1})
+                 {"model": cfg.get("model") or DEFAULT_MODELS["groq"], "messages": msgs,
+                  "temperature": _temperature("groq")})
     return data["choices"][0]["message"]["content"]
 
 
 def _gemini(prompt: str, system) -> str:
     cfg = _section("gemini")
     model = cfg.get("model") or DEFAULT_MODELS["gemini"]
-    body = {"contents": [{"role": "user", "parts": [{"text": prompt}]}],
-            "generationConfig": {"temperature": 0.1}}
+    body = {"contents": [{"role": "user", "parts": [{"text": prompt}]}]}      # no temperature: the default (1.0) is advised
     level = str(cfg.get("thinking_level", DEFAULT_THINKING)).strip()
     if level:
-        body["generationConfig"]["thinkingConfig"] = {"thinkingLevel": level}
+        body["generationConfig"] = {"thinkingConfig": {"thinkingLevel": level}}
     if system:
         body["systemInstruction"] = {"parts": [{"text": system}]}
     data = _post("gemini", f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
@@ -148,7 +179,8 @@ def _gemini(prompt: str, system) -> str:
 def _ollama(prompt: str, system) -> str:
     cfg = _section("ollama")
     msgs = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": prompt}]
-    options = {"temperature": 0.1, "num_ctx": _number("ollama", "num_ctx", DEFAULT_NUM_CTX)}
+    options = {"temperature": _temperature("ollama"), "seed": _seed("ollama"),
+               "num_ctx": _number("ollama", "num_ctx", DEFAULT_NUM_CTX)}
     if _number("ollama", "num_predict"):
         options["num_predict"] = _number("ollama", "num_predict")
     body = {"model": cfg.get("model") or DEFAULT_MODELS["ollama"], "messages": msgs, "stream": False,
@@ -183,7 +215,7 @@ def _pause_for(err: ProviderError) -> float:
 
 
 def _try(provider: str, prompt: str, system) -> str:
-    """Call one provider. 400/401/403/404 fail at once; 429 waits for the retry time; any other error retries once."""
+    """Call one provider. 400/401/403/404, timeouts and connection errors fail at once; 429 waits; others retry once."""
     last = None
     for attempt in (1, 2):
         try:
@@ -196,7 +228,7 @@ def _try(provider: str, prompt: str, system) -> str:
         except (KeyError, IndexError, TypeError):
             last = ProviderError(f"{provider}: unexpected response")
         log.warning("LLM provider failed (attempt %s): %s", attempt, last)
-        if last.status in NO_RETRY:
+        if last.status in NO_RETRY or last.timeout:      # timeout / no connection: go to the next provider
             break
         if attempt == 1:
             time.sleep(_pause_for(last))

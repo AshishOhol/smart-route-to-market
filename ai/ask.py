@@ -9,7 +9,8 @@ from engine import clock
 from engine._util import fetch_one, insert_once, next_id
 from engine.errors import AIError, BadInput, NotFound
 
-VIEWS = ["V_DSR_DAY", "V_TSE_DAY", "V_TEAM_CHECKLIST", "V_SALES_MTD", "V_VISIT_QUALITY", "V_SCOPE"]
+VIEWS = ["V_DSR_DAY", "V_TSE_DAY", "V_TEAM_CHECKLIST", "V_SALES_MTD", "V_VISIT_QUALITY", "V_KPI_SUMMARY",
+         "V_KPI_BY_REPORT", "V_KPI_OPEN", "V_SCOPE"]
 ROW_LIMIT = 200
 log = logging.getLogger("ai.ask")
 CODE_RE = re.compile(r"^[A-Z]{2}\d{3}$")
@@ -20,6 +21,9 @@ V_TSE_DAY(persona_code, plan_date, asm_code, day_status, is_working_day, planned
 V_TEAM_CHECKLIST(persona_code, role, checklist_date, items_total, items_done, items_open, items_flagged, items_skipped, items_missed, completion_pct)
 V_SALES_MTD(persona_code, month_start, ordered_value, invoiced_value, bills, billed_outlets, lines_per_bill, target_value, target_bills, target_billed_outlets, achievement_pct)  -- per DSR per month
 V_VISIT_QUALITY(persona_code, role, visit_date, visits, genuine, invalid, invalid_pct, invalid_geofence, invalid_too_short, invalid_mock, avg_duration_min)  -- per person per day
+V_KPI_SUMMARY(persona_code, persona_name, role, reports_to, period_start, period_end, dsr_count, planned, genuine_visits, adherence_pct, working_days, days_target_met, days_target_pct, invalid_visits, target_pct, on_target)  -- one row per person = that person's whole team (a DSR: themselves), month to date; adherence_pct = genuine_visits/planned; on_target true/false vs target_pct. Use it for team-level KPI questions
+V_KPI_BY_REPORT(persona_code, persona_name, role, reports_to, planned, genuine_visits, adherence_pct, working_days, days_target_met, days_target_pct, invalid_visits, target_pct, on_target)  -- same numbers per person, for rankings: WHERE reports_to = <the asker> lists the asker's direct reports
+V_KPI_OPEN(persona_code, persona_name, role, reports_to, open_escalations, pending_plans, open_tasks, unchecked_items)  -- open items of the person's team right now
 V_SCOPE(viewer_code, persona_code, persona_name, role, reports_to, is_self)  -- join it to get names: JOIN V_SCOPE n ON n.persona_code = x.persona_code
 Persona codes look like DS005 (DSR), TS003 (TSE), AS003 (ASM). Dates are DATE columns: write DATE '2026-12-03'. Percent columns are fractions (0.66 = 66%)."""
 
@@ -188,7 +192,7 @@ def shown_sql(sql: str, viewer: str) -> str:
 def _sql_prompt(question: str, viewer: str, problem=None) -> str:
     text = (f"{SCHEMA}\n\nToday is {clock.today()} (demo date). The asker is {viewer}. 'December' means "
             "2026-12-01 to today. Write ONE read-only SELECT (ANSI SQL, DuckDB compatible) that answers the question. "
-            "When the question asks for a percentage, return it as a whole number: ROUND(fraction * 100). Do not add a schema prefix, do not filter by viewer (it is done for you), no comments. "
+            "When the question asks for a percentage, return it as a whole number: ROUND(fraction * 100). Never divide by a column or expression that can be 0: write x * 1.0 / NULLIF(y, 0), and prefer the ready columns (completion_pct, invalid_pct, target_met) over your own division. Do not add a schema prefix, do not filter by viewer (it is done for you), no comments. "
             "Return only the SQL, no explanation.\n\n"
             f"Question: {question}")
     if problem:
@@ -257,13 +261,23 @@ def _lock_external_access() -> None:
         log.warning("Could not disable external access (the SQL validator still applies): %s", err)
 
 
+DIV_ZERO_MESSAGE = ("The question needs a division by zero (for example a percentage for a day with nothing planned). "
+                    "Ask for counts instead, or exclude those rows.")
+
+
 def _run(scoped: str, params: list) -> list:
     _lock_external_access()
     try:
-        return _table(db.query(scoped, params))
+        df = db.query(scoped, params)
     except Exception as err:            # engine errors (bad column, type) are logged; the user sees a clean message
         log.warning("Generated SQL failed: %s", err)
+        if "division by zero" in str(err).lower():
+            raise AIError(DIV_ZERO_MESSAGE) from None
         raise AIError(f"The query could not run ({type(err).__name__}). Try rephrasing the question.") from None
+    if any(df[c].isin([float("inf"), float("-inf")]).any() for c in df.columns if df[c].dtype.kind == "f"):
+        log.warning("Generated SQL returned inf (division by zero)")    # DuckDB: x / 0 = inf; NaN cannot be told from NULL
+        raise AIError(DIV_ZERO_MESSAGE)
+    return _table(df)
 
 
 def _data_answer(viewer: str, question: str) -> dict:

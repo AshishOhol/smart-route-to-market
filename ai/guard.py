@@ -37,7 +37,8 @@ def numbers_in_text(text: str) -> list:
 
 
 def _matches(n: float, allowed: list) -> bool:
-    return any(abs(n - v) < TOLERANCE or n == round(v) for v in allowed)
+    """n equals an allowed value (within TOLERANCE, for rounding of the printed decimals); 17 does not match 17.4."""
+    return any(abs(n - v) < TOLERANCE for v in allowed)
 
 
 def unknown_numbers(text: str, data) -> list:
@@ -45,3 +46,41 @@ def unknown_numbers(text: str, data) -> list:
     allowed = numbers_in(data)
     bad = [n for n in numbers_in_text(text) if not _matches(n, allowed)]
     return [int(n) if n == int(n) else n for n in dict.fromkeys(bad)]
+
+
+# ---------------------------------------------------------------- per-entity check (summary bullets)
+def _shown(n: float):
+    return int(n) if n == int(n) else n
+
+
+def _entity_numbers(numbers: dict, code: str):
+    """Numbers of one DSR / TSE from the summary input, or None when the code is not an input key."""
+    for group in ("dsrs", "tses"):
+        if code in numbers.get(group, {}):
+            return numbers_in(numbers[group][code])
+    return None
+
+
+def _common_numbers(numbers: dict) -> list:
+    """Numbers any bullet may use: the team block and the top-level values (e.g. dsr_target_pct)."""
+    top = [v for k, v in numbers.items() if k not in ("dsrs", "tses", "team")]
+    return numbers_in(top) + numbers_in(numbers.get("team", {}))
+
+
+def unknown_pairs(bullets: list, numbers: dict) -> list:
+    """Problems per bullet, as sentences for the retry prompt; empty list = every number belongs where it is used.
+
+    A bullet naming codes may use only those people's own numbers (numbers["dsrs"|"tses"][code]) plus team and
+    top-level numbers; a bullet with no code only team and top-level numbers; a code that is not an input key is wrong.
+    """
+    common, problems = _common_numbers(numbers), []
+    for bullet in bullets:
+        codes = list(dict.fromkeys(c.upper() for c in CODE.findall(bullet)))
+        known = [c for c in codes if _entity_numbers(numbers, c) is not None]
+        problems += [f"{c} is not in the data" for c in codes if c not in known]
+        allowed = common + [n for c in known for n in _entity_numbers(numbers, c)]
+        owner = " or ".join(f"{c}'s" for c in known) if known else "a team number"
+        for n in numbers_in_text(bullet):
+            if not _matches(n, allowed):
+                problems.append(f"{_shown(n)} is not {owner}")
+    return list(dict.fromkeys(problems))

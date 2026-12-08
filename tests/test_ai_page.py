@@ -48,3 +48,16 @@ def test_asm_tse_and_dsr_are_blocked(page, persona, role):
     assert not at.exception
     assert [e.value for e in at.error] == ["The AI page is for the Head of GT, Cluster Heads and RSMs."]
     assert not at.text_input and not any(m.value.startswith("- ") for m in at.markdown)
+
+
+def test_fallback_summary_is_labelled_and_still_shows_the_numbers_table(page, monkeypatch):
+    from engine.errors import AIError
+
+    def down(prompt, system=None):
+        raise AIError("AI quota reached, try again in a minute.")
+    monkeypatch.setattr(llm, "complete", down)
+    at = page("GT001", "GT")
+    assert not at.exception and not at.error
+    assert [w.value for w in at.warning] == ["Auto-generated from data, AI summary unavailable."]
+    assert sum(1 for m in at.markdown if m.value.startswith("- ")) >= 3
+    assert len(at.dataframe) == 1 and "DS008" in at.dataframe[0].value["DSR"].tolist()     # numbers table visible

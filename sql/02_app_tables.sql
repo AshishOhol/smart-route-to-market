@@ -163,6 +163,7 @@ SELECT v.param_name, v.value
 FROM (VALUES
     ('DSR_MIN_COMPLETION_PCT',  '0.66'),
     ('INVALID_VISITS_ESCALATE', '2'),
-    ('DEMO_NOW',                '2026-12-10 12:00')
+    ('DEMO_NOW',                '2026-12-10 12:00'),
+    ('KPI_TEAM_TARGET_PCT',     '0.80')
 ) AS v (param_name, value)
 WHERE NOT EXISTS (SELECT 1 FROM CORE.CONFIG_THRESHOLD c WHERE c.param_name = v.param_name);

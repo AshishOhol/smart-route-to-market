@@ -42,9 +42,15 @@ def show_summary() -> None:
             st.caption("The numbers behind the summary (month to date):")
             st.dataframe(numbers_table(res["numbers"]), hide_index=True)
         return
+    if res.get("notice"):
+        st.warning(res["notice"])
     for bullet in res["bullets"]:
         st.markdown(f"- {bullet}")
     st.caption(f"Generated {res['generated_at']}" + (" (saved)" if res["cached"] else ""))
+    if res.get("fallback"):
+        st.caption("The numbers behind the summary (month to date):")
+        st.dataframe(numbers_table(res["numbers"]), hide_index=True)
+        return
     with st.expander("Numbers used"):
         st.dataframe(numbers_table(res["numbers"]), hide_index=True)
 

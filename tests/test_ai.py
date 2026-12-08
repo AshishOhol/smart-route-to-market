@@ -143,7 +143,7 @@ def test_gemini_request_has_minimal_thinking_and_header_key(monkeypatch):
     assert seen["body"]["generationConfig"]["thinkingConfig"] == {"thinkingLevel": "minimal"}
     _secrets(monkeypatch, LLM_MODE="gemini", gemini={"api_key": "KEY", "thinking_level": ""})
     llm._gemini("hi", None)
-    assert "thinkingConfig" not in seen["body"]["generationConfig"]
+    assert "generationConfig" not in seen["body"]            # no thinking level and no temperature: nothing to send
 
 
 def test_no_provider_configured(monkeypatch):
@@ -199,15 +199,15 @@ def test_summary_is_scoped(fresh_db):
     assert summary.compute_numbers("GT001")["team"]["dsr_working_days"] > n["team"]["dsr_working_days"]
 
 
-def test_summary_rejects_invented_number_twice(fresh_db, monkeypatch):
+def test_summary_rejects_invented_number_twice_then_labelled_fallback(fresh_db, monkeypatch):
     calls = []
     monkeypatch.setattr(llm, "complete",
                         lambda p, s=None: calls.append(p) or "- DS008 had 77% invalid visits.\n- b 1\n- c 2")
-    with pytest.raises(AIError) as err:
-        summary.ai_summary("GT001")
-    assert len(calls) == 2 and "77" in calls[1]                  # one retry, told which number was wrong
-    assert err.value.numbers["dsrs"]["DS008"]["invalid_pct"] == 28   # the page shows the numbers table
-    assert fetch_one("SELECT COUNT(*) AS n FROM APP.AI_SUMMARY")["n"] == 0
+    res = summary.ai_summary("GT001")
+    assert len(calls) == 2 and "77 is not DS008's" in calls[1]     # one retry, told which pair was wrong
+    assert res["fallback"] is True and res["notice"] == summary.FALLBACK_NOTICE
+    assert res["numbers"]["dsrs"]["DS008"]["invalid_pct"] == 28      # the page shows the numbers table
+    assert fetch_one("SELECT provider FROM APP.AI_SUMMARY")["provider"] == "template"
 
 
 def test_summary_leaders_only(fresh_db):
