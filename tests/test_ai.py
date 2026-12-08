@@ -317,15 +317,15 @@ def test_answer_is_a_template_and_one_llm_call(fresh_db, monkeypatch):
     monkeypatch.setattr(llm, "complete", lambda p, s=None: calls.append(p) or fake_ask_llm(p))
     res = ask.ai_ask("AS003", "How many outlets did DS005 not visit on 3 Dec?")
     assert len(calls) == 1 and "Write ONE read-only SELECT" in calls[0]          # SQL only; router needed no LLM
-    assert res["answer"] == "Result: persona code DS005, not visited 13."
+    assert res["answer"] == "DS005: not visited 13."        # A10b: names the person
 
 
 def test_answer_templates():
     assert ask.answer_from_rows([]) == "No data was found for that question."
     rows = [{"persona_code": "DS006", "target_days": 2}, {"persona_code": "DS008", "target_days": 1}]
-    assert ask.answer_from_rows(rows) == "2 rows found: persona code DS006, target days 2; persona code DS008, target days 1."
+    assert ask.answer_from_rows(rows) == "Highest 2 by target days: DS006 2; DS008 1."        # A10b: truthful order label
     many = [{"persona_code": f"DS00{i}", "n": i} for i in range(1, 9)]
-    assert ask.answer_from_rows(many).startswith("8 rows found. First: persona code DS001, n 1.")
+    assert ask.answer_from_rows(many) == "Lowest 3 by n: DS001 1; DS002 2; DS003 3. 8 rows in all."
 
 
 def test_ask_repeat_question_is_served_from_chat_log(fresh_db, monkeypatch):

@@ -195,8 +195,23 @@ def ranking(viewer, q):
         [_score_row(r) for r in rows]
 
 
-def absent(viewer, q):
+def _attendance(viewer: str) -> list:
+    """Attendance rows of the people below the viewer; for a DSR (nobody below) their own row from their days."""
     people = kpi.attendance_today(viewer)
+    if people or _role(viewer) != "DSR":
+        return people
+    s, days = kpi.kpi_summary(viewer), kpi.attendance_days(viewer, viewer)
+    today = next((d for d in days if d["is_today"]), None)
+    gone = [str(d["att_date"])[:10] for d in days if d["status"] == "Absent"]
+    return [{"persona_code": viewer, "persona_name": s["persona_name"], "role": "DSR",
+             "absent_days": len(gone), "leave_days": sum(d["status"] == "Leave" for d in days),
+             "late_days": sum(bool(d["late_start"]) for d in days), "last_absent_date": gone[-1] if gone else None,
+             "absent_today": bool(today and today["status"] == "Absent"), "leave_today": bool(today and today["status"] == "Leave"),
+             "is_late_today": bool(today and today["late_start"])}]
+
+
+def absent(viewer, q):
+    people = _attendance(viewer)
     if not people:
         return NO_TEAM, []
     today = [p["persona_code"] for p in people if p["absent_today"]]
@@ -211,7 +226,7 @@ def absent(viewer, q):
 
 
 def leave(viewer, q):
-    people = kpi.attendance_today(viewer)
+    people = _attendance(viewer)
     if not people:
         return NO_TEAM, []
     today = [p["persona_code"] for p in people if p["leave_today"]]
@@ -224,7 +239,7 @@ def leave(viewer, q):
 
 
 def late(viewer, q):
-    people = kpi.attendance_today(viewer)
+    people = _attendance(viewer)
     if not people:
         return NO_TEAM, []
     rows = [{"persona_code": p["persona_code"], "persona_name": p["persona_name"], "role": p["role"],
@@ -400,6 +415,111 @@ def completion(viewer, q):
          "completion_done_pct": _pc(s["completion_done_pct"])}]
 
 
+# ---------------------------------------------------------------- a named person (A10b)
+NO_PERSON = "I can't find that person in your team."
+PERSON_FILLER = set("""how is are was were doing do does did why what about whats the a an of and tell me show info status update
+performing perform performance score scores low lower lowest high bad weak behind going been so far today this month he she
+they his her him them look looks looking numbers stats details report summary give please for with""".split())
+NOT_NAMES = {"dsr", "tse", "asm", "rsm", "the", "what", "how", "why", "who", "which", "monday", "tuesday", "wednesday",
+             "thursday", "friday", "saturday", "sunday", "today", "yesterday", "tomorrow"}
+
+
+def _scope_people(viewer: str) -> list:
+    return fetch("SELECT persona_code, persona_name, role FROM APP.V_SCOPE WHERE viewer_code = ? ORDER BY persona_code", [viewer])
+
+
+PERSON_CODE = r"\b(?:ds|ts|as|rs|ch|gt)\d{3}\b"
+
+
+def person_match(question: str, viewer: str):
+    """The person a question is about: ('found', code) | ('ambiguous', [codes]) | ('missing', None) | None.
+
+    Only a question that is just about that person ("how is DS008 doing", "why is DS008 low", "what about Ganesh") counts:
+    any other content word, a number or a month leaves it to the other intents or to SQL. A code outside the viewer's team
+    and an unknown name are both 'missing' (nothing is said about who exists elsewhere).
+    """
+    low = " ".join(question.lower().replace("?", " ").replace("'s", " ").replace("'", "").split())
+    codes = re.findall(PERSON_CODE, low)
+    if re.search(SPECIFIC_MONTH, low) or len(codes) > 1:
+        return None
+    people = _scope_people(viewer)
+    by_code = {p["persona_code"].lower(): p["persona_code"] for p in people}
+    rest = re.sub(PERSON_CODE, " ", low)
+    names = {}
+    for word in dict.fromkeys(re.findall(r"[a-z]{3,}", rest)):
+        owners = [p["persona_code"] for p in people if word in re.findall(r"[a-z]{3,}", p["persona_name"].lower())]
+        if owners and word not in PERSON_FILLER:
+            names[word] = owners
+    for word in names:
+        rest = re.sub(rf"\b{word}\b", " ", rest)
+    left = [w for w in re.findall(r"[a-z0-9]+", rest) if w not in PERSON_FILLER]
+    if codes:
+        if left:
+            return None
+        return ("found", by_code[codes[0]]) if codes[0] in by_code else ("missing", None)
+    if names:
+        common = set.intersection(*[set(v) for v in names.values()])
+        if left or not common:
+            return None
+        return ("found", next(iter(common))) if len(common) == 1 else ("ambiguous", sorted(common))
+    caps = {m.group().lower() for m in re.finditer(r"\b[A-Z][a-z]{2,}\b", question) if m.start() > 0}
+    unknown = caps - NOT_NAMES - PERSON_FILLER
+    if unknown and not [w for w in left if w not in unknown]:
+        return ("missing", None)
+    return None
+
+
+def _count(days: list, key) -> int:
+    return sum(1 for d in days if key(d))
+
+
+def person_answer(viewer: str, code: str, question: str = "") -> dict:
+    """Score, days at target, trend, completion, absent/late days, invalid visits, pace and escalations of one person."""
+    s = kpi.kpi_summary(viewer, code)
+    t = kpi.today_progress(viewer, code)
+    days = kpi.attendance_days(viewer, code) if s["role"] in ("DSR", "TSE") else []
+    absent, late = _count(days, lambda d: d["status"] == "Absent"), _count(days, lambda d: d["late_start"])
+    esc = next((r for r in kpi.escalation_counts(viewer) if r["persona_code"] == code), None)
+    pace = t["behind_pace"] if s["role"] == "DSR" else None
+    parts = []
+    if s["score_pct"] is None:
+        parts.append("no score yet (no completed working day)")
+    else:
+        days_at = f" ({s['score_days_met']} of {s['score_days']} completed working days at target)" if s.get("score_days") else ""
+        parts.append(f"score {_pc(s['score_pct'])}%{days_at}, {'above' if s['score_on_target'] else 'below'} the "
+                     f"{_g(_pc(s['score_target_pct']))}% target{_trend_text(s)}")
+    if s["completion_done_pct"] is not None:
+        parts.append(f"visit completion {_pc(s['completion_done_pct'])}%")
+    if days:
+        parts.append(f"{_n(absent, 'absent day')} and {_n(late, 'late start')} this month")
+    parts.append(f"{s['invalid_visits']} invalid visits this month")
+    if pace is not None:
+        parts.append("behind the usual pace today" if pace else "not behind the usual pace today")
+    if esc is not None:
+        parts.append(f"{esc['received_open']} open escalations held")
+    why = " The data has no reasons, only these numbers." if question.lower().startswith("why") else ""
+    row = {"persona_code": code, "persona_name": s["persona_name"], "role": s["role"], "score_pct": _pc(s["score_pct"]),
+           "days_at_target": s.get("score_days_met"), "completed_days": s.get("score_days"),
+           "trend_points": None if s["score_trend_pts"] is None else round(float(s["score_trend_pts"]), 1),
+           "completion_done_pct": _pc(s["completion_done_pct"]), "absent_days": absent if days else None,
+           "late_starts": late if days else None, "invalid_visits": s["invalid_visits"], "behind_pace": pace,
+           "open_escalations": None if esc is None else esc["received_open"]}
+    return {"answer": f"{code} ({s['persona_name']}): " + "; ".join(parts) + "." + why, "table": [row], "sql": None,
+            "source": "intent:person"}
+
+
+def person_ambiguous(codes: list, viewer: str) -> dict:
+    """Several people share that name: list them and ask for the code."""
+    people = [p for p in _scope_people(viewer) if p["persona_code"] in codes]
+    return {"answer": "More than one person matches: " + ", ".join(f"{p['persona_code']} ({p['persona_name']})" for p in people)
+                      + ". Ask again with the code.", "table": [{"persona_code": p["persona_code"], "persona_name": p["persona_name"],
+                                                                 "role": p["role"]} for p in people], "sql": None, "source": "intent:person"}
+
+
+def _person_unreachable(viewer, q):
+    raise AssertionError("the person intent is answered by person_answer")
+
+
 # ---------------------------------------------------------------- the table
 @dataclass(frozen=True)
 class Intent:
@@ -432,9 +552,9 @@ INTENTS = (
     Intent("completion", (r"visit completion", r"completion", r"outlets? (did we|have we|were) visit(?!.*today)", r"how many outlets .*visit(?!.*today)",
                           r"visited so far"), completion, False, "visit completion on completed days"),
     Intent("absent", (r"anyone (off|away|missing)", r"\babsent\b", r"\babsentees?\b", r"\bno[- ]show", r"(did not|didn'?t|not) (come|turn up|show up)",
-                      r"\babsence"), absent, True, "absent days and absent today"),
-    Intent("leave", (r"\bon leave\b", r"\bleave\b", r"\bholiday"), leave, True, "leave days and on leave today"),
-    Intent("late", (r"\blate\b", r"started late", r"late start"), late, True, "late starts"),
+                      r"\babsence"), absent, False, "absent days and absent today"),
+    Intent("leave", (r"\bon leave\b", r"\bleave\b", r"\bholiday"), leave, False, "leave days and on leave today"),
+    Intent("late", (r"\blate\b", r"started late", r"late start"), late, False, "late starts"),
     Intent("not_checked_in", (r"(not|n'?t|yet to) (have )?check(ed)?[- ]?in", r"haven'?t checked", r"no check-?ins?", r"not (started|begun)",
                               r"who has not started"), not_checked_in, True, "working DSRs with no check-in today"),
     Intent("escalations_to_me", (r"escalations? (waiting|pending|for me|to me|assigned to me)", r"escalated to me",
@@ -465,6 +585,7 @@ INTENTS = (
     Intent("sales", (r"\bsales\b", r"achievement", r"invoic", r"revenue", r"selling", r"who sold", r"sold the most"), sales, False, "sales achievement this month"),
     Intent("market_day", (r"how many market days?", r"market days? (so far|this month|did)", r"market days?\b.*\btse", r"\btse\b.*market days?"),
            market_day, True, "market days of the TSEs"),
+    Intent("person", (), _person_unreachable, False, "one named person: score, absence, visits, escalations"),
     Intent("team_size", (r"how many (dsrs|tses|asms|rsms|people|persons|members|reports|salespeople)(?! (were|was|had|have|came|come|turned|showed|are (absent|late|behind|below)))",
                          r"who('s| is| are) in my team", r"my team members?", r"list my team"), team_size, True, "who is in the team"),
 )

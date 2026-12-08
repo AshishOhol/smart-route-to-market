@@ -5,7 +5,7 @@ import json
 
 import pytest
 
-from ai import ask, guard, intents, llm, rag, summary
+from ai import ask, guard, intents, llm, rag, suggest, summary
 from engine import kpi
 from engine._util import fetch, fetch_one
 from engine.errors import AIError, NotAllowed
@@ -220,8 +220,8 @@ VIEWERS = ["GT001", "CH002", "TS003", "DS006"]
 
 def test_there_are_about_26_intents_with_phrases_and_a_question_each():
     assert len(intents.INTENTS) >= 25
-    assert {i.name for i in intents.INTENTS} == set(BY_INTENT)
-    assert all(i.patterns and i.doc for i in intents.INTENTS) and len({i.name for i in intents.INTENTS}) == len(intents.INTENTS)
+    assert {i.name for i in intents.INTENTS} - {"person"} == set(BY_INTENT)        # A10b adds the person intent
+    assert all(i.doc and (i.patterns or i.name == "person") for i in intents.INTENTS) and len({i.name for i in intents.INTENTS}) == len(intents.INTENTS)
 
 
 @pytest.mark.parametrize("name", sorted(BY_INTENT))
@@ -279,18 +279,28 @@ def check_below(v, res):
     assert [(r["persona_code"], r["score_pct"]) for r in res["table"]] == [(r["persona_code"], pc(r["score_pct"])) for r in exp]
 
 
+def att_people(v):
+    """Attendance rows below the viewer; a DSR (nobody below) their own, counted from their days (A10b)."""
+    people = kpi.attendance_today(v)
+    if people or kpi.kpi_summary(v)["role"] != "DSR":
+        return people
+    days = kpi.attendance_days(v, v)
+    return [{"persona_code": v, "absent_days": sum(d["status"] == "Absent" for d in days), "absent_today": False,
+             "leave_days": sum(d["status"] == "Leave" for d in days), "late_days": sum(bool(d["late_start"]) for d in days)}]
+
+
 def check_absent(v, res):
-    exp = {p["persona_code"]: p["absent_days"] for p in kpi.attendance_today(v) if p["absent_days"] or p["absent_today"]}
+    exp = {p["persona_code"]: p["absent_days"] for p in att_people(v) if p["absent_days"] or p["absent_today"]}
     assert {r["persona_code"]: r["absent_days"] for r in res["table"]} == exp
 
 
 def check_leave(v, res):
-    exp = {p["persona_code"]: p["leave_days"] for p in kpi.attendance_today(v) if p["leave_days"]}
+    exp = {p["persona_code"]: p["leave_days"] for p in att_people(v) if p["leave_days"]}
     assert {r["persona_code"]: r["leave_days"] for r in res["table"]} == exp
 
 
 def check_late(v, res):
-    exp = {p["persona_code"]: p["late_days"] for p in kpi.attendance_today(v) if p["late_days"]}
+    exp = {p["persona_code"]: p["late_days"] for p in att_people(v) if p["late_days"]}
     assert {r["persona_code"]: r["late_days"] for r in res["table"]} == exp
 
 
@@ -447,7 +457,7 @@ def test_nothing_found_lists_up_to_4_suggestions_for_the_role(fresh_db, counted)
         res = ask.ai_ask(viewer, "tell me a joke about donkeys")
         assert res["answer"].startswith(ask.NO_ANSWER) and res["source"] is None and res["table"] == []
         assert 1 <= len(res["suggestions"]) <= 4 and "policy" not in res["answer"].lower()
-        assert res["suggestions"] == intents.suggestions(kpi.kpi_summary(viewer)["role"])
+        assert res["suggestions"] == suggest.suggest("tell me a joke about donkeys", kpi.kpi_summary(viewer)["role"], viewer)
 
 
 def test_no_answer_is_never_built_from_a_zero_score_passage(monkeypatch):

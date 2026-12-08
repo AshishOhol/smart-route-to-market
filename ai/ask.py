@@ -3,7 +3,7 @@ import json
 import logging
 import re
 
-from ai import guard, intents, llm, rag
+from ai import guard, intents, llm, rag, suggest
 from core import db
 from engine import clock
 from engine._util import fetch_one, insert_once, next_id
@@ -15,6 +15,10 @@ ROW_LIMIT = 200
 log = logging.getLogger("ai.ask")
 CODE_RE = re.compile(r"^[A-Z]{2}\d{3}$")
 NO_ANSWER = "I could not find an answer to that in the rule book, the standard team questions or your team's data."
+NO_OUTLET_COUNT = (" The data I can read has no count of outlets in the territory, only outlets planned and outlets billed.")
+OUTLET_COUNT = re.compile(r"how many (outlets|shops|stores)\b(?!.*\b(visit|plan|bill|order|cover|miss|today|did|were|have we|per|each))",
+                          re.I)
+LIST_START = re.compile(r"^\s*(how many|who|which|list)\b", re.I)
 
 SCHEMA = """Views (read-only, already limited to the asker's team). Use these names exactly, no schema prefix:
 V_DSR_DAY(persona_code, plan_date, tse_code, asm_code, beat_code, plan_header_id, plan_status, day_status, is_working_day, planned, visited, genuine_visits, invalid_visits, completion_pct, target_pct, target_met, target, first_check_in)  -- one row per DSR per day; day_status Present|Leave|Absent; planned = outlets planned; completion_pct = genuine_visits/planned (null when not working); target_met true/false
@@ -275,11 +279,38 @@ def _row_text(row: dict) -> str:
     return ", ".join(f"{_label(k)} {v}" for k, v in row.items() if v is not None)
 
 
+def _people_text(rows: list):
+    """For a table of people with a number: a sentence naming the first rows with their numbers, in a truthful order
+    label (Lowest / Highest / First). None for any other table or when the number guard objects."""
+    if not rows or "persona_code" not in rows[0]:
+        return None
+    metrics = [k for k, v in rows[0].items() if isinstance(v, (int, float)) and not isinstance(v, bool) and not k.endswith("_id")]
+    if not metrics:
+        return None
+    key, n = metrics[0], len(rows)
+    if any(not isinstance(r.get(key), (int, float)) for r in rows):
+        return None
+    k = min(3, n)
+    who = lambda r: r["persona_code"] + (f" ({r['persona_name']})" if r.get("persona_name") else "")
+    parts = "; ".join(f"{who(r)} {r[key]}" for r in rows[:k])
+    vals = [r[key] for r in rows]
+    asc, desc = vals == sorted(vals), vals == sorted(vals, reverse=True)
+    if n == 1:
+        text = f"{who(rows[0])}: {_label(key)} {rows[0][key]}."
+    else:
+        label = "Lowest" if asc and not desc else ("Highest" if desc and not asc else "First")
+        text = f"{label} {k} by {_label(key)}: {parts}." + (f" {n} rows in all." if n > k else "")
+    return None if guard.unknown_numbers(text, guard.numbers_in(rows) + [n, k]) else text
+
+
 def answer_from_rows(rows: list) -> str:
     """Answer sentence from a template (no LLM call). The number guard checks it against the rows."""
     n = len(rows)
     if not rows:
         return "No data was found for that question."
+    people = _people_text(rows)
+    if people:
+        return people
     if n == 1:
         text = f"Result: {_row_text(rows[0])}."
     elif n <= 5:
@@ -370,10 +401,31 @@ def _role_of(viewer: str) -> str:
     return fetch_one("SELECT role FROM CORE.HIERARCHY_MASTER WHERE persona_code = ?", [viewer])["role"]
 
 
-def _no_answer(viewer: str) -> dict:
-    """Nothing matched: say what was not found and offer up to 4 questions that work for the viewer's role."""
-    return {"answer": NO_ANSWER + " Try one of these:", "table": [], "sql": None, "source": None,
-            "suggestions": intents.suggestions(_role_of(viewer))}
+def _no_answer(viewer: str, question: str = "", note: str = "") -> dict:
+    """Nothing matched: say what was not found and offer up to 4 questions about what was typed, for the asker's role."""
+    if not note and OUTLET_COUNT.search(question):
+        note = NO_OUTLET_COUNT
+    return {"answer": NO_ANSWER + note + " Try one of these:", "table": [], "sql": None, "source": None,
+            "suggestions": suggest.suggest(question, _role_of(viewer), viewer)}
+
+
+def _no_person(viewer: str, question: str) -> dict:
+    """A code outside the team and an unknown name get the same message."""
+    return {"answer": intents.NO_PERSON + " Try one of these:", "table": [], "sql": None, "source": None,
+            "suggestions": suggest.suggest(question, _role_of(viewer), viewer)}
+
+
+def _rule_shown(question: str, result: dict) -> bool:
+    """A rule-book answer is shown for a count/who/which/list question only when it is confident and the passage's own
+    topic words (its file title and heading) appear in the question."""
+    if not result["source"]:
+        return False
+    if not LIST_START.match(question):
+        return True
+    hits = [h for h in rag.search(question) if h["file"] == result["source"].removeprefix("rag:")]
+    if not hits or not hits[0]["confident"]:
+        return False
+    return bool(set(rag._tokens(question)) & set(rag._tokens(hits[0]["title"] + " " + hits[0]["file"])))
 
 
 # ---------------------------------------------------------------- cache (CHAT_LOG)
@@ -407,8 +459,10 @@ def _cached(viewer: str, question: str):
         return None                                     # intents are cheap and must show today's numbers: run again
     if str(row["source"]).startswith("rag:"):
         return {"answer": row["answer"], "table": [], "sql": None, "source": row["source"]}
+    if row["answer"].startswith(intents.NO_PERSON):
+        return None
     if row["answer"].startswith(NO_ANSWER):
-        return _no_answer(viewer)
+        return _no_answer(viewer, question)
     inner = unwrap_sql(row["sql_text"])
     if row["source"] != "sql" or inner is None:
         return None
@@ -455,29 +509,36 @@ def ai_ask(viewer_code: str, question: str) -> dict:
             result = _answer(viewer_code, question)
         except AIError as err:
             _log(viewer_code, question, {"sql": getattr(err, "sql", None)}, "Error", getattr(err, "detail", "") or err.message)
-            err.suggestions = intents.suggestions(_role_of(viewer_code))
+            err.suggestions = suggest.suggest(question, _role_of(viewer_code), viewer_code)
             raise
     _log(viewer_code, question, result, "OK")
     return result
 
 
 def _answer(viewer: str, question: str) -> dict:
-    """Intent table first, then the route: rule -> rule book; data -> SQL; vague -> SQL, then the rule book."""
+    """A named person, then the intent table, then the route: rule -> rule book; data -> SQL; vague -> SQL, then rule book."""
+    person = intents.person_match(question, viewer)
+    if person is not None:
+        if person[0] == "missing":
+            return _no_person(viewer, question)
+        return intents.person_ambiguous(person[1], viewer) if person[0] == "ambiguous" else intents.person_answer(viewer, person[1], question)
     intent = intents.match(question)
     if intent is not None:
         return intents.answer(intent, viewer, question)
+    if OUTLET_COUNT.search(question):
+        return _no_answer(viewer, question)
     route = _route(question)
     if route == "rule":
         result = _rule_answer(question)
-        return result if result["source"] else _no_answer(viewer)
+        return result if _rule_shown(question, result) else _no_answer(viewer, question)
     try:
         return _data_answer(viewer, question)
     except NotData:
         result = _rule_answer(question)
-        return result if result["source"] else _no_answer(viewer)
+        return result if _rule_shown(question, result) else _no_answer(viewer, question)
     except AIError as err:
         if route == "data":
             raise
         log.warning("Vague question: SQL failed (%s), trying the rule book", err.message)
         result = _rule_answer(question)
-        return result if result["source"] else _no_answer(viewer)
+        return result if _rule_shown(question, result) else _no_answer(viewer, question)
