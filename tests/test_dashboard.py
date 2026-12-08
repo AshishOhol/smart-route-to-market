@@ -1,13 +1,14 @@
-"""DSR dashboard: "Today so far", the stand-in for engine/kpi.py, scope and "Waiting for data" boxes."""
+"""DSR and TSE dashboards on engine/kpi.py, with "Waiting for data" where no function exists."""
 import re
 from html import unescape
 from pathlib import Path
 
+import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from core import api, auth
-from engine import clock, jobs, tasks, visits
+from core import auth, charts
+from engine import clock, jobs, kpi, tasks, visits
 
 ROOT = Path(__file__).resolve().parent.parent
 PASSWORD = "Demo@123"
@@ -81,13 +82,8 @@ def test_a_dsr_sees_only_their_own_figures():
     assert set(app.dataframe[0].value["Outlet"]) == mine
 
 
-# Days at target stated in Veeru's spec (they include 10 Dec); A8 must give the same.
-DSR_DAYS = {"DS001": (7, 8), "DS002": (6, 7), "DS003": (7, 8), "DS004": (5, 6),
-            "DS005": (6, 8), "DS006": (2, 5), "DS007": (6, 7), "DS008": (1, 7)}
-NAMES = ("kpi_summary", "kpi_by_report", "kpi_daily", "kpi_sales", "kpi_quality", "kpi_open", "attendance_today",
-         "attendance_days", "escalation_counts", "escalation_list", "today_progress", "today_by_report",
-         "behind_pace")
-NOT_IN_A8 = ("attendance_today", "attendance_days", "escalation_counts", "escalation_list", "behind_pace")
+# score_pct on completed days (before 10 Dec): (days met, days)
+DSR_SCORE = {"DS001": (7, 7), "DS004": (5, 5), "DS006": (2, 4), "DS008": (1, 6)}
 
 
 def charts_on(app: AppTest) -> int:
@@ -95,77 +91,89 @@ def charts_on(app: AppTest) -> int:
     return len(app.get("arrow_vega_lite_chart")) + len(app.get("vega_lite_chart"))
 
 
-@pytest.mark.parametrize("code", DSR_DAYS)
-def test_dsr_month_figures(code):
+@pytest.mark.parametrize("code", DSR_SCORE)
+def test_dsr_score_is_completed_days_only(code):
     app = dashboard(code.lower())
     assert not app.exception and not app.error
+    value, text = cards(app)["My score"]
+    met, days = DSR_SCORE[code]
+    assert value == f"{met / days:.1%}" and f"{met} of {days} days" in text and "target 66%" in text
+    assert charts_on(app) == 1
+
+
+@pytest.mark.parametrize("code,band", [("DS001", "At target"), ("DS006", "50% to target"), ("DS008", "Below 50%")])
+def test_score_band_is_written_out(code, band):
+    assert band in cards(dashboard(code.lower()))["My score"][1]
+
+
+def test_only_ds004_is_behind_the_usual_pace():
+    assert "behind the usual pace" in cards(dashboard("ds004"))["Pace today"][1]
+    assert "not behind" in cards(dashboard("ds005"))["Pace today"][1]
+
+
+def test_dsr_sales_waits_without_a_number():
+    value, text = cards(dashboard("ds005"))["Sales vs target"]
+    assert value == "Waiting for data" and not re.search(r"\d", text)
+
+
+def test_ts003_today_cards():
+    jobs.run_job("0730", "GT001")
+    app = dashboard("ts003")
+    assert not app.exception and not app.error
     shown = cards(app)
-    met, days = DSR_DAYS[code]
-    assert shown["Days at target, incl. 10 Dec"][0] == f"{met} of {days}"
-    assert shown["Score (completed days)"][0] == "Waiting for data"
-    assert charts_on(app) == 3
+    own = kpi.today_progress("TS003")
+    assert shown["My market day today"][0] == f"{own['tse_genuine_today']} of 10"
+    assert shown["Plans waiting"][0] == "1"
+    assert set(app.dataframe[0].value["DSR"].str.extract(r"\((\w+)\)")[0]) == {"DS005", "DS006"}
 
 
-def test_ds008_real_values():
-    shown = cards(dashboard("ds008"))
-    assert "103 of 195 visits" in shown["Days at target, incl. 10 Dec"][1]
-    assert shown["Invalid visits"][0] == "41"
+def test_ts003_month_cards_and_charts():
+    app = dashboard("ts003")
+    shown = cards(app)
+    assert shown["Team score"][0] == "67.9%" and "average of 2 below" in shown["Team score"][1]
+    assert shown["Absent this month"][0] == "3 days" and "3 (last 09 Dec)" in shown["Absent this month"][1]
+    for title in ("My market days", "Sales vs target"):
+        assert shown[title][0] == "Waiting for data" and not re.search(r"\d", shown[title][1])
+    assert charts_on(app) == 4                     # score bars, two daily trends, heat map
 
 
-def test_waiting_boxes_show_no_number():
-    shown = cards(dashboard("ds005"))
-    for title in ("Score (completed days)", "Behind the usual pace"):
-        value, text = shown[title]
-        assert value == "Waiting for data" and not re.search(r"\d", text)
+def test_ts002_late_starts_and_pace():
+    shown = cards(dashboard("ts002"))
+    assert shown["Late starts this month"][0] == str(sum(p["late_days"] for p in kpi.attendance_today("TS002")))
+    assert shown["Behind the usual pace"][0] == "1" and "(" in shown["Behind the usual pace"][1]
 
 
-def test_same_thirteen_names_viewer_first():
-    for name in NAMES:
-        function = getattr(api, name)
-        assert function.__code__.co_varnames[0] == "viewer_code"
-    for name in NOT_IN_A8:
-        assert getattr(api, name)("TS003") is None
+def test_tse_sees_only_their_own_dsrs():
+    app = dashboard("ts003")
+    text = " ".join(card[1] for card in cards(app).values())
+    others = [p["persona_name"] for p in kpi.attendance_today("GT001")
+              if p["role"] == "DSR" and p["persona_code"] not in ("DS005", "DS006")]
+    assert not any(name in text for name in others)
 
 
-def test_only_the_stated_scores_exist():
-    got = {c: api.kpi_summary(c)["score_pct"] for c in ("GT001", "CH001", "CH002", "RS003", "TS003", "DS006")}
-    assert got == {"GT001": 0.815, "CH001": 1.0, "CH002": 0.631, "RS003": None, "TS003": None, "DS006": None}
-    summary = api.kpi_summary("GT001")
-    assert summary["provisional"] and summary["score_source"] == "sample values from Veeru's spec"
-    assert summary["score_target_pct"] == 0.66 and summary["score_trend_pts"] is None
+@pytest.mark.parametrize("value,expected", [(0.66, "At target"), (0.659, "50% to target"),
+                                            (0.50, "50% to target"), (0.499, "Below 50%"), (None, "No figure")])
+def test_heat_bands(value, expected):
+    assert charts.band(value, 0.66) == expected
 
 
-@pytest.mark.parametrize("viewer", ["DS005", "TS003", "AS003", "CH002"])
-def test_stand_in_stays_inside_the_viewers_team(viewer):
-    team = set(auth.check_login(viewer.lower(), PASSWORD)["scope"])
-    for read in (api.kpi_by_report, api.today_by_report):
-        assert {r["persona_code"] for r in read(viewer)} <= team - {viewer}
-    for read in (api.kpi_summary, api.kpi_quality, api.kpi_open, api.today_progress):
-        row = read(viewer)
-        assert row is None or row["persona_code"] == viewer
-    for read in (api.kpi_daily, api.kpi_sales):
-        assert all(r.get("persona_code", viewer) == viewer for r in read(viewer))
+def test_a_value_just_under_target_does_not_read_as_the_target():
+    """DS006 on 1 Dec: 19 of 29 is 65.5%, amber; whole percentages would print it as 66%."""
+    row = pd.DataFrame([{"persona_code": "DS006", "persona_name": "G", "plan_date": "2026-12-01",
+                         "day_status": "Present", "completion_pct": 19 / 29}])
+    drawn = str(charts.heat_map(row, 0.66).to_dict())
+    assert "65.5%" in drawn and "50% to target" in drawn
+    assert ".1%" in str(charts.trend(row, 0.66).to_dict())
 
 
-@pytest.mark.parametrize("score,trend,band,arrow", [
-    (0.50, -7.0, "50% to target", "down -7.0 pts"), (0.167, 3.0, "Below 50%", "flat +3.0 pts"),
-    (0.815, 8.0, "At target", "up +8.0 pts"), (0.66, -5.0, "At target", "flat -5.0 pts")])
-def test_score_card_bands_and_trend(monkeypatch, score, trend, band, arrow):
-    """Test inputs only: how the card reads once score_pct and score_trend_pts arrive."""
-    real = api.kpi_summary
-    monkeypatch.setattr(api, "kpi_summary", lambda viewer: {
-        **real(viewer), "score_pct": score, "score_trend_pts": trend, "score_source": None})
-    value, text = cards(dashboard("ds006"))["Score (completed days)"]
-    assert value == f"{score:.1%}" and band in text and arrow in text
-
-
-def test_page_has_one_swap_line_and_no_database_access():
+def test_page_uses_the_engine_and_no_database_or_temporary_reader():
     source = (ROOT / "pages/8_Dashboard.py").read_text(encoding="utf-8")
-    assert source.count("from core import api as kpi") == 1
-    assert "db." not in source and "APP." not in source
+    assert "from engine import checklist, kpi" in source
+    assert "db." not in source and "APP." not in source and "api" not in source
+    assert not (ROOT / "core/api.py").exists()
 
 
-@pytest.mark.parametrize("login_name", ["gt001", "ch002", "rs003", "as003", "ts003"])
+@pytest.mark.parametrize("login_name", ["gt001", "ch002", "rs003", "as003"])
 def test_other_roles_have_no_dashboard_yet(login_name):
     app = AppTest.from_file(str(ROOT / "pages/8_Dashboard.py"), default_timeout=60)
     app.session_state["user"] = auth.check_login(login_name, PASSWORD)

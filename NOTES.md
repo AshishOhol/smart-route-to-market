@@ -371,11 +371,10 @@ After pulling 675dc51 (A3d/A3e/A3f):
 - **Timings** (GT001 / DS005, DuckDB, seeded copy, 30 runs, median ms): SUMMARY 79 / 56 (was 44 in A8: it now also rolls the score up), BY_REPORT 67 / 62, DAILY 19 / 20, ATTENDANCE 9 / 9, ATTENDANCE_MTD 12 / 12, ESCALATIONS 8 / 8, ESCALATION_COUNTS 12 / 12, TODAY 32 / 32; engine functions: kpi_summary 63 / 58, kpi_by_report 65 / 57, kpi_daily 28 / 28, attendance_today 23 / 24, escalation_counts 20 / 23, escalation_list 14 / 14, today_progress 109 / 49, today_by_report 43 / 39, behind_pace 70 / 25; all nine together 446 / 323 ms, all 11 views for GT001 258 ms.
 - **Tests:** `tests/test_a8b.py` (41): the Option B table pinned for all 23 people (GT001 81.5, CH002 63.1, TS003 67.9, DS006 50.0 ...), roll-up = average of the direct reports, 18:59 vs 19:00 boundary and the close-time cell, no completed day yet, trend, zero cases (empty team, DSR with no working day), scope per role and `NotAllowed` for every function, attendance counts and planted stories (DS006 absent 7-9 Dec, DS002 9 Dec, DS008 7 Dec, DS004 late 7-10 Dec, TS002 leave 4 Dec with a start time, TS004 zero market days), absent/leave today and the late-start cell, escalation counts and lists, today reconciles with V_DSR_DAY / V_TSE_DAY, the pace rule and its cells, apply_sql twice, AI schema text.
 
-## Lane B dashboard, step 1 - design system and DSR dashboard (8 Dec)
-- **Built:** `pages/8_Dashboard.py` (DSR only; My Day stays the landing page); colour tokens, `kpi_card`, `waiting_card` in `core/ui.py`; charts in `core/charts.py` (daily completion, invalid reasons, sales by month).
-- **TEMPORARY `core/api.py`:** stand-in for Lane A's `engine/kpi.py` with the same 13 names, `viewer_code` first. Real A8 data through V_SCOPE. Swap = one import line in the page, then delete the file.
-- **Returns nothing (page shows "Waiting for data"):** score_pct, score_trend_pts, attendance, escalations, behind_pace. Only stated sample scores: GT001, CH001, CH002 (labelled; no page for them yet). The DSR score therefore waits.
-- **UNKNOWN until CONTRACT.md lists them:** arguments after viewer_code, return shapes, score_pct as a fraction, where score_target_pct comes from (read from DSR_MIN_COMPLETION_PCT for now).
-- **Heat bands (to confirm):** green at or above score_target_pct, amber 50% to below it, red below 50%.
-- **Not built:** other roles (page plan first), AI box (until A10), draft pre-fill (until `suggest_draft`). `score_bars` and `heat_map` in `core/charts.py` are written for those roles and not used yet.
-- **Tests:** `tests/test_dashboard.py`; DS005 menu in `tests/test_auth.py` includes the dashboard. Not yet checked in a browser.
+## Lane B dashboard - DSR and TSE on engine/kpi.py (8 Dec)
+- **Built:** `pages/8_Dashboard.py` for DSR and TSE (My Day stays the landing page); cards in `core/ui.py`; charts in `core/charts.py` (score bars, daily completion, DSR-by-day heat map). The temporary `core/api.py` is deleted.
+- **Data:** `engine/kpi.py` for score, trend, attendance, today and pace; `my_day`, `pending_plans`, `list_tasks`, `team_completion` for the rest. The page reads no view or table.
+- **"Waiting for data" (no engine function):** sales vs target; invalid share and reasons (only the count is shown); a TSE's own market days this month. Ask Lane A for kpi_sales, kpi_quality, and tse_market_days / tse_working_days in kpi_summary.
+- **Score** is `score_pct` (completed days only); heat bands: green at or above `score_target_pct`, amber 50% to below it, red below 50%, value always printed.
+- **Not built:** GT, then RSM and CH, then ASM; AI box; draft pre-fill.
+- **Tests:** `tests/test_dashboard.py`; the DS005 and TS003 menus in `tests/test_auth.py` include the dashboard. Not yet checked in a browser.

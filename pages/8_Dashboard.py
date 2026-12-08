@@ -1,18 +1,16 @@
-"""DSR dashboard: "Today so far" (what needs action) above "This month". Pages only display."""
+"""DSR and TSE dashboards: "Today so far" (what needs action) above "This month". Pages only display."""
 import pandas as pd
 import streamlit as st
 
-from core import api as kpi  # SWAP when A8b lands: from engine import kpi
 from core import auth, charts, ui
-from engine import tasks, visits
+from engine import checklist, kpi, plans, tasks, visits
 from engine.errors import ContractError
 
 REFRESH_SECONDS = 30
 NOT_WORKING = ("Leave", "Absent")
 PLAN_STATUS = {"Pending": "a", "Rejected": "r"}
-WAITING = "Needs Lane A's KPI functions"
-FLAT_POINTS = 5
 BAND_COLOUR = {"At target": "g", "50% to target": "a", "Below 50%": "r"}
+ARROWS = {"up": "↑ up", "down": "↓ down", "flat": "→ flat"}
 
 
 def cards(entries: list) -> None:
@@ -20,6 +18,22 @@ def cards(entries: list) -> None:
     for column, draw in zip(st.columns(len(entries)), entries):
         with column:
             draw()
+
+
+def percent(value) -> str:
+    """A fraction as a percentage, or a dash when there is no figure."""
+    return "-" if value is None else f"{value:.1%}"
+
+
+def short_date(text) -> str:
+    """'2026-12-09' -> '09 Dec'."""
+    return pd.to_datetime(text).strftime("%d %b")
+
+
+def chart(title: str, drawing) -> None:
+    """A titled chart."""
+    st.markdown(f"**{title}**")
+    st.altair_chart(drawing, width="stretch")
 
 
 # ---------------------------------------------------------------- DSR today
@@ -110,112 +124,202 @@ def dsr_today(me: str) -> None:
     pending_lists(visit_items, open_tasks)
 
 
-# ---------------------------------------------------------------- this month
-def trend_text(points) -> str:
-    """Arrow plus points; flat within 5 points either way."""
-    if points is None:
-        return ""
-    arrow = "→ flat" if abs(points) <= FLAT_POINTS else ("↑ up" if points > 0 else "↓ down")
-    return f"{arrow} {points:+.1f} pts"
-
-
-def score_card(row: dict | None) -> None:
-    """score_pct: completed days only. 10 Dec is in "Today so far", never in here."""
-    if not row or row["score_pct"] is None:
-        ui.waiting_card("Score (completed days)", WAITING)
-        return
+# ---------------------------------------------------------------- shared month pieces
+def score_card(title: str, row: dict) -> None:
+    """The score: completed days only. Today is in "Today so far", never in here."""
     score, target = row["score_pct"], row["score_target_pct"]
+    if score is None:
+        ui.waiting_card(title, "No completed working day yet")
+        return
+    notes = [f"target {target:.0%}"]
+    if row["score_days"] is not None:
+        notes.insert(0, f"{row['score_days_met']} of {row['score_days']} days")
+    elif row["score_from"]:
+        notes.insert(0, f"average of {row['score_from']} below")
+    if row["score_trend"]:
+        notes.append(f"{ARROWS[row['score_trend']]} {row['score_trend_pts']:+.1f} pts")
+    if row["score_through"]:
+        notes.append(f"through {short_date(row['score_through'])}")
     band = charts.band(score, target)
-    notes = [f"target {target:.0%}", trend_text(row["score_trend_pts"]),
-             "provisional" if row["provisional"] else "", row["score_source"] or ""]
-    ui.kpi_card("Score (completed days)", f"{score:.1%}", " · ".join(n for n in notes if n),
-                (BAND_COLOUR[band], band))
+    ui.kpi_card(title, percent(score), " · ".join(notes), (BAND_COLOUR[band], band))
 
 
-def days_card(row: dict | None) -> None:
-    """Days at target and visits from A8; both include today, so neither is the score."""
-    if not row or not row["working_days"]:
-        ui.waiting_card("Days at target, incl. 10 Dec", "No working day with a plan yet")
+def visits_card(row: dict) -> None:
+    """Genuine of planned visits on completed days."""
+    if not row["planned_done"]:
+        ui.waiting_card("Genuine of planned visits", "No completed working day yet")
         return
-    ui.kpi_card("Days at target, incl. 10 Dec", f"{row['days_target_met']} of {row['working_days']}",
-                f"not the score · {row['genuine_visits']} of {row['planned']} visits genuine")
+    ui.kpi_card("Genuine of planned visits", percent(row["completion_done_pct"]),
+                f"{row['genuine_done']} of {row['planned_done']} on completed days")
 
 
-def invalid_card(row: dict | None) -> None:
-    """Invalid visits this month."""
-    if not row or not row["visits"]:
-        ui.waiting_card("Invalid visits", "No visits yet this month")
+def invalid_card(row: dict) -> None:
+    """Invalid visit count; the share and the reasons have no function yet."""
+    ui.kpi_card("Invalid visits", str(row["invalid_visits"]),
+                "this month, incl. today · share and reasons: waiting for data")
+
+
+def sales_card() -> None:
+    """No engine function returns sales yet."""
+    ui.waiting_card("Sales vs target", "No sales function yet")
+
+
+def completed_days(viewer: str, persona: str) -> pd.DataFrame:
+    """This month's finished days of one person."""
+    return pd.DataFrame([d for d in kpi.kpi_daily(viewer, persona) if d["is_complete"]])
+
+
+# ---------------------------------------------------------------- DSR month
+def pace_card(today: dict) -> None:
+    """Whether I am behind the usual pace right now."""
+    if today["behind_pace"] is None:
+        ui.kpi_card("Pace today", "-", "Not a working day")
         return
-    ui.kpi_card("Invalid visits", str(row["invalid"]),
-                f"{row['invalid_pct']:.0%} of {row['visits']} visits, incl. 10 Dec")
+    status = ("a", "behind the usual pace") if today["behind_pace"] else ("g", "not behind")
+    ui.kpi_card("Pace today", f"{today['genuine_today']} genuine",
+                f"about {today['expected_genuine']:g} are usual by now", status)
 
 
-def sales_card(rows: list) -> None:
-    """Sales against target, month to date."""
-    current = next((r for r in rows if r["is_current_month"]), None)
-    if current is None or current["achievement_pct"] is None:
-        ui.waiting_card("Sales vs target", "No sales figures this month")
+def dsr_month(me: str) -> None:
+    """A DSR's month so far."""
+    row = kpi.kpi_summary(me)
+    cards([lambda: score_card("My score", row), lambda: visits_card(row), lambda: invalid_card(row),
+           sales_card, lambda: pace_card(kpi.today_progress(me))])
+    days = completed_days(me, me)
+    if not days.empty:
+        chart("Daily completion, finished days", charts.trend(days, row["score_target_pct"]))
+
+
+# ---------------------------------------------------------------- TSE today
+def market_card(today: dict) -> None:
+    """My own visits toward a market day."""
+    done, need = today["tse_genuine_today"], today["tse_min_visits"]
+    if done is None:
+        ui.kpi_card("My market day today", "-", "No visits planned")
         return
-    ui.kpi_card("Sales vs target", f"{current['achievement_pct']:.0%}",
-                f"Rs {current['invoiced_value'] / 1e5:.1f} of {current['target_value'] / 1e5:.1f} lakh, month to date")
+    status = ("g", "Market day") if done >= need else ("a", f"{need - done} more needed")
+    ui.kpi_card("My market day today", f"{done} of {need}", "my own genuine visits", status)
 
 
-def pace_card(behind: list | None) -> None:
-    """Whether I am behind the usual pace."""
-    if behind is None:
-        ui.waiting_card("Behind the usual pace", WAITING)
+def pace_list_card(behind: list) -> None:
+    """DSRs behind the usual pace."""
+    names = ", ".join(f"{r['persona_name']} ({r['genuine_visits']} of {r['target']})" for r in behind)
+    ui.kpi_card("Behind the usual pace", str(len(behind)), names or "Nobody")
+
+
+def absent_today_card(people: list) -> None:
+    """Who is absent or on leave today."""
+    away = [f"{p['persona_name']} ({p['today_status']})" for p in people if p["absent_today"] or p["leave_today"]]
+    late = [p["persona_name"] for p in people if p["is_late_today"]]
+    note = ", ".join(away) or "Nobody"
+    ui.kpi_card("Absent or on leave today", str(len(away)),
+                note + (f" · late today: {', '.join(late)}" if late else ""))
+
+
+def checklist_card_team(me: str) -> None:
+    """Checklist completion of my DSRs."""
+    done = checklist.team_completion(me)
+    if not done["items_total"]:
+        ui.waiting_card("Team checklist", "The checklist is built by the 07:30 job")
         return
-    ui.kpi_card("Behind the usual pace", "Yes" if behind else "No")
+    ui.kpi_card("Team checklist", f"{done['completion_pct']:.0%}",
+                f"{done['items_done']} of {done['items_total']} items done")
 
 
-def chart(title: str, drawing) -> None:
-    """A titled chart."""
-    st.markdown(f"**{title}**")
-    st.altair_chart(drawing, width="stretch")
+def dsr_today_table(rows: list) -> None:
+    """Each DSR's progress today."""
+    table = [{"DSR": f"{r['persona_name']} ({r['persona_code']})", "Genuine": r["genuine_today"],
+              "Target": r["target_today"], "Planned": r["planned_today"], "Invalid": r["invalid_today"],
+              "Pace": "-" if r["behind_pace"] is None else
+              ("behind the usual pace" if r["behind_pace"] else "not behind")}
+             for r in rows if r["role"] == "DSR"]
+    st.dataframe(table, hide_index=True)
 
 
-def month_charts(me: str, target: float, quality: dict | None, sales: list) -> None:
-    """Daily completion, invalid reasons and sales by month."""
-    daily = kpi.kpi_daily(me)
-    left, right = st.columns(2)
-    with left:
-        if daily:
-            chart("Daily completion (genuine of planned)", charts.trend(pd.DataFrame(daily), target))
-        if quality and quality["visits"]:
-            chart("Why visits were invalid", charts.invalid_reasons(pd.Series(quality)))
-    with right:
-        if sales:
-            chart("Sales by month", charts.sales_by_month(pd.DataFrame(sales)))
+def tse_today(me: str) -> None:
+    """What needs a TSE's action today."""
+    people = kpi.attendance_today(me)
+    waiting = plans.pending_plans(me)
+    assigned = [t for t in tasks.list_tasks(me, "assigned_by_me") if t["status"] != "Done"]
+    cards([lambda: market_card(kpi.today_progress(me)), lambda: pace_list_card(kpi.behind_pace(me)),
+           lambda: absent_today_card(people),
+           lambda: ui.kpi_card("Plans waiting", str(len(waiting)), "for my approval"),
+           lambda: tasks_card("Tasks I assigned", assigned, "not done yet"), lambda: checklist_card_team(me)])
+    dsr_today_table(kpi.today_by_report(me))
+    if waiting:
+        st.page_link("pages/2_Plans.py", label="Open Plans")
 
 
-def month_section(me: str) -> None:
-    """The month so far; anything without data waits."""
-    row, quality, sales = kpi.kpi_summary(me), kpi.kpi_quality(me), kpi.kpi_sales(me)
-    cards([lambda: score_card(row), lambda: days_card(row), lambda: invalid_card(quality),
-           lambda: sales_card(sales), lambda: pace_card(kpi.behind_pace(me))])
-    if row:
-        month_charts(me, row["score_target_pct"], quality, sales)
+# ---------------------------------------------------------------- TSE month
+def absent_month_card(people: list) -> None:
+    """Absences this month: names, days and the last date."""
+    away = [f"{p['persona_name']}: {p['absent_days']} (last {short_date(p['last_absent_date'])})"
+            for p in people if p["absent_days"]]
+    total = sum(p["absent_days"] or 0 for p in people)
+    ui.kpi_card("Absent this month", f"{total} days", "; ".join(away) or "Nobody")
+
+
+def late_card(people: list) -> None:
+    """Late starts this month."""
+    late = [f"{p['persona_name']}: {p['late_days']}" for p in people if p["late_days"]]
+    total = sum(p["late_days"] or 0 for p in people)
+    ui.kpi_card("Late starts this month", str(total), "; ".join(late) or "Nobody")
+
+
+def side_by_side(me: str, reports: list) -> None:
+    """My DSRs' scores, then each DSR's daily progress next to the other's."""
+    target = reports[0]["score_target_pct"]
+    chart("My DSRs: score", charts.score_bars(pd.DataFrame(
+        [{"name": r["persona_name"], "score": r["score_pct"],
+          "label": f"{percent(r['score_pct'])} · {r['score_days_met']} of {r['score_days']} days"}
+         for r in reports]), target))
+    frames = []
+    for column, report in zip(st.columns(len(reports)), reports):
+        days = completed_days(me, report["persona_code"])
+        if days.empty:
+            continue
+        frames.append(days.assign(persona_code=report["persona_code"], persona_name=report["persona_name"]))
+        with column:
+            chart(f"{report['persona_name']}: daily completion", charts.trend(days, target))
+    if frames:
+        chart("Completion by DSR and day", charts.heat_map(pd.concat(frames, ignore_index=True), target))
+
+
+def tse_month(me: str) -> None:
+    """A TSE's month so far."""
+    row, people = kpi.kpi_summary(me), kpi.attendance_today(me)
+    cards([lambda: score_card("Team score", row),
+           lambda: ui.waiting_card("My market days", "No function returns the month's market days yet"),
+           lambda: invalid_card(row), sales_card,
+           lambda: absent_month_card(people), lambda: late_card(people)])
+    reports = [r for r in kpi.kpi_by_report(me) if r["role"] == "DSR"]
+    if reports:
+        side_by_side(me, sorted(reports, key=lambda r: r["persona_code"]))
 
 
 # ---------------------------------------------------------------- page
+SECTIONS = {"DSR": (dsr_today, dsr_month), "TSE": (tse_today, tse_month)}
+
+
 @st.fragment(run_every=REFRESH_SECONDS)
-def live_sections(me: str) -> None:
+def live_sections(me: str, role: str) -> None:
     """Both sections; refreshes by itself."""
+    today, month = SECTIONS[role]
     try:
         st.subheader("Today so far")
-        dsr_today(me)
+        today(me)
         st.subheader("This month")
-        month_section(me)
+        month(me)
     except ContractError as error:
         st.error(str(error))
 
 
 def main() -> None:
-    """Show the dashboard for the logged-in DSR."""
+    """Show the dashboard for the logged-in DSR or TSE."""
     user = auth.require_login(auth.PAGES["dashboard"][2])
     st.title("Dashboard")
     ui.dashboard_css()
-    live_sections(user["persona_code"])
+    live_sections(user["persona_code"], user["role"])
 
 
 main()
