@@ -388,8 +388,9 @@ After pulling 675dc51 (A3d/A3e/A3f):
 - `DELETE FROM APP.CHAT_LOG WHERE source = 'sql' AND (sql_text LIKE '%days_target_pct%' OR sql_text LIKE '%adherence_pct%' OR sql_text LIKE '%working_days%');` removes cached answers built on the legacy columns. A repeat of a question on the same demo day replays its logged SQL, so these would keep the legacy numbers.
 - `DELETE FROM APP.CHAT_LOG WHERE answer LIKE 'Not in the rule book%';` removes the old bare not-found answers (they are replayed as the new no-answer text anyway).
 - Rule-book answers (source rag:...) and intent answers need no clearing (intents are never replayed from the log).
-## Lane B dashboard - DSR, TSE and Head of GT on engine/kpi.py (8 Dec)
-- **Built:** `pages/8_Dashboard.py` for DSR, TSE and GT (landing pages unchanged); cards in `core/ui.py`; charts in `core/charts.py` (score bars, daily completion, DSR-by-day heat map). The temporary `core/api.py` is deleted.
+
+## Lane B dashboard - all six roles on engine/kpi.py (8 Dec)
+- **Built:** `pages/8_Dashboard.py` for all six roles (landing pages unchanged); cards in `core/ui.py`; charts in `core/charts.py` (score bars, daily completion, DSR-by-day heat map). The temporary `core/api.py` is deleted.
 - **Data:** `engine/kpi.py` for score, trend, attendance, today and pace; `my_day`, `pending_plans`, `list_tasks`, `team_completion` for the rest. The page reads no view or table.
 - **"Waiting for data" (no engine function):** sales vs target; invalid share and reasons (only the count is shown); a TSE's own market days this month. Ask Lane A for kpi_sales, kpi_quality, and tse_market_days / tse_working_days in kpi_summary.
 - **Score** is `score_pct` (completed days only); heat bands: green at or above `score_target_pct`, amber 50% to below it, red below 50%, value always printed.
@@ -406,3 +407,7 @@ After pulling 675dc51 (A3d/A3e/A3f):
 - **Top-rows sentence:** "Lowest 3 by ...", "Highest 3 by ..." or "First 3 by ..." (order unknown or equal), never "Top"; checked by the number guard.
 - **Existing tests changed:** `tests/test_a10.py` (person intent excluded from the 26-intent matrix, DSR attendance expectations, suggestions equal `suggest()`), `tests/test_ai.py` (2 answer-template tests: the new people sentence replaces "Result: persona code DS005, not visited 13." and "2 rows found: ...").
 - **Known gaps:** the person intent cannot find a name that is only typed in lower case and is not in the team (it falls to the normal route); suggestion relevance depends on the topic lexicon (words outside it score nothing and the role list is used); the page still shows its own 5 role questions on top.
+- **RSM, CH, ASM:** RSM region score, trend and ASM-TSE-DSR breakdown; CH regions compared and DSR ranking; ASM approval queue (fills after the 07:30 job), TSE and DSR scores. Senior roles show escalations with their holder.
+- **Speed:** page loads measured 2.4-4.6 s on this laptop, 9-14 s when it was busy; most of it is the KPI queries. Everything refreshes every 30 s.
+- **Not built:** AI box; draft pre-fill.
+- **Tests:** `tests/test_dashboard.py`; every menu in `tests/test_auth.py` includes the dashboard. Browser check on 8 Dec: TSE, Head of GT, RSM, Cluster Head (CH002) and ASM (AS003) looked fine.

@@ -1,4 +1,4 @@
-"""DSR, TSE and Head of GT dashboards on engine/kpi.py, with "Waiting for data" where no function exists."""
+"""All six role dashboards on engine/kpi.py, with "Waiting for data" where no function exists."""
 import re
 from html import unescape
 from pathlib import Path
@@ -207,10 +207,49 @@ def test_page_uses_the_engine_and_no_database_or_temporary_reader():
     assert not (ROOT / "core/api.py").exists()
 
 
-@pytest.mark.parametrize("login_name", ["ch002", "rs003", "as003"])
-def test_other_roles_have_no_dashboard_yet(login_name):
-    app = AppTest.from_file(str(ROOT / "pages/8_Dashboard.py"), default_timeout=60)
-    app.session_state["user"] = auth.check_login(login_name, PASSWORD)
-    app.run()
-    assert app.error[0].value == "This page is not available for your role."
-    assert "dashboard" not in auth.menu_for(app.session_state["user"]["role"])
+EVERY_LOGIN = ["gt001", "ch001", "ch002", "rs001", "rs002", "rs003", "rs004", "as001", "as002", "as003", "as004",
+               "ts001", "ts002", "ts003", "ts004", "ds001", "ds002", "ds003", "ds004", "ds005", "ds006", "ds007",
+               "ds008"]
+
+
+def codes_on(app: AppTest) -> set:
+    """Persona codes written in the cards and tables."""
+    text = " ".join(card[1] for card in cards(app).values())
+    text += " ".join(str(frame.value.to_dict()) for frame in app.dataframe)
+    return set(re.findall(r"\b(?:GT|CH|RS|AS|TS|DS)\d{3}\b", text))
+
+
+@pytest.mark.parametrize("login_name", EVERY_LOGIN)
+def test_every_persona_loads_and_stays_in_scope(login_name):
+    app = dashboard(login_name)
+    assert not app.exception and not app.error
+    assert [s.value for s in app.subheader][:2] == ["Today so far", "This month"]
+    assert charts_on(app) >= 1
+    assert codes_on(app) <= set(app.session_state["user"]["scope"])
+    assert not [b for b in app.button if "AI" in b.label]
+    for value, text in cards(app).values():
+        if value == "Waiting for data":
+            assert not re.search(r"\d", text.replace("07:30", ""))
+
+
+def test_ch_scores_and_regions():
+    for login_name, score in (("ch001", "100.0%"), ("ch002", "63.1%")):
+        shown = cards(dashboard(login_name))
+        assert shown["Cluster score"][0] == score and "average of 2 below" in shown["Cluster score"][1]
+
+
+def test_rsm_region_score_and_breakdown():
+    app = dashboard("rs003")
+    assert cards(app)["Region score"][0] == "67.9%"
+    table = next(f.value for f in app.dataframe if "Based on" in f.value.columns)
+    assert list(table["Role"]) == ["ASM", "TSE", "DSR", "DSR"]
+    assert list(table["Score"])[-2:] == ["85.7%", "50.0%"]
+
+
+def test_asm_queue_fills_after_the_0730_job():
+    assert cards(dashboard("as003"))["Approval queue"][0] == "0"
+    jobs.run_job("0730", "GT001")
+    app = dashboard("as003")
+    assert cards(app)["Approval queue"][0] == "1" and "Mahesh Rao" in cards(app)["Approval queue"][1]
+    assert cards(app)["Area score"][0] == "67.9%"
+

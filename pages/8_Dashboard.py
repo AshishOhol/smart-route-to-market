@@ -1,4 +1,4 @@
-"""DSR, TSE and Head of GT dashboards: "Today so far" (what needs action) above "This month". Pages only display."""
+"""Dashboards for all six roles: "Today so far" (what needs action) above "This month". Pages only display."""
 import pandas as pd
 import streamlit as st
 
@@ -324,31 +324,80 @@ def units_today_table(rows: list, heading: str) -> None:
                  hide_index=True)
 
 
-def escalations_section(me: str) -> None:
-    """Who holds escalations, and the ones that reached me. "Resolved" means the cause was cleared."""
+def escalation_table(title: str, rows: list, empty: str) -> None:
+    """Escalations with their holder. "Resolved" means the cause was cleared, not who did it."""
+    st.markdown(f"**{title}**")
+    if not rows:
+        st.caption(empty)
+        return
+    st.dataframe([{"About": e["subject_name"], "Reason": e["reason"], "From": e["from_name"], "Holder": e["to_name"],
+                   "State": "Open" if e["status"] == "Open" else f"resolved while held by {e['to_name']}",
+                   "Age (hours)": e["age_hours"]} for e in rows], hide_index=True)
+
+
+def escalations_section(me: str, with_reports: bool = False) -> None:
+    """Who holds escalations, the ones that reached me and, if asked, those held by my direct reports."""
     counts = [c for c in kpi.escalation_counts(me) if c["received_total"]]
     if counts:
         chart("Escalations by holder", charts.escalation_bars(pd.DataFrame(counts)))
-    received = kpi.escalation_list(me, "received", limit=10)
-    st.markdown("**Latest escalations to me**")
-    if not received:
-        st.caption("None have reached you.")
-        return
-    st.dataframe([{"About": e["subject_name"], "Reason": e["reason"], "From": e["from_name"],
-                   "State": "Open" if e["status"] == "Open" else f"resolved while held by {e['to_name']}",
-                   "Age (hours)": e["age_hours"]} for e in received], hide_index=True)
+    escalation_table("Latest escalations to me", kpi.escalation_list(me, "received", limit=10),
+                     "None have reached you.")
+    if with_reports:
+        escalation_table("Held by my direct reports", kpi.escalation_list(me, "held_by_reports", limit=10),
+                         "None held by your direct reports.")
 
 
-def gt_today(me: str) -> None:
-    """What needs the Head of GT's attention today."""
-    people = team.team_table(me)
-    assigned = [t for t in tasks.list_tasks(me, "assigned_by_me") if t["status"] != "Done"]
+def open_assigned(me: str) -> list:
+    """Tasks I assigned that are not done."""
+    return [t for t in tasks.list_tasks(me, "assigned_by_me") if t["status"] != "Done"]
+
+
+def senior_today(me: str, unit: str, with_reports: bool) -> None:
+    """RSM, Cluster Head and Head of GT: what needs attention today."""
+    people, assigned = team.team_table(me), open_assigned(me)
     cards([lambda: on_target_card(kpi.today_progress(me)), lambda: pace_list_card(kpi.behind_pace(me)),
            lambda: absent_today_card(kpi.attendance_today(me)), lambda: pending_card(people),
            lambda: top_escalations_card(kpi.escalation_list(me, "received")),
            lambda: checklist_card_team(me), lambda: tasks_card("Tasks I assigned", assigned, "not done yet")])
-    units_today_table(kpi.today_by_report(me), "Cluster")
-    escalations_section(me)
+    units_today_table(kpi.today_by_report(me), unit)
+    escalations_section(me, with_reports)
+
+
+def gt_today(me: str) -> None:
+    """Head of GT: clusters."""
+    senior_today(me, "Cluster", False)
+
+
+def ch_today(me: str) -> None:
+    """Cluster Head: regions, with the escalations the RSMs hold."""
+    senior_today(me, "Region", True)
+
+
+def rsm_today(me: str) -> None:
+    """RSM: the area below."""
+    senior_today(me, "ASM", True)
+
+
+# ---------------------------------------------------------------- ASM today
+def queue_card(waiting: list) -> None:
+    """Plans escalated to me because the TSE did not approve them in time."""
+    names = ", ".join(p["dsr_name"] for p in waiting)
+    ui.kpi_card("Approval queue", str(len(waiting)), names or "Nothing escalated to me")
+
+
+def asm_today(me: str) -> None:
+    """ASM: the approval queue first, then the people."""
+    waiting, assigned = plans.pending_plans(me), open_assigned(me)
+    cards([lambda: queue_card(waiting), lambda: pace_list_card(kpi.behind_pace(me)),
+           lambda: absent_today_card(kpi.attendance_today(me)),
+           lambda: top_escalations_card(kpi.escalation_list(me, "received")),
+           lambda: checklist_card_team(me), lambda: tasks_card("Tasks I assigned", assigned, "not done yet")])
+    if waiting:
+        st.page_link("pages/2_Plans.py", label="Open Plans")
+    for tse in kpi.today_by_report(me):
+        st.markdown(f"**{tse['persona_name']}'s DSRs today**")
+        dsr_today_table(kpi.today_by_report(me, tse["persona_code"]))
+    escalations_section(me, True)
 
 
 # ---------------------------------------------------------------- Head of GT month
@@ -395,23 +444,90 @@ def dsr_heat_map(me: str, dsrs: list) -> None:
                                                            dsrs[0]["score_target_pct"]))
 
 
-def gt_month(me: str) -> None:
-    """All clusters, the DSR ranking and the month's absences."""
+# ---------------------------------------------------------------- RSM, CH, ASM and GT month
+def month_cards(me: str, title: str) -> dict:
+    """Score, quality, sales and attendance cards; returns my score card row."""
     row, people = kpi.kpi_summary(me), kpi.attendance_today(me)
-    cards([lambda: score_card("All clusters score", row), lambda: invalid_card(row), sales_card,
+    cards([lambda: score_card(title, row), lambda: invalid_card(row), sales_card,
            lambda: absent_month_card(people), lambda: late_card(people)])
-    clusters = sorted(kpi.kpi_by_report(me), key=lambda r: r["persona_code"])
+    return row
+
+
+def own_trend(me: str, row: dict, title: str) -> None:
+    """Daily completion of my whole team."""
+    days = completed_days(me, me)
+    if not days.empty:
+        chart(title, charts.trend(days, row["score_target_pct"]))
+
+
+def ranking_and_heat_map(me: str) -> None:
+    """Every DSR below me: ranked, then day by day."""
     dsrs = dsr_rows(me)
-    if clusters:
-        score_chart("Clusters side by side", clusters)
-        unit_trends(me, clusters)
     if dsrs:
         score_chart("DSR ranking, best first", dsrs)
         dsr_heat_map(me, dsrs)
 
 
+def compare_units(me: str, title: str) -> None:
+    """My direct reports side by side, with each one's daily completion."""
+    units = sorted(kpi.kpi_by_report(me), key=lambda r: r["persona_code"])
+    if units:
+        score_chart(title, units)
+        unit_trends(me, units)
+
+
+def people_below(me: str, code: str) -> list:
+    """Score cards of everyone below `code`, each manager followed by their own people."""
+    found = []
+    for row in sorted(kpi.kpi_by_report(me, code), key=lambda r: r["persona_code"]):
+        found += [row] + people_below(me, row["persona_code"])
+    return found
+
+
+def breakdown_table(rows: list) -> None:
+    """ASM, TSE and DSR scores in reporting order."""
+    st.markdown("**Breakdown: ASM, TSE, DSR**")
+    st.dataframe([{"Role": r["role"], "Person": f"{r['persona_name']} ({r['persona_code']})",
+                   "Reports to": r["reports_to"], "Score": percent(r["score_pct"]),
+                   "Based on": f"{r['score_days_met']} of {r['score_days']} days" if r["score_days"] is not None
+                   else f"average of {r['score_from']}",
+                   "Trend": ARROWS.get(r["score_trend"], "-")} for r in rows], hide_index=True)
+
+
+def gt_month(me: str) -> None:
+    """All clusters and every DSR."""
+    month_cards(me, "All clusters score")
+    compare_units(me, "Clusters side by side")
+    ranking_and_heat_map(me)
+
+
+def ch_month(me: str) -> None:
+    """My cluster: the regions compared, then the DSRs."""
+    month_cards(me, "Cluster score")
+    compare_units(me, "My regions")
+    ranking_and_heat_map(me)
+
+
+def rsm_month(me: str) -> None:
+    """My region: trend, breakdown, then the DSRs."""
+    row = month_cards(me, "Region score")
+    own_trend(me, row, "Region: daily completion")
+    breakdown_table(people_below(me, me))
+    ranking_and_heat_map(me)
+
+
+def asm_month(me: str) -> None:
+    """My area: the TSE's and DSRs' scores, then day by day."""
+    month_cards(me, "Area score")
+    rows = people_below(me, me)
+    if rows:
+        score_chart("My TSE and DSRs", rows)
+        dsr_heat_map(me, [r for r in rows if r["role"] == "DSR"])
+
+
 # ---------------------------------------------------------------- page
-SECTIONS = {"DSR": (dsr_today, dsr_month), "TSE": (tse_today, tse_month), "GT": (gt_today, gt_month)}
+SECTIONS = {"DSR": (dsr_today, dsr_month), "TSE": (tse_today, tse_month), "ASM": (asm_today, asm_month),
+            "RSM": (rsm_today, rsm_month), "CH": (ch_today, ch_month), "GT": (gt_today, gt_month)}
 
 
 @st.fragment(run_every=REFRESH_SECONDS)

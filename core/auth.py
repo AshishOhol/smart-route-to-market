@@ -10,7 +10,7 @@ EVERYONE = LEADERS + ("TSE", "DSR")
 # Page key -> (file, title, roles that may open it). Order is the menu order.
 PAGES = {
     "my_day": ("pages/1_My_Day.py", "My Day", EVERYONE),
-    "dashboard": ("pages/8_Dashboard.py", "Dashboard", ("GT", "DSR", "TSE")),  # other roles are being added one by one
+    "dashboard": ("pages/8_Dashboard.py", "Dashboard", EVERYONE),
     "plans": ("pages/2_Plans.py", "Plans", LEADERS + ("TSE",)),
     "tasks": ("pages/3_Tasks.py", "Tasks", EVERYONE),
     "team": ("pages/4_Team.py", "Team", LEADERS + ("TSE",)),
