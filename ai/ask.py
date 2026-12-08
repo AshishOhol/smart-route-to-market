@@ -3,7 +3,7 @@ import json
 import logging
 import re
 
-from ai import guard, llm, rag
+from ai import guard, intents, llm, rag
 from core import db
 from engine import clock
 from engine._util import fetch_one, insert_once, next_id
@@ -14,6 +14,7 @@ VIEWS = ["V_DSR_DAY", "V_TSE_DAY", "V_TEAM_CHECKLIST", "V_SALES_MTD", "V_VISIT_Q
 ROW_LIMIT = 200
 log = logging.getLogger("ai.ask")
 CODE_RE = re.compile(r"^[A-Z]{2}\d{3}$")
+NO_ANSWER = "I could not find an answer to that in the rule book, the standard team questions or your team's data."
 
 SCHEMA = """Views (read-only, already limited to the asker's team). Use these names exactly, no schema prefix:
 V_DSR_DAY(persona_code, plan_date, tse_code, asm_code, beat_code, plan_header_id, plan_status, day_status, is_working_day, planned, visited, genuine_visits, invalid_visits, completion_pct, target_pct, target_met, target, first_check_in)  -- one row per DSR per day; day_status Present|Leave|Absent; planned = outlets planned; completion_pct = genuine_visits/planned (null when not working); target_met true/false
@@ -52,10 +53,21 @@ def _weight(q: str, strong: tuple, weak: tuple, decisive: tuple = ()) -> int:
             + sum(bool(re.search(p, q)) for p in weak))
 
 
+def _weights(question: str):
+    """(rule weight, data weight) of a question."""
+    q = question.lower()
+    return _weight(q, RULE_STRONG, RULE_WEAK, RULE_DECISIVE), _weight(q, DATA_STRONG, DATA_WEAK)
+
+
+def _route(question: str) -> str:
+    """'rule' or 'data' when one side clearly weighs more, 'vague' when they weigh the same. No LLM call."""
+    rule, data = _weights(question)
+    return "vague" if rule == data else ("rule" if rule > data else "data")
+
+
 def classify(question: str) -> str:
     """'rule' or 'data'. Phrase weights decide; the LLM is asked only when both sides weigh the same."""
-    q = question.lower()
-    rule, data = _weight(q, RULE_STRONG, RULE_WEAK, RULE_DECISIVE), _weight(q, DATA_STRONG, DATA_WEAK)
+    rule, data = _weights(question)
     if rule != data:
         return "rule" if rule > data else "data"
     try:
@@ -201,10 +213,21 @@ def shown_sql(sql: str, viewer: str) -> str:
 
 
 # ---------------------------------------------------------------- text-to-SQL
+def _monday() -> str:
+    """The Monday of the demo week (YYYY-MM-DD)."""
+    from datetime import date, timedelta
+    today = date.fromisoformat(clock.today())
+    return (today - timedelta(days=today.weekday())).isoformat()
+
+
 def _sql_prompt(question: str, viewer: str, problem=None) -> str:
     text = (f"{SCHEMA}\n\nToday is {clock.today()} (demo date). The asker is {viewer}. 'December' means "
             "2026-12-01 to today. Write ONE read-only SELECT (ANSI SQL, DuckDB compatible) that answers the question. "
             "When the question asks for a percentage, return it as a whole number: ROUND(fraction * 100). Never divide by a column or expression that can be 0: write x * 1.0 / NULLIF(y, 0), and prefer the ready columns (completion_pct, invalid_pct, target_met) over your own division. Do not add a schema prefix, do not filter by viewer (it is done for you), no comments. "
+            "'This week' means Monday of the demo week, " + _monday() + " to the demo day. A DSR 'missed the target' or "
+            "'was below target' on a completed working day (plan_date before today, is_working_day, target_met false): "
+            "today is not finished, so leave it out. For a score or days at target use score_pct of V_KPI_SUMMARY / "
+            "V_KPI_BY_REPORT. If the question is not about the team's numbers in these views, answer with exactly NOT_DATA. "
             "Return only the SQL, no explanation.\n\n"
             f"Question: {question}")
     if problem:
@@ -217,17 +240,24 @@ def _strip_fences(text: str) -> str:
     return text
 
 
-def generate_sql(question: str, viewer: str):
-    """Ask the LLM for SQL (one repair attempt if it is rejected); return (validated_sql, scoped_sql, params)."""
-    problem = None
+def generate_sql(question: str, viewer: str, problem=None, trace=None):
+    """Ask the LLM for SQL (one repair attempt if it is rejected); return (validated_sql, scoped_sql, params).
+
+    `problem` is an earlier error (for example the database message) to show the model; every rejected query is
+    appended to `trace` as (sql, reason) so the caller can log it.
+    """
     for _ in range(2):
         raw = _strip_fences(llm.complete(_sql_prompt(question, viewer, problem), "You write SQL for an analytics tool."))
+        if raw.strip().upper().startswith("NOT_DATA"):
+            raise NotData("That is not a question about the numbers in your team's data.")
         try:
             clean = validate_sql(raw)
             scoped, params = scope_sql(clean, viewer)
             return clean, scoped, params
         except SqlRejected as err:
             problem = str(err)
+            if trace is not None:
+                trace.append((raw, f"SqlRejected: {problem}"))
     raise AIError(f"I could not turn that into a safe query ({problem}). Try rephrasing the question.")
 
 
@@ -277,31 +307,73 @@ DIV_ZERO_MESSAGE = ("The question needs a division by zero (for example a percen
                     "Ask for counts instead, or exclude those rows.")
 
 
+class NotData(AIError):
+    """The model said the question is not about the numbers in the views (nothing to run, nothing to retry)."""
+
+
+class QueryFailed(AIError):
+    """A validated query that the database could not run. `detail` ('Type: message') goes to CHAT_LOG and to the retry."""
+
+    def __init__(self, message: str, detail: str = "", sql=None):
+        super().__init__(message)
+        self.detail, self.sql = detail, sql
+
+
 def _run(scoped: str, params: list) -> list:
     _lock_external_access()
     try:
         df = db.query(scoped, params)
     except Exception as err:            # engine errors (bad column, type) are logged; the user sees a clean message
         log.warning("Generated SQL failed: %s", err)
+        detail = f"{type(err).__name__}: {' '.join(str(err).split())[:300]}"
         if "division by zero" in str(err).lower():
-            raise AIError(DIV_ZERO_MESSAGE) from None
-        raise AIError(f"The query could not run ({type(err).__name__}). Try rephrasing the question.") from None
+            raise QueryFailed(DIV_ZERO_MESSAGE, detail) from None
+        raise QueryFailed("The query could not run. Try rephrasing the question.", detail) from None
     if any(df[c].isin([float("inf"), float("-inf")]).any() for c in df.columns if df[c].dtype.kind == "f"):
         log.warning("Generated SQL returned inf (division by zero)")    # DuckDB: x / 0 = inf; NaN cannot be told from NULL
-        raise AIError(DIV_ZERO_MESSAGE)
+        raise QueryFailed(DIV_ZERO_MESSAGE, "inf result (division by zero)")
     return _table(df)
 
 
 def _data_answer(viewer: str, question: str) -> dict:
-    """One LLM call writes the SQL; the answer text is a template over the result rows."""
-    clean, scoped, params = generate_sql(question, viewer)
-    rows = _run(scoped, params)
-    return {"answer": answer_from_rows(rows), "table": rows, "sql": shown_sql(scoped, viewer), "source": "sql"}
+    """One LLM call writes the SQL; the answer text is a template over the result rows.
+
+    If the database rejects the query, the model is asked once more with the error message. Every failed query
+    (rejected by the validator or by the database) is logged to CHAT_LOG with question, SQL and error.
+    """
+    problem = None
+    for attempt in (1, 2):
+        trace = []
+        try:
+            clean, scoped, params = generate_sql(question, viewer, problem, trace)
+        finally:
+            for raw, reason in trace:
+                _log(viewer, question, {"sql": raw[:2000]}, "Error", reason)
+        try:
+            rows = _run(scoped, params)
+        except QueryFailed as err:
+            err.sql = shown_sql(scoped, viewer)
+            if attempt == 2:
+                raise
+            _log(viewer, question, {"sql": err.sql}, "Error", err.detail)
+            problem = f"the database said: {err.detail}"
+            continue
+        return {"answer": answer_from_rows(rows), "table": rows, "sql": shown_sql(scoped, viewer), "source": "sql"}
 
 
 def _rule_answer(question: str) -> dict:
     res = rag.answer(question)
     return {"answer": res["answer"], "table": [], "sql": None, "source": res["source"]}
+
+
+def _role_of(viewer: str) -> str:
+    return fetch_one("SELECT role FROM CORE.HIERARCHY_MASTER WHERE persona_code = ?", [viewer])["role"]
+
+
+def _no_answer(viewer: str) -> dict:
+    """Nothing matched: say what was not found and offer up to 4 questions that work for the viewer's role."""
+    return {"answer": NO_ANSWER + " Try one of these:", "table": [], "sql": None, "source": None,
+            "suggestions": intents.suggestions(_role_of(viewer))}
 
 
 # ---------------------------------------------------------------- cache (CHAT_LOG)
@@ -331,10 +403,12 @@ def _cached(viewer: str, question: str):
                     "ORDER BY asked_at DESC, chat_id DESC LIMIT 1", [viewer, question.lower(), clock.today()])
     if row is None:
         return None
+    if str(row["source"]).startswith("intent:"):
+        return None                                     # intents are cheap and must show today's numbers: run again
     if str(row["source"]).startswith("rag:"):
         return {"answer": row["answer"], "table": [], "sql": None, "source": row["source"]}
-    if row["answer"] == rag.NOT_FOUND:
-        return {"answer": row["answer"], "table": [], "sql": None, "source": None}
+    if row["answer"].startswith(NO_ANSWER):
+        return _no_answer(viewer)
     inner = unwrap_sql(row["sql_text"])
     if row["source"] != "sql" or inner is None:
         return None
@@ -360,6 +434,11 @@ def _log(viewer, question, result, status, error=None) -> None:
 def ai_ask(viewer_code: str, question: str) -> dict:
     """Route and answer one question. Returns {answer, table, sql, source}; logs to CHAT_LOG; AIError on failure.
 
+    A10: an intent (intents.py, about 26 plain-language questions) is answered with no LLM call from engine/kpi.py or an
+    allowed view. A vague question tries the intent table, then SQL, then the rule book; nothing found = NO_ANSWER with
+    `suggestions` (up to 4 questions for the role). A failed query is retried once with the database error and
+    every failed query is logged (question, SQL, error).
+
     LLM calls: rule question = 0 (one clear passage, or "not in the rule book") or 1 (two close passages from
     different files are combined); data question = 1 (the SQL); a repeat of an earlier question = 0.
     The router calls the LLM only when the rule and data words weigh the same. `source` is None when the rule book
@@ -373,9 +452,32 @@ def ai_ask(viewer_code: str, question: str) -> dict:
     result = _cached(viewer_code, question)
     if result is None:
         try:
-            result = _rule_answer(question) if classify(question) == "rule" else _data_answer(viewer_code, question)
+            result = _answer(viewer_code, question)
         except AIError as err:
-            _log(viewer_code, question, None, "Error", err.message)
+            _log(viewer_code, question, {"sql": getattr(err, "sql", None)}, "Error", getattr(err, "detail", "") or err.message)
+            err.suggestions = intents.suggestions(_role_of(viewer_code))
             raise
     _log(viewer_code, question, result, "OK")
     return result
+
+
+def _answer(viewer: str, question: str) -> dict:
+    """Intent table first, then the route: rule -> rule book; data -> SQL; vague -> SQL, then the rule book."""
+    intent = intents.match(question)
+    if intent is not None:
+        return intents.answer(intent, viewer, question)
+    route = _route(question)
+    if route == "rule":
+        result = _rule_answer(question)
+        return result if result["source"] else _no_answer(viewer)
+    try:
+        return _data_answer(viewer, question)
+    except NotData:
+        result = _rule_answer(question)
+        return result if result["source"] else _no_answer(viewer)
+    except AIError as err:
+        if route == "data":
+            raise
+        log.warning("Vague question: SQL failed (%s), trying the rule book", err.message)
+        result = _rule_answer(question)
+        return result if result["source"] else _no_answer(viewer)

@@ -55,7 +55,7 @@ def _shown(n: float):
 
 def _entity_numbers(numbers: dict, code: str):
     """Numbers of one DSR / TSE from the summary input, or None when the code is not an input key."""
-    for group in ("dsrs", "tses"):
+    for group in ("dsrs", "tses", "reports"):
         if code in numbers.get(group, {}):
             return numbers_in(numbers[group][code])
     return None
@@ -63,7 +63,7 @@ def _entity_numbers(numbers: dict, code: str):
 
 def _common_numbers(numbers: dict) -> list:
     """Numbers any bullet may use: the team block and the top-level values (e.g. dsr_target_pct)."""
-    top = [v for k, v in numbers.items() if k not in ("dsrs", "tses", "team")]
+    top = [v for k, v in numbers.items() if k not in ("dsrs", "tses", "reports", "team")]
     return numbers_in(top) + numbers_in(numbers.get("team", {}))
 
 

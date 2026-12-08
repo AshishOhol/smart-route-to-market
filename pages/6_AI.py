@@ -1,9 +1,10 @@
-"""AI page (leaders): executive summary on top, then ask a question. Pages only display; logic is in ai/."""
+"""AI page (leaders): the saved executive summary and the question box draw first; the summary is written only on a click."""
 import pandas as pd
 import streamlit as st
 
 from ai.ask import ai_ask
-from ai.summary import ai_summary
+from ai.intents import suggestions
+from ai.summary import ai_summary, ai_summary_cached
 from core.auth import require_login
 from engine.errors import ContractError
 
@@ -14,67 +15,61 @@ if role not in ALLOWED_ROLES:                                       # in case re
     st.error("The AI page is for the Head of GT, Cluster Heads and RSMs.")
     st.stop()
 viewer = st.session_state["persona_code"]
-
-EXAMPLES = ["Which DSRs missed the 66% target most often in December?",
-            "How many invalid visits did each DSR have in December?",
-            "What is the geo-fence rule?"]
+SUGGESTED = suggestions(role, 5)
+ANSWER_KEY, QUESTION_KEY = f"ai_answer_{viewer}", "ai_question"
 
 
 def numbers_table(numbers: dict) -> pd.DataFrame:
-    """The input numbers per DSR as a table (shown under the summary, and instead of it when the AI text is rejected)."""
+    """The input numbers per DSR as a table (shown under the summary)."""
     return pd.DataFrame.from_dict(numbers.get("dsrs", {}), orient="index").rename_axis("DSR").reset_index()
 
 
-def show_summary() -> None:
-    st.subheader("Executive summary")
-    refresh = st.button("Refresh summary")
-    key = f"ai_summary_{viewer}"
-    if refresh or key not in st.session_state:
-        try:
-            with st.spinner("Writing the summary..."):
-                st.session_state[key] = ai_summary(viewer, refresh=refresh)
-        except ContractError as err:
-            st.session_state[key] = {"error": str(err), "numbers": getattr(err, "numbers", None)}
-    res = st.session_state[key]
-    if "error" in res:
-        st.error(res["error"])
-        if res["numbers"]:
-            st.caption("The numbers behind the summary (month to date):")
-            st.dataframe(numbers_table(res["numbers"]), hide_index=True)
-        return
+def draw_summary(res: dict) -> None:
+    """Bullets, notice, time stamp and the numbers behind them."""
     if res.get("notice"):
         st.warning(res["notice"])
     for bullet in res["bullets"]:
         st.markdown(f"- {bullet}")
     st.caption(f"Generated {res['generated_at']}" + (" (saved)" if res["cached"] else ""))
-    if res.get("fallback"):
-        st.caption("The numbers behind the summary (month to date):")
+    with st.expander("Numbers used", expanded=bool(res.get("fallback"))):
         st.dataframe(numbers_table(res["numbers"]), hide_index=True)
+
+
+def pick(question: str) -> None:
+    """Button callback: put the suggested question in the box and ask it on this run."""
+    st.session_state[QUESTION_KEY] = question
+    st.session_state["ai_run"] = True
+
+
+def draw_suggestions(items: list, where: str) -> None:
+    """Clickable plain-language questions."""
+    if not items:
         return
-    with st.expander("Numbers used"):
-        st.dataframe(numbers_table(res["numbers"]), hide_index=True)
+    for column, text in zip(st.columns(len(items)), items):
+        column.button(text, key=f"sug_{where}_{text}", on_click=pick, args=(text,), use_container_width=True)
 
 
-def show_ask() -> None:
-    st.subheader("Ask a question")
-    st.caption("About your team's numbers or about the rules. Examples: " + " | ".join(EXAMPLES))
-    with st.form("ask_form"):
-        question = st.text_input("Your question")
-        sent = st.form_submit_button("Ask")
-    key = f"ai_answer_{viewer}"
-    if sent:
-        try:
-            with st.spinner("Thinking..."):
-                st.session_state[key] = ai_ask(viewer, question)
-        except ContractError as err:
-            st.session_state[key] = {"error": str(err)}
-    res = st.session_state.get(key)
+def ask_now(question: str) -> None:
+    """Call ai_ask; keep the answer (or a clean error with suggestions) in session state."""
+    try:
+        with st.spinner("Thinking..."):
+            st.session_state[ANSWER_KEY] = ai_ask(viewer, question)
+    except ContractError as err:
+        st.session_state[ANSWER_KEY] = {"error": str(err), "suggestions": getattr(err, "suggestions", None)}
+
+
+def draw_answer() -> None:
+    """The last answer: text, source, table, SQL, and suggested questions when nothing was found."""
+    res = st.session_state.get(ANSWER_KEY)
     if not res:
         return
     if "error" in res:
         st.error(res["error"])
+        draw_suggestions(res.get("suggestions") or SUGGESTED[:4], "err")
         return
     st.write(res["answer"])
+    if res.get("suggestions"):
+        draw_suggestions(res["suggestions"], "none")
     if res["source"]:
         st.caption("Source: " + res["source"])
     if res["table"]:
@@ -85,6 +80,41 @@ def show_ask() -> None:
 
 
 st.title("AI")
-show_summary()
+st.subheader("Executive summary")
+summary_box = st.container()
+with summary_box:
+    saved = None
+    try:
+        saved = ai_summary_cached(viewer)
+    except ContractError as err:
+        st.error(str(err))
+    if saved:
+        draw_summary(saved)
+    else:
+        st.info("No summary has been written for today yet. Click the button to write one.")
+    generate = st.button("Refresh summary" if saved else "Generate summary", key="ai_generate")
 st.divider()
-show_ask()
+st.subheader("Ask a question")
+st.caption("About your team's numbers or about the rules. Try one of these:")
+draw_suggestions(SUGGESTED, "top")
+question = st.text_input("Your question", key=QUESTION_KEY)
+asked = st.button("Ask", key="ai_ask_button")
+run_suggested = st.session_state.pop("ai_run", False)
+if (asked or run_suggested) and question.strip():
+    ask_now(question)
+elif asked:
+    st.session_state[ANSWER_KEY] = {"error": "Type a question first", "suggestions": None}
+draw_answer()
+
+if generate:                          # last, so the saved summary and the question box are already on screen
+    with summary_box:
+        try:
+            with st.spinner("Writing the summary..."):
+                fresh = ai_summary(viewer, refresh=bool(saved))
+        except ContractError as err:
+            st.error(str(err))
+        else:
+            summary_box.empty()
+            with summary_box:
+                draw_summary(fresh)
+                st.button("Refresh summary", key="ai_generate_again")

@@ -100,6 +100,20 @@ def kpi_by_report(viewer_code: str, persona_code=None) -> list:
     return [_with_trend(r) for r in rows]
 
 
+def kpi_people(viewer_code: str, role=None) -> list:
+    """Everyone below the viewer (not the viewer) with their score card, optionally one role ('DSR', 'TSE', ...); worst score first."""
+    _person(viewer_code)
+    if role is not None and role not in ("CH", "RSM", "ASM", "TSE", "DSR"):
+        raise BadInput("role must be CH, RSM, ASM, TSE or DSR")
+    sql = (f"SELECT {SCORE_COLUMNS} FROM APP.V_KPI_SUMMARY x JOIN APP.V_SCOPE s ON s.persona_code = x.persona_code "
+           "WHERE s.viewer_code = ? AND x.persona_code <> ?")
+    params = [viewer_code, viewer_code]
+    if role:
+        sql, params = sql + " AND x.role = ?", params + [role]
+    sql += " ORDER BY CASE WHEN x.score_pct IS NULL THEN 1 ELSE 0 END, x.score_pct, x.persona_code"
+    return [_with_trend(r) for r in fetch(sql, params)]
+
+
 def kpi_daily(viewer_code: str, persona_code=None, start=None, end=None) -> list:
     """Per date for the person's team (default: this month up to the demo date); is_complete False for the day in progress."""
     persona = _person(viewer_code, persona_code)

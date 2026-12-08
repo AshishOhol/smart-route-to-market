@@ -8,17 +8,13 @@ import streamlit as st
 from streamlit.testing.v1 import AppTest
 
 from ai import llm
-from tests.test_ai import numbers_from
 
 PAGE = str(Path(__file__).resolve().parent.parent / "pages" / "6_AI.py")
 
 
 def team_llm(prompt, system=None):
-    """Three bullets that only use numbers of the viewer's own team."""
-    t = numbers_from(prompt)["team"]
-    return (f"- The team met the target on {t['dsr_target_days_pct']}% of working days.\n"
-            f"- There were {t['invalid_visits']} invalid visits out of {t['visits']}.\n"
-            f"- Coach the DSRs with the lowest target days first.")
+    """Action lines only: no digit, no code, no name."""
+    return "- Coach the lowest scoring DSRs first.\n- Clear the plans that wait for approval today."
 
 
 @pytest.fixture
@@ -35,11 +31,40 @@ def page(fresh_db, monkeypatch):
     return run
 
 
+def bullets(at):
+    return [m.value for m in at.markdown if m.value.startswith("- ")]
+
+
 @pytest.mark.parametrize("persona,role", [("GT001", "GT"), ("CH001", "CH"), ("RS003", "RSM")])
-def test_leaders_above_asm_see_the_page(page, persona, role):
+def test_leaders_above_asm_see_the_page_without_waiting_for_the_ai(page, monkeypatch, persona, role):
+    def never(prompt, system=None):
+        raise AssertionError("the page must not call the LLM on load")
+    monkeypatch.setattr(llm, "complete", never)
     at = page(persona, role)
     assert not at.exception and not at.error
-    assert sum(1 for m in at.markdown if m.value.startswith("- ")) == 3 and [t.value for t in at.text_input]
+    assert [t.value for t in at.text_input] and not bullets(at)                  # the question box is there, no summary yet
+    assert [b.label for b in at.button if b.key == "ai_generate"] == ["Generate summary"]
+    assert len([b for b in at.button if b.key.startswith("sug_top_")]) == 5       # suggested questions per role
+
+
+def test_generate_button_writes_the_summary_then_it_is_saved(page, monkeypatch):
+    at = page("GT001", "GT")
+    at.button(key="ai_generate").click().run()
+    assert not at.exception and not at.error
+    lines = bullets(at)
+    assert len(lines) == 5 + 2 and lines[0].startswith("- Team score 81.5% of days at target")
+    monkeypatch.setattr(llm, "complete", lambda p, s=None: (_ for _ in ()).throw(AssertionError("saved: no LLM call")))
+    again = page("GT001", "GT")                                                   # a new session reads the saved summary
+    assert len(bullets(again)) == 7 and [b.label for b in again.button if b.key == "ai_generate"] == ["Refresh summary"]
+
+
+def test_a_suggested_question_is_asked_with_one_click(page):
+    at = page("GT001", "GT")
+    first = next(b for b in at.button if b.key.startswith("sug_top_"))
+    first.click().run()
+    assert not at.exception and not at.error
+    assert at.text_input[0].value == first.label
+    assert any("Score" in m.value or "score" in m.value for m in at.markdown)
 
 
 @pytest.mark.parametrize("persona,role", [("AS003", "ASM"), ("TS003", "TSE"), ("DS005", "DSR")])
@@ -57,6 +82,7 @@ def test_fallback_summary_is_labelled_and_still_shows_the_numbers_table(page, mo
         raise AIError("AI quota reached, try again in a minute.")
     monkeypatch.setattr(llm, "complete", down)
     at = page("GT001", "GT")
+    at.button(key="ai_generate").click().run()
     assert not at.exception and not at.error
     assert [w.value for w in at.warning] == ["Auto-generated from data, AI summary unavailable."]
     assert sum(1 for m in at.markdown if m.value.startswith("- ")) >= 3

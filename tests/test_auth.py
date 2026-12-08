@@ -179,6 +179,9 @@ def test_ai_page_gets_the_logged_in_persona(login_name):
     app = lane_a_page(login_name, "6_AI.py")
     assert not app.exception and not app.error
     assert app.session_state["persona_code"] == login_name.upper()
+    assert not any("The team is active." in m.value for m in app.markdown)       # A10: nothing is written on page load
+    app.button(key="ai_generate").click().run()
+    assert not app.exception and not app.error
     assert any("The team is active." in m.value for m in app.markdown)
 
 

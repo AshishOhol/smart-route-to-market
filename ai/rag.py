@@ -57,7 +57,7 @@ def _stem(word: str) -> str:
 def _tokens(text: str) -> list:
     """Lower-case terms: synonyms folded to one word, others stemmed; 'geo-fence' gives geo and fence; stop words dropped."""
     out = []
-    for w in re.findall(r"[a-z0-9]+", text.lower().replace("carry-over", "carryover")):
+    for w in re.findall(r"[a-z0-9]+", text.lower().replace("carry-over", "carryover").replace("geofence", "geo-fence")):
         if w not in STOP:
             out.append(_CANON.get(w) or _stem(w))
     return out

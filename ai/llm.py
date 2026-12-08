@@ -25,7 +25,7 @@ QUOTA_WAIT_MAX_S = 60.0
 NO_RETRY = (400, 401, 403, 404)   # a retry cannot help: wrong model name, bad request, bad key
 QUOTA_MESSAGE = "AI quota reached, try again in a minute."
 ORDER = ["groq", "gemini", "ollama", "cortex"]
-DEFAULT_MODELS = {"groq": "llama-3.3-70b-versatile", "gemini": "gemini-3.5-flash-lite", "ollama": "llama3.1"}
+DEFAULT_MODELS = {"groq": "llama-3.3-70b-versatile", "gemini": "gemini-3.5-flash", "ollama": "llama3.1"}
 # Gemini 3.x thinking is limited with generationConfig.thinkingConfig.thinkingLevel (docs: ai.google.dev thinking).
 # 'minimal' is accepted by gemini-3.5-flash-lite, 3.6-flash, 3.1-flash-lite; NOT by gemini-3.8-flash or Gemini 4
 # (set [gemini] thinking_level = "" to omit it for those).

@@ -164,28 +164,25 @@ def test_guard_rejects_invented_numbers():
 
 
 # ------------------------------------------------------------------ summary
-def numbers_from(prompt: str) -> dict:
-    return json.loads(prompt.split("JSON:\n", 1)[1].split("\n\nYour last answer")[0])
+ACTIONS = "- Coach the lowest scoring DSRs first.\n- Clear the plans that wait for approval today."
 
 
 def good_llm(prompt, system=None):
-    n = numbers_from(prompt)
-    dsr = max(n["dsrs"].items(), key=lambda kv: kv[1]["invalid_pct"] or 0)
-    low = ("DS006", n["dsrs"]["DS006"])
-    return (f"- {dsr[0]} had {dsr[1]['invalid_pct']}% invalid visits, with {dsr[1]['mock_gps_visits']} on mock GPS.\n"
-            f"- {low[0]} met the {n['dsr_target_pct']}% target on only {low[1]['target_days_pct']}% of working days.\n"
-            f"- The team met the target on {n['team']['dsr_target_days_pct']}% of days; coach the lowest DSRs first.")
+    """Two clean action lines (no digit, no code, no name)."""
+    return ACTIONS
 
 
 def test_summary_gt001_numbers_and_cache(fresh_db, monkeypatch):
     calls = []
     monkeypatch.setattr(llm, "complete", lambda p, s=None: calls.append(1) or good_llm(p, s))
     res = summary.ai_summary("GT001")
-    assert res["cached"] is False and 3 <= len(res["bullets"]) <= 5
+    assert res["cached"] is False and res["fallback"] is False and len(res["bullets"]) == 5 + 2   # facts + 2 action lines
+    assert res["numbers"]["team"]["score_pct"] == 81.5
     dsrs = res["numbers"]["dsrs"]
-    assert dsrs["DS006"]["target_days_pct"] == 40 and dsrs["DS008"]["invalid_pct"] == 28
-    assert any("DS008" in b and "28%" in b for b in res["bullets"])
-    assert any("DS006" in b and "40%" in b for b in res["bullets"])
+    assert dsrs["DS006"]["score_pct"] == 50.0 and dsrs["DS008"]["score_pct"] == 16.7 and dsrs["DS008"]["invalid_pct"] == 28
+    assert any("DS008" in b and "16.7%" in b for b in res["bullets"])
+    assert res["bullets"][0].startswith("Team score 81.5% of days at target, above the 66% target")
+    assert res["bullets"][-2:] == ACTIONS.replace("- ", "").splitlines()
     again = summary.ai_summary("GT001")
     assert again["cached"] is True and again["bullets"] == res["bullets"] and len(calls) == 1
     assert fetch_one("SELECT COUNT(*) AS n FROM APP.AI_SUMMARY")["n"] == 1
@@ -195,25 +192,27 @@ def test_summary_gt001_numbers_and_cache(fresh_db, monkeypatch):
 
 def test_summary_is_scoped(fresh_db):
     n = summary.compute_numbers("AS003")
-    assert sorted(n["dsrs"]) == ["DS005", "DS006"] and sorted(n["tses"]) == ["TS003"]
-    assert summary.compute_numbers("GT001")["team"]["dsr_working_days"] > n["team"]["dsr_working_days"]
+    assert sorted(n["dsrs"]) == ["DS005", "DS006"] and sorted(n["tses"]) == ["TS003"] and sorted(n["reports"]) == ["TS003"]
+    assert summary.compute_numbers("GT001")["team"]["visits"] > n["team"]["visits"]
+    assert n["team"]["score_pct"] == 67.9
 
 
-def test_summary_rejects_invented_number_twice_then_labelled_fallback(fresh_db, monkeypatch):
+def test_summary_rejects_a_digit_in_the_action_lines_twice_then_labelled_fallback(fresh_db, monkeypatch):
     calls = []
-    monkeypatch.setattr(llm, "complete",
-                        lambda p, s=None: calls.append(p) or "- DS008 had 77% invalid visits.\n- b 1\n- c 2")
+    monkeypatch.setattr(llm, "complete", lambda p, s=None: calls.append(p) or "- Reach 77 visits today.\n- b 1\n- c 2")
     res = summary.ai_summary("GT001")
-    assert len(calls) == 2 and "77 is not DS008's" in calls[1]     # one retry, told which pair was wrong
+    assert len(calls) == 2 and "it contains a digit" in calls[1]     # one retry, told what was wrong
     assert res["fallback"] is True and res["notice"] == summary.FALLBACK_NOTICE
     assert res["numbers"]["dsrs"]["DS008"]["invalid_pct"] == 28      # the page shows the numbers table
-    assert fetch_one("SELECT provider FROM APP.AI_SUMMARY")["provider"] == "template"
+    assert len(res["bullets"]) <= 5 and fetch_one("SELECT provider FROM APP.AI_SUMMARY")["provider"] == "template"
 
 
 def test_summary_leaders_only(fresh_db):
     for who in ("DS005", "TS003"):
         with pytest.raises(NotAllowed):
             summary.ai_summary(who)
+        with pytest.raises(NotAllowed):
+            summary.ai_summary_cached(who)
 
 
 # ------------------------------------------------------------------ rag
