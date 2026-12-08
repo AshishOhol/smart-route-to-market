@@ -1,4 +1,4 @@
-"""DSR and TSE dashboards on engine/kpi.py, with "Waiting for data" where no function exists."""
+"""DSR, TSE and Head of GT dashboards on engine/kpi.py, with "Waiting for data" where no function exists."""
 import re
 from html import unescape
 from pathlib import Path
@@ -166,14 +166,48 @@ def test_a_value_just_under_target_does_not_read_as_the_target():
     assert ".1%" in str(charts.trend(row, 0.66).to_dict())
 
 
+def test_gt_month_scores_and_charts():
+    app = dashboard("gt001")
+    assert not app.exception and not app.error
+    shown = cards(app)
+    assert shown["All clusters score"][0] == "81.5%" and "average of 2 below" in shown["All clusters score"][1]
+    assert "Ganesh Nayak: 3 (last 09 Dec)" in shown["Absent this month"][1]
+    assert shown["Sales vs target"][0] == "Waiting for data"
+    assert charts_on(app) >= 5                  # clusters, two cluster trends, ranking, heat map
+    assert [kpi.kpi_summary("GT001", c)["score_pct"] for c in ("CH001", "CH002")] == pytest.approx([1.0, 0.631], abs=0.001)
+
+
+def test_gt_today_cards_and_escalation_wording():
+    jobs.run_job("0730", "GT001")
+    jobs.run_job("1100", "GT001")
+    app = dashboard("gt001")
+    assert not app.exception and not app.error
+    shown = cards(app)
+    today = kpi.today_progress("GT001")
+    assert shown["DSRs at target so far"][0] == f"{today['dsrs_on_target']} of {today['dsrs_working']}"
+    assert shown["DSR plans pending today"][0] == "1" and "Mahesh Rao" in shown["DSR plans pending today"][1]
+    assert shown["Behind the usual pace"][0] == "1"
+    assert list(app.dataframe[0].value["Cluster"].str.extract(r"\((\w+)\)")[0]) == ["CH001", "CH002"]
+    words = " ".join(str(frame.value.to_dict()) for frame in app.dataframe)
+    assert "resolved by" not in words.lower()
+    assert not [b for b in app.button if "AI" in b.label]
+
+
+def test_escalation_chart_wording():
+    row = pd.DataFrame([{"persona_code": "TS001", "persona_name": "T", "received_total": 3,
+                         "received_open": 1, "received_resolved": 2}])
+    drawn = str(charts.escalation_bars(row).to_dict())
+    assert "1 open · 2 resolved" in drawn and "Resolved while held" in drawn and "resolved by" not in drawn.lower()
+
+
 def test_page_uses_the_engine_and_no_database_or_temporary_reader():
     source = (ROOT / "pages/8_Dashboard.py").read_text(encoding="utf-8")
-    assert "from engine import checklist, kpi" in source
+    assert "from engine import checklist, kpi," in source
     assert "db." not in source and "APP." not in source and "api" not in source
     assert not (ROOT / "core/api.py").exists()
 
 
-@pytest.mark.parametrize("login_name", ["gt001", "ch002", "rs003", "as003"])
+@pytest.mark.parametrize("login_name", ["ch002", "rs003", "as003"])
 def test_other_roles_have_no_dashboard_yet(login_name):
     app = AppTest.from_file(str(ROOT / "pages/8_Dashboard.py"), default_timeout=60)
     app.session_state["user"] = auth.check_login(login_name, PASSWORD)

@@ -61,3 +61,22 @@ def heat_map(rows: pd.DataFrame, target: float):
         color=alt.Color("band:N", scale=alt.Scale(domain=BANDS, range=FILL),
                         legend=alt.Legend(title=None, orient="bottom")))
     return (cells + base.mark_text(color=NAVY).encode(text="cell:N")).properties(height=alt.Step(30))
+
+
+def escalation_bars(rows: pd.DataFrame):
+    """Per holder: open and resolved-while-held escalations, with the counts written next to the bar."""
+    names = rows["persona_name"] + " (" + rows["persona_code"] + ")"
+    kinds = {"received_open": "Open", "received_resolved": "Resolved while held"}
+    data = pd.concat([pd.DataFrame({"name": names, "state": label, "count": rows[column]})
+                      for column, label in kinds.items()])
+    totals = pd.DataFrame({"name": names, "total": rows["received_total"],
+                           "label": [f"{o} open · {r} resolved" for o, r in
+                                     zip(rows["received_open"], rows["received_resolved"])]})
+    order = list(names)
+    y = alt.Y("name:N", sort=order, title=None, axis=alt.Axis(labelLimit=220))
+    bars = alt.Chart(data).mark_bar().encode(
+        y=y, x=alt.X("count:Q", title="Escalations", axis=alt.Axis(tickMinStep=1)),
+        color=alt.Color("state:N", scale=alt.Scale(domain=list(kinds.values()), range=["#C0392B", "#146882"]),
+                        legend=alt.Legend(title=None, orient="bottom")))
+    text = alt.Chart(totals).mark_text(align="left", dx=4).encode(y=y, x="total:Q", text="label:N")
+    return (bars + text).properties(height=alt.Step(30))

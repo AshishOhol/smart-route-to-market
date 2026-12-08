@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parent.parent
 PASSWORD = "Demo@123"
 LEADER_PAGES = ["my_day", "plans", "tasks", "team", "messages"]
 MENUS = {
-    "gt001": LEADER_PAGES + ["ai", "admin"],
+    "gt001": ["my_day", "dashboard"] + LEADER_PAGES[1:] + ["ai", "admin"],
     "ch002": LEADER_PAGES + ["ai"],
     "rs003": LEADER_PAGES + ["ai"],
     "as003": LEADER_PAGES,
