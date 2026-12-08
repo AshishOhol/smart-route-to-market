@@ -398,4 +398,4 @@ After pulling 675dc51 (A3d/A3e/A3f):
 - **RSM, CH, ASM:** RSM region score, trend and ASM-TSE-DSR breakdown; CH regions compared and DSR ranking; ASM approval queue (fills after the 07:30 job), TSE and DSR scores. Senior roles show escalations with their holder.
 - **Speed:** page loads measured 2.4-4.6 s on this laptop, 9-14 s when it was busy; most of it is the KPI queries. Everything refreshes every 30 s.
 - **Not built:** AI box; draft pre-fill.
-- **Tests:** `tests/test_dashboard.py`; every menu in `tests/test_auth.py` includes the dashboard. Not yet checked in a browser.
+- **Tests:** `tests/test_dashboard.py`; every menu in `tests/test_auth.py` includes the dashboard. Browser check on 8 Dec: TSE, Head of GT, RSM, Cluster Head (CH002) and ASM (AS003) looked fine.
