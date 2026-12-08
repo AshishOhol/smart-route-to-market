@@ -21,38 +21,50 @@ V_TSE_DAY(persona_code, plan_date, asm_code, day_status, is_working_day, planned
 V_TEAM_CHECKLIST(persona_code, role, checklist_date, items_total, items_done, items_open, items_flagged, items_skipped, items_missed, completion_pct)
 V_SALES_MTD(persona_code, month_start, ordered_value, invoiced_value, bills, billed_outlets, lines_per_bill, target_value, target_bills, target_billed_outlets, achievement_pct)  -- per DSR per month
 V_VISIT_QUALITY(persona_code, role, visit_date, visits, genuine, invalid, invalid_pct, invalid_geofence, invalid_too_short, invalid_mock, avg_duration_min)  -- per person per day
-V_KPI_SUMMARY(persona_code, persona_name, role, reports_to, period_start, period_end, dsr_count, planned, genuine_visits, adherence_pct, working_days, days_target_met, days_target_pct, invalid_visits, target_pct, on_target)  -- one row per person = that person's whole team (a DSR: themselves), month to date; adherence_pct = genuine_visits/planned; on_target true/false vs target_pct. Use it for team-level KPI questions
-V_KPI_BY_REPORT(persona_code, persona_name, role, reports_to, planned, genuine_visits, adherence_pct, working_days, days_target_met, days_target_pct, invalid_visits, target_pct, on_target)  -- same numbers per person, for rankings: WHERE reports_to = <the asker> lists the asker's direct reports
+V_KPI_SUMMARY(persona_code, persona_name, role, reports_to, period_start, period_end, dsr_count, planned, genuine_visits, adherence_pct, working_days, days_target_met, days_target_pct, invalid_visits, target_pct, on_target, score_pct, score_days_met, score_days, score_from, score_through, score_target_pct, score_on_target, score_trend_pts, planned_done, genuine_done, completion_done_pct)  -- one row per person = that person's whole team (a DSR: themselves), month to date. THE SCORE is score_pct (days at target on completed days; a manager = the average of the people directly under them), score_on_target true/false vs score_target_pct, score_trend_pts = change in points since the previous completed day. Use score_pct for any question about score, days at target or who is on target. completion_done_pct = genuine_visits/planned on completed days. LEGACY (they include the day in progress, do not use them for the score): adherence_pct, days_target_met, days_target_pct, working_days, on_target, target_pct. Use it for team-level KPI questions
+V_KPI_BY_REPORT(persona_code, persona_name, role, reports_to, planned, genuine_visits, adherence_pct, working_days, days_target_met, days_target_pct, invalid_visits, target_pct, on_target, score_pct, score_days_met, score_days, score_from, score_through, score_target_pct, score_on_target, score_trend_pts, planned_done, genuine_done, completion_done_pct)  -- same numbers per person, for rankings: WHERE reports_to = <the asker> lists the asker's direct reports. Rank by score_pct (the score), not by the legacy days_target_pct
 V_KPI_OPEN(persona_code, persona_name, role, reports_to, open_escalations, pending_plans, open_tasks, unchecked_items)  -- open items of the person's team right now
 V_SCOPE(viewer_code, persona_code, persona_name, role, reports_to, is_self)  -- join it to get names: JOIN V_SCOPE n ON n.persona_code = x.persona_code
 Persona codes look like DS005 (DSR), TS003 (TSE), AS003 (ASM). Dates are DATE columns: write DATE '2026-12-03'. Percent columns are fractions (0.66 = 66%)."""
 
-RULE_HINTS = ("rule", "policy", "policies", "geo-fence", "geofence", "what is the", "what are the", "define", "definition",
-              "how does", "escalat", "approval", "approve", "re-plan", "replan", "move-day", "move day", "cap", "radius",
-              "genuine visit", "why is", "explain", "when does", "when is")
-DATA_HINTS = ("how many", "how much", "which", "who ", "list", "top", "lowest", "highest", "average", "total", "count",
-              "show", "compare", "last week", "yesterday", "december", "november", "dec ", "nov ", "this month", "%",
-              "percent", "sales", "invoiced", "visited")
+# Router: weighted phrases. Policy words send a question to the rule book, counts / lists / people go to the data path.
+RULE_STRONG = (r"what (does|do) .* mean", r"what is an?\b", r"who (approves|can approve|gets)", r"how long", r"how far",
+               r"how many (minutes|metres|meters|hours)", r"what happens", r"when (is|does|do) ", r"what if", r"can i ",
+               r"why is my", r"geo-?fence", r"genuine", r"invalid visit", r"market day", r"mock gps", r"escalat",
+               r"approv", r"re-?plan", r"move[- ]day", r"\bdefin", r"\bpolic", r"\brules?\b", r"how does",
+               r"what does the \w+ do", r"why (is|was) my", r"difference between")
+# Wording that is a rule question even though it starts like a count ("how many outlets CAN a plan have").
+RULE_DECISIVE = (r"how many .* can (a|an|be|the)\b", r"how many .* (make|makes|count as|counts as)\b")
+RULE_WEAK = (r"what is the", r"explain", r"pending", r"\bcap\b", r"radius", r"\bnudge", r"carry-?over")
+DATA_STRONG = (r"\b[a-z]{2}\d{3}\b", r"\b\d{1,2} (jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)", r"\b2026-\d\d",
+               r"\b(january|february|march|april|june|july|august|september|october|november|december)\b",
+               r"how many(?! (minutes|metres|meters|hours))", r"how much", r"\blist\b", r"\bwhich\b", r"\btop\b",
+               r"lowest", r"highest", r"average", r"total", r"\bcount\b", r"compare", r"%", r"percent", r"sales",
+               r"invoiced", r"who (missed|was|were|is|are|did|had|has|visited)", r"\bamong\b", r"\beach\b", r"\bper\b",
+               r"\babsentees?\b", r"missed")
+DATA_WEAK = (r"\bshow\b", r"this month", r"yesterday", r"last week", r"visited", r"\babsent\b")
 
 
 # ---------------------------------------------------------------- router
+def _weight(q: str, strong: tuple, weak: tuple, decisive: tuple = ()) -> int:
+    """4 for every decisive phrase found in the question, 2 for every strong one, 1 for every weak one."""
+    return (4 * sum(bool(re.search(p, q)) for p in decisive) + 2 * sum(bool(re.search(p, q)) for p in strong)
+            + sum(bool(re.search(p, q)) for p in weak))
+
+
 def classify(question: str) -> str:
-    """'rule' or 'data'. Keywords decide clear cases; the LLM decides unclear ones; keywords break a failed tie."""
+    """'rule' or 'data'. Phrase weights decide; the LLM is asked only when both sides weigh the same."""
     q = question.lower()
-    has_data_ref = bool(re.search(r"\b[a-z]{2}\d{3}\b|\d", q))
-    rule = sum(h in q for h in RULE_HINTS)
-    data = sum(h in q for h in DATA_HINTS) + (2 if has_data_ref else 0)
-    if rule - data >= 2 or (rule and not data):
-        return "rule"
-    if data - rule >= 2 or (data and not rule):
-        return "data"
+    rule, data = _weight(q, RULE_STRONG, RULE_WEAK, RULE_DECISIVE), _weight(q, DATA_STRONG, DATA_WEAK)
+    if rule != data:
+        return "rule" if rule > data else "data"
     try:
         reply = llm.complete("Is this question about a company RULE or POLICY (definitions, how the app works), "
                              "or about DATA NUMBERS (counts, percentages, who did what)? "
                              f"Answer with one word: rule or data.\n\nQuestion: {question}").lower()
         return "rule" if reply.strip().startswith("rule") else "data"
     except AIError:
-        return "rule" if rule > data else "data"
+        return "data"
 
 
 # ---------------------------------------------------------------- SQL validation
@@ -321,6 +333,8 @@ def _cached(viewer: str, question: str):
         return None
     if str(row["source"]).startswith("rag:"):
         return {"answer": row["answer"], "table": [], "sql": None, "source": row["source"]}
+    if row["answer"] == rag.NOT_FOUND:
+        return {"answer": row["answer"], "table": [], "sql": None, "source": None}
     inner = unwrap_sql(row["sql_text"])
     if row["source"] != "sql" or inner is None:
         return None
@@ -346,8 +360,10 @@ def _log(viewer, question, result, status, error=None) -> None:
 def ai_ask(viewer_code: str, question: str) -> dict:
     """Route and answer one question. Returns {answer, table, sql, source}; logs to CHAT_LOG; AIError on failure.
 
-    LLM calls: rule question = 1 (the answer); data question = 1 (the SQL); a repeat of an earlier question = 0.
-    The router calls the LLM only for ambiguous wording.
+    LLM calls: rule question = 0 (one clear passage, or "not in the rule book") or 1 (two close passages from
+    different files are combined); data question = 1 (the SQL); a repeat of an earlier question = 0.
+    The router calls the LLM only when the rule and data words weigh the same. `source` is None when the rule book
+    has no answer.
     """
     if not question or not question.strip():
         raise BadInput("Type a question first")

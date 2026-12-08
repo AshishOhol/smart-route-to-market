@@ -75,7 +75,8 @@ def show_ask() -> None:
         st.error(res["error"])
         return
     st.write(res["answer"])
-    st.caption("Source: " + res["source"])
+    if res["source"]:
+        st.caption("Source: " + res["source"])
     if res["table"]:
         st.dataframe(pd.DataFrame(res["table"]), hide_index=True)
     if res["sql"]:
