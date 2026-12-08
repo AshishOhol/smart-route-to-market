@@ -194,9 +194,10 @@ def test_bullets_plain_lines_without_markers_skip_intro_lines():
     assert summary._bullets("Summary follows:\nOne was good.\nTwo was bad.") == ["One was good.", "Two was bad."]
 
 
-def test_numbered_list_passes_the_number_guard(monkeypatch):
-    numbers = {"team": {"visits": 120, "invalid": 7, "pct": 6}}
-    reply = ("Here is the summary:\n```\n1. The team made 120 visits.\n2. 7 were invalid.\n"
-             "3. That is 6 percent.\n```")
+def test_numbered_list_of_action_lines_is_read(monkeypatch):
+    """A10: the model writes action lines only (no numbers); a numbered list in fences is still read."""
+    reply = ("Here is the summary:\n```\n1. Coach the weakest DSRs.\n2. Clear the pending plans.\n"
+             "3. Review the mock GPS use.\n```")
     monkeypatch.setattr(summary.llm, "complete", lambda prompt, system=None: reply)
-    assert summary._generate(numbers) == ["The team made 120 visits.", "7 were invalid.", "That is 6 percent."]
+    assert summary._generate_actions(["a fact"]) == ["Coach the weakest DSRs.", "Clear the pending plans.",
+                                                     "Review the mock GPS use."]

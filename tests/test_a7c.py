@@ -6,14 +6,14 @@ import requests
 
 from ai import ask, guard, llm, summary
 from core import db
-from engine._util import fetch_one
+from engine._util import fetch as fetch_all, fetch_one
 from engine.errors import AIError
 
 NUMBERS = {
     "period": "2026-12-01 to 2026-12-10", "dsr_target_pct": 66,
-    "team": {"visits": 120, "invalid_visits": 9, "dsr_target_days_pct": 71},
-    "dsrs": {"DS006": {"name": "A", "target_days_pct": 40, "invalid_visits": 2, "working_days": 5, "rate": 17.4},
-             "DS008": {"name": "B", "invalid_pct": 28, "mock_gps_visits": 3, "working_days": 8}},
+    "team": {"visits": 120, "invalid_visits": 9, "score_pct": 81.5},
+    "dsrs": {"DS006": {"name": "A", "score_pct": 50.0, "invalid_visits": 2, "working_days": 5, "rate": 17.4},
+             "DS008": {"name": "B", "score_pct": 16.7, "invalid_pct": 28, "mock_gps_visits": 3, "working_days": 8}},
     "tses": {"TS003": {"name": "C", "market_days": 4}},
 }
 
@@ -24,7 +24,7 @@ def pairs(*bullets):
 
 # ------------------------------------------------------------------ 1. per-entity number check
 def test_right_person_passes():
-    assert pairs("DS006 met the 66% target on only 40% of its 5 working days.") == []
+    assert pairs("DS006 met the 66% target on only 50.0% of its 5 working days.") == []
 
 
 def test_wrong_person_names_the_pair():
@@ -32,28 +32,28 @@ def test_wrong_person_names_the_pair():
 
 
 def test_team_number_passes_with_and_without_a_code():
-    assert pairs("The team made 120 visits and 71% of days were on target.") == []
-    assert pairs("DS006 is below the team's 71%.") == []
+    assert pairs("The team made 120 visits and 81.5% of days were on target.") == []
+    assert pairs("DS006 is below the team's 81.5%.") == []
 
 
 def test_two_codes_may_use_either_persons_numbers_but_nothing_else():
-    assert pairs("DS006 (40%) and DS008 (28%) need coaching.") == []
+    assert pairs("DS006 (50%) and DS008 (16.7%) need coaching.") == []
     assert pairs("DS006 and DS008 both had 99 visits.") == ["99 is not DS006's or DS008's"]
 
 
 def test_bullet_with_no_code_may_only_use_team_numbers():
-    assert pairs("Target days were 40% for one rep.") == ["40 is not a team number"]    # 40 is DS006's
+    assert pairs("Target days were 50% for one rep.") == ["50 is not a team number"]    # 50 is DS006's
     assert pairs("The target is 66%.") == []
 
 
 def test_invented_id_and_leader_code_are_rejected():
-    assert "DS099 is not in the data" in pairs("DS099 met the target on 40% of days.")
+    assert "DS099 is not in the data" in pairs("DS099 met the target on 50% of days.")
     assert pairs("AS003 should review.") == ["AS003 is not in the data"]                # leaders are not input keys
     assert pairs("TS003 had 4 market days.") == []                                      # TSEs are
 
 
 def test_only_the_bad_bullet_is_reported_and_duplicates_collapse():
-    assert pairs("DS006 had 40%.", "DS006 had 28%.", "DS006 again 28%.") == ["28 is not DS006's"]
+    assert pairs("DS006 had 50%.", "DS006 had 28%.", "DS006 again 28%.") == ["28 is not DS006's"]
 
 
 def test_decimal_input_is_not_matched_by_rounding():
@@ -63,12 +63,13 @@ def test_decimal_input_is_not_matched_by_rounding():
     assert guard.unknown_numbers("17", [17]) == [] and guard.unknown_numbers("17.4", [17.44]) == []
 
 
-def test_retry_prompt_carries_the_wrong_pairs(fresh_db, monkeypatch):
+def test_retry_prompt_carries_the_problem_with_the_action_line(fresh_db, monkeypatch):
     calls = []
-    monkeypatch.setattr(llm, "complete", lambda p, s=None: calls.append(p) or "- DS006 had 28% invalid visits.\n- x\n- y")
-    summary.ai_summary("GT001")
-    assert "28 is not DS006's" in calls[1] and "Your last answer was rejected" in calls[1]
-    assert "why it happened" not in calls[0] and "Name only DSRs and TSEs" in summary.SYSTEM
+    monkeypatch.setattr(llm, "complete", lambda p, s=None: calls.append(p) or "- Ask for 17 visits today.")
+    res = summary.ai_summary("GT001")
+    assert len(calls) == 2 and "it contains a digit" in calls[1] and "Your last answer was rejected" in calls[1]
+    assert res["fallback"] is True                                           # two bad answers: the labelled template
+    assert "Never write a digit" in summary.SYSTEM and "why it happened" not in calls[0]
 
 
 # ------------------------------------------------------------------ 2. fallback
@@ -83,11 +84,8 @@ def _down(monkeypatch):
 
 
 def _good(monkeypatch):
-    def reply(prompt, system=None):
-        n = json.loads(prompt.split("JSON:\n", 1)[1].split("\n\nYour last answer")[0])
-        return (f"- DS006 met the {n['dsr_target_pct']}% target on {n['dsrs']['DS006']['target_days_pct']}% of days.\n"
-                f"- The team made {n['team']['visits']} visits.\n- Coach the lowest DSRs first.")
-    monkeypatch.setattr(llm, "complete", reply)
+    monkeypatch.setattr(llm, "complete", lambda p, s=None: "- Coach the lowest scoring DSRs first.\n"
+                                                           "- Clear the plans that wait for approval today.")
 
 
 def test_fallback_when_the_ai_is_down_is_labelled_cached_and_passes_the_guard(fresh_db, monkeypatch):
@@ -97,7 +95,7 @@ def test_fallback_when_the_ai_is_down_is_labelled_cached_and_passes_the_guard(fr
     assert res["notice"] == "Auto-generated from data, AI summary unavailable."
     assert 3 <= len(res["bullets"]) <= 5 and res["numbers"]["team"]["visits"] > 0
     assert guard.unknown_pairs(res["bullets"], res["numbers"]) == []
-    assert any(b == "DS008 had the lowest target rate: 1 of 7 working days (14%)." for b in res["bullets"])
+    assert "Lowest DSR: DS008 (Basava Raj) at 16.7%, 1 of 6 days at target." in res["bullets"]      # was 14% (legacy)
     assert fetch_one("SELECT provider FROM APP.AI_SUMMARY")["provider"] == "template"
     again = summary.ai_summary("GT001")                                   # cached: the dead AI is not asked again
     assert again["fallback"] is True and again["cached"] is True and again["bullets"] == res["bullets"]
@@ -275,5 +273,6 @@ def test_ai_ask_reports_division_by_zero_and_logs_it(fresh_db, monkeypatch):
     with pytest.raises(AIError) as err:
         ask.ai_ask("GT001", "How many outlets were planned per DSR?")
     assert err.value.message == ask.DIV_ZERO_MESSAGE
-    row = fetch_one("SELECT status, error FROM APP.CHAT_LOG")
-    assert row == {"status": "Error", "error": ask.DIV_ZERO_MESSAGE}
+    rows = fetch_all("SELECT status, error, sql_text FROM APP.CHAT_LOG ORDER BY chat_id")
+    assert [r["status"] for r in rows] == ["Error", "Error"]                  # the first try and the retry, each logged
+    assert all("Division by zero" in r["error"] and "planned % 0" in r["sql_text"] for r in rows)
