@@ -435,7 +435,7 @@ def test_the_ai_schema_text_has_the_score_columns_for_two_views_only(kp):
     assert "score_pct" not in lines["V_KPI_OPEN"]
     assert ask.VIEWS == ["V_DSR_DAY", "V_TSE_DAY", "V_TEAM_CHECKLIST", "V_SALES_MTD", "V_VISIT_QUALITY", "V_KPI_SUMMARY",
                          "V_KPI_BY_REPORT", "V_KPI_OPEN", "V_KPI_AREA", "V_KPI_QUALITY", "V_KPI_SALES", "V_KPI_TODAY", "V_KPI_DAILY",
-                         "V_KPI_ATTENDANCE", "V_KPI_ATTENDANCE_MTD", "V_KPI_ESCALATION_COUNTS", "V_KPI_OUTLETS", "V_SCOPE"]    # A10c V_KPI_AREA, A12 eight more
+                         "V_KPI_ATTENDANCE", "V_KPI_ATTENDANCE_MTD", "V_KPI_ESCALATION_COUNTS", "V_SCOPE"]    # A10c V_KPI_AREA, A12 eight more
     ask.validate_sql("SELECT persona_code, score_pct FROM V_KPI_SUMMARY")
     for view in ("V_KPI_ESCALATIONS",):                  # A12: the other four are allowed now (each joined to V_SCOPE)
         with pytest.raises(Exception):

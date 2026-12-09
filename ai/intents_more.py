@@ -341,8 +341,47 @@ def _attendance_window(viewer: str, q: str, topic: tuple):
     return {"answer": f"{word} {label} ({span}): {who}.", "table": out, "sql": None, "source": f"intent:{key}_window"}
 
 
+AREA_WORDS = r"\b(areas?|localit(y|ies)|neighbou?rhoods?|zones?)\b"
+
+
+def _missed_range(q: str):
+    """(label, start, end) for missed outlets: yesterday, last week, this week, last month or this month (the default),
+    always ending on the last completed day."""
+    today = date.fromisoformat(clock.today())
+    if re.search(r"\b(last|previous) month\b", q):
+        end = today.replace(day=1) - timedelta(days=1)
+        return "last month", end.replace(day=1), end
+    if re.search(r"\bmonth\b", q) or not re.search(WINDOW_WORDS, q):
+        return "this month", today.replace(day=1), today - timedelta(days=1)
+    return window_of(q, False)
+
+
+def _missed_by_area(viewer: str, label: str, start, end) -> dict:
+    """Missed outlets (planned minus genuine on completed working days) per area, most first; both views are scoped."""
+    rows = fetch("SELECT a.area, SUM(x.planned) AS planned, SUM(x.genuine_visits) AS genuine FROM APP.V_DSR_DAY x "
+                 "JOIN APP.V_SCOPE s ON s.persona_code = x.persona_code "
+                 "JOIN (SELECT DISTINCT k.persona_code, k.beat_code, k.area FROM APP.V_KPI_AREA k "
+                 "JOIN APP.V_SCOPE s2 ON s2.persona_code = k.persona_code WHERE s2.viewer_code = ?) a "
+                 "ON a.persona_code = x.persona_code AND a.beat_code = x.beat_code "
+                 "WHERE s.viewer_code = ? AND x.is_working_day = TRUE AND x.plan_date >= CAST(? AS DATE) AND x.plan_date <= CAST(? AS DATE) "
+                 "GROUP BY a.area ORDER BY a.area", [viewer, viewer, start.isoformat(), end.isoformat()])
+    out = sorted(({"area": r["area"], "planned": int(r["planned"]), "genuine": int(r["genuine"]),
+                   "missed": int(r["planned"]) - int(r["genuine"])} for r in rows), key=lambda r: (-r["missed"], r["area"]))
+    span = f"{_day(start)} to {_day(end)}" if start != end else _day(start)
+    if not out:
+        return {"answer": f"No planned outlets on completed working days {label}.", "table": [], "sql": None, "source": "intent:missed_outlets"}
+    top = [r for r in out if r["missed"] == out[0]["missed"]]
+    lead = ("Most missed outlets " + label + f" ({span}): " + "; ".join(f"{r['area']} {r['missed']} of {r['planned']}" for r in top)
+            + (" (tied)" if len(top) > 1 else "") + ".")
+    rest = [r for r in out if r not in top]
+    text = lead + (" Others: " + "; ".join(f"{r['area']} {r['missed']} of {r['planned']}" for r in rest[:5]) + "." if rest else "")
+    return {"answer": text, "table": out, "sql": None, "source": "intent:missed_outlets"}
+
+
 def _missed_outlets_window(viewer: str, q: str) -> dict:
-    label, start, end = window_of(q, False)
+    label, start, end = _missed_range(q)
+    if re.search(AREA_WORDS, q) and not re.search(r"\b(my|our) area\b", q):
+        return _missed_by_area(viewer, label, start, end)
     q_start = start.isoformat()
     rows = fetch("SELECT x.persona_code, s.persona_name, SUM(x.planned) AS planned, SUM(x.genuine_visits) AS genuine "
                  "FROM APP.V_DSR_DAY x JOIN APP.V_SCOPE s ON s.persona_code = x.persona_code WHERE s.viewer_code = ? "
@@ -367,9 +406,10 @@ def _missed_outlets_window(viewer: str, q: str) -> dict:
 def windowed(question: str, viewer: str):
     """A question about absence/leave/late starts or missed outlets in last week / this week / yesterday; None otherwise."""
     q = " ".join(question.lower().replace("?", " ").split())
-    if not re.search(WINDOW_WORDS, q) or re.search(r"\b(compare|versus|vs)\b|\b[a-z]{2}\d{3}\b", q):
+    missed = bool(re.search(MISSED_OUTLETS, q)) and not re.search(r"\b(today|tomorrow|left|remaining)\b", q)
+    if not (re.search(WINDOW_WORDS, q) or missed) or re.search(r"\b(compare|versus|vs)\b|\b[a-z]{2}\d{3}\b", q):
         return None
-    if re.search(MISSED_OUTLETS, q):
+    if missed:
         return _missed_outlets_window(viewer, q)
     for topic in ATT_TOPIC:
         if re.search(topic[1], q) and "tomorrow" not in q and not re.search(r"\bnext\b", q):

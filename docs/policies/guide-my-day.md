@@ -10,6 +10,7 @@ Everyone has the My Day page. For a DSR or a TSE it is the first page: today's c
 3. Choose the Outcome (Order, No order or Shop closed), add a No order reason if asked, and press Check out.
 4. To skip an outlet, choose a Skip reason and press Skip.
 5. At the end of the day press Close day. Items still open become Missed.
+6. There is no visit-note feature: only the Outcome and the reasons are recorded.
 
 ## Why check-in is disabled
 Check-in is disabled when the plan is waiting for TSE approval ("Waiting for TSE approval"), when the day is closed, or while another visit is still open. If the checklist is empty it says it is built by the 07:30 job (run by the Head of GT).

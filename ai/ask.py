@@ -11,7 +11,7 @@ from engine.errors import AIError, BadInput, NotFound
 
 VIEWS = ["V_DSR_DAY", "V_TSE_DAY", "V_TEAM_CHECKLIST", "V_SALES_MTD", "V_VISIT_QUALITY", "V_KPI_SUMMARY",
          "V_KPI_BY_REPORT", "V_KPI_OPEN", "V_KPI_AREA", "V_KPI_QUALITY", "V_KPI_SALES", "V_KPI_TODAY", "V_KPI_DAILY",
-         "V_KPI_ATTENDANCE", "V_KPI_ATTENDANCE_MTD", "V_KPI_ESCALATION_COUNTS", "V_KPI_OUTLETS", "V_SCOPE"]
+         "V_KPI_ATTENDANCE", "V_KPI_ATTENDANCE_MTD", "V_KPI_ESCALATION_COUNTS", "V_SCOPE"]      # V_KPI_OUTLETS (outlet and closed counts) is read by the outlet_counts intent only
 ROW_LIMIT = 200
 log = logging.getLogger("ai.ask")
 CODE_RE = re.compile(r"^[A-Z]{2}\d{3}$")
@@ -38,7 +38,6 @@ V_KPI_DAILY(persona_code, plan_date, dsrs_working, planned, genuine_visits, inva
 V_KPI_ATTENDANCE(persona_code, persona_name, role, reports_to, att_date, status, day_start, day_end, leave_type, late_start, is_today, absent_today)  -- one row per DSR/TSE per date; status Present / Absent / Leave; late_start true or NULL
 V_KPI_ATTENDANCE_MTD(persona_code, persona_name, role, reports_to, period_start, period_end, present_days, absent_days, leave_days, late_days, last_absent_date, status_today, absent_today, leave_today, late_today)  -- this month, one row per DSR/TSE
 V_KPI_ESCALATION_COUNTS(persona_code, persona_name, role, reports_to, received_total, received_open, received_resolved, forwarded_onward, oldest_open_hours)  -- escalations HELD by that person
-V_KPI_OUTLETS(persona_code, persona_name, role, reports_to, beat_code, outlet_type, outlet_class, outlets, active_outlets, closed_outlets, monthly_potential)  -- outlets owned by a DSR, per beat, type and class (A, B, C); persona_code = the DSR. SUM(outlets) is the outlet count
 V_SCOPE(viewer_code, persona_code, persona_name, role, reports_to, is_self)  -- join it to get names: JOIN V_SCOPE n ON n.persona_code = x.persona_code
 Persona codes look like DS005 (DSR), TS003 (TSE), AS003 (ASM). Dates are DATE columns: write DATE '2026-12-03'. Percent columns are fractions (0.66 = 66%)."""
 
@@ -256,6 +255,9 @@ def _sql_prompt(question: str, viewer: str, problem=None) -> str:
             "V_KPI_BY_REPORT. If the question is not about the team's numbers in these views, answer with exactly NOT_DATA. "
             "'My team', 'my people' and 'under me' mean EVERYONE in V_SCOPE for the asker at every level (not only the direct reports), "
             "without the asker's own row unless asked. "
+            "'Missed outlets' or 'missed visits' means planned minus genuine: SUM(planned - genuine_visits) from V_DSR_DAY where "
+            "is_working_day is true and plan_date is before today (completed days only); group by V_DSR_DAY.beat_code joined to "
+            "V_KPI_AREA (area) for an area breakdown. Closed outlets are not missed outlets. "
             "Give every output column a short alias in plain words (for example AS market_days), never an unnamed expression. "
             "Return only the SQL, no explanation.\n\n"
             f"Question: {question}")

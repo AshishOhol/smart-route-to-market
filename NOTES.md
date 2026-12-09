@@ -475,3 +475,14 @@ After pulling 675dc51 (A3d/A3e/A3f):
 - **a:** a who / which question needs an answer that names someone (or says nobody): otherwise the intent is dropped (`_names_guard`; not applied to DSR viewers); "my team / under me / in my chain" ranks everyone in scope; "furthest from target" is a ranking; missed outlets lists the people with their counts; listing the individual missed outlets is an honest no-data; the open-task list includes the viewer's own row; the SQL prompt says "my team" is everyone in V_SCOPE.
 - **Tests:** `tests/test_a14.py` (positive and must-still-be-answered-the-old-way cases). Existing tests changed for intended reasons: test_a9 and test_a10 (small-talk questions no longer the "nothing found" case), test_a10 (new intent name in the A12 exclusion set), test_a12 (43 intents).
 - **Not started (waiting):** no-answer fixes and the LLM router.
+
+## A15 checkpoint 1 (Lane A)
+Built (items 2, 1, 5, 3 plus one guide line):
+- **Item 2** `ai/intents.py` `sales()`: a leader asking for "my / our" sales at their own level gets their own team's invoiced value ("Your team's invoiced value this month is ..."), not the team status text. Region/cluster direct-report grain and the DSR text are unchanged.
+- **Item 1** `ai/ask.py`: V_KPI_OUTLETS removed from `VIEWS`/SCHEMA (the `outlet_counts` intent still reads it); SQL prompt note: missed = planned minus genuine on completed working days. `ai/intents_more.py`: `missed_outlets` answers without a window word (default this month) and has an "by area" answer (`_missed_by_area`, scoped). DS008 71 of 166; Yelahanka 21, Hebbal 14.
+- **Item 5** `ai/rag.py`: a model combine that says the text does not answer/provide is `REFUSED` and gives the no-answer text, never a cited refusal.
+- **Item 3** `ai/intents.py` `WHOLE_TEAM`: whole company / everyone / overall / in total / company-wide = the whole viewer scope for ranking questions.
+- **Guide**: `docs/policies/guide-my-day.md` step 6 says there is no visit-note feature (page has no text input); hint lines in `ai/guide_questions.py`.
+Tests: `tests/test_a15.py` (26). Changed existing tests: `tests/test_a10b.py` (allowed outlet-words set: the V_KPI_OUTLETS columns are gone from SCHEMA), `tests/test_a12.py` (V_KPI_OUTLETS dropped from NEW_VIEWS: no longer allowed in text-to-SQL), `tests/test_a8b.py` (ask.VIEWS equality list, same reason).
+Run: `.venv/Scripts/python.exe -m pytest -q`.
+Left: items 4, 6 (rest), 7. Gap: "can I add a note about a visit" (broad shape) is not routed to the guide when a rule-book chunk ties; "where can I type a note for a visit" is.

@@ -185,6 +185,12 @@ def _prompt(question: str, hits: list) -> str:
             f"POLICY TEXT:\n{sources}\n\nQUESTION: {question}")
 
 
+REFUSAL = re.compile(r"\b(does not|doesn'?t|do not|don'?t|did not|cannot|can'?t|could not|couldn'?t|is not|isn'?t|are not|aren'?t)\b"
+                     r".{0,30}\b(answer|provide[sd]?|contain\w*|mention\w*|specif\w+|state[sd]?|cover\w*|include[sd]?|address\w*|"
+                     r"information|details?)\b|\b(not enough|insufficient) (information|text|detail)|\bno (information|details?|mention)\b", re.I)
+REFUSED = object()                     # the model said the passages do not answer the question
+
+
 def _combine(question: str, close: list):
     """One LLM call over the close chunks -> (text, file); None when it fails, adds a new number or cites no given file."""
     try:
@@ -193,6 +199,8 @@ def _combine(question: str, close: list):
         return None
     allowed = guard.numbers_in_text(" ".join(h["text"] for h in close) + " " + question)
     cited = [f for f in re.findall(r"\[(docs/policies/[\w.\-]+\.md)\]", text) if f in {h["file"] for h in close}]
+    if text and REFUSAL.search(text):
+        return REFUSED                 # a non-answer must not pass the citation check
     if not text or guard.unknown_numbers(text, allowed) or not cited:
         return None
     return text, cited[0]
@@ -211,6 +219,8 @@ def answer(question: str, backend: str = "auto", only=None, floor=None) -> dict:
                 "confident": False, "llm_used": False}
     close = _close(hits)
     combined = _combine(question, close) if len(close) > 1 else None
+    if combined is REFUSED:
+        return {"answer": NOT_FOUND, "source": None, "files": [], "method": hits[0]["method"], "confident": False, "llm_used": True}
     text, file = combined or (f"{hits[0]['text']}\n[{hits[0]['file']}]", hits[0]["file"])
     return {"answer": text, "source": f"rag:{file}", "files": [h["file"] for h in close], "method": hits[0]["method"],
             "confident": True, "llm_used": len(close) > 1}

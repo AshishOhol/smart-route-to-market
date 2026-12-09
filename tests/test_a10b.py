@@ -241,8 +241,7 @@ def test_how_many_outlets_gets_the_no_answer_text_and_the_outlet_note(fresh_db, 
 def test_the_allowed_views_hold_no_outlet_count():
     import re
     words = set(re.findall(r"\b\w*outlet\w*\b", ask.SCHEMA))
-    assert words - {"outlets"} == {"billed_outlets", "target_billed_outlets", "planned_outlets",     # billed / planned per beat
-                                   "active_outlets", "closed_outlets", "outlet_type", "outlet_class", "outlet"}    # A12: V_KPI_OUTLETS counts outlets
+    assert words - {"outlets"} == {"billed_outlets", "target_billed_outlets", "planned_outlets"}    # billed / planned per beat; A15: V_KPI_OUTLETS left the SQL writer
 
 
 def test_a_who_which_question_needs_a_confident_passage_with_its_own_topic_words(fresh_db, monkeypatch):
