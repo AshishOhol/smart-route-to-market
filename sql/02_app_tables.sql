@@ -170,6 +170,10 @@ FROM (VALUES
     ('KPI_TREND_FLAT_PTS',      '5'),
     ('PACE_START_TIME',         '09:40'),
     ('PACE_END_TIME',           '15:30'),
-    ('PACE_TOLERANCE',          '0.30')
+    ('PACE_TOLERANCE',          '0.30'),
+    ('INVALID_PCT_ALERT',       '0.05'),
+    ('ABSENT_DAYS_ALERT',       '2'),
+    ('UNCHECKED_ITEMS_ALERT',   '3'),
+    ('PLAN_PENDING_ALERT_HOURS', '12')
 ) AS v (param_name, value)
 WHERE NOT EXISTS (SELECT 1 FROM CORE.CONFIG_THRESHOLD c WHERE c.param_name = v.param_name);
