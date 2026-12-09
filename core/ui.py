@@ -8,6 +8,11 @@ from engine import clock, messages, notifications
 from engine.errors import ContractError
 
 BELL_REFRESH_SECONDS = 20
+EMAIL_NOTES = {
+    "Sent": ("success", "Message sent and emailed to the test inbox."),
+    "Skipped": ("warning", "Message sent. Email isn't set up (check EMAIL_MODE and the [smtp] settings)."),
+    "Failed": ("error", "Message sent, but the email failed."),
+}
 
 # Dashboard colour tokens and card style. Status is always written as text too, never colour alone.
 DASHBOARD_CSS = """<style>
@@ -42,6 +47,13 @@ def waiting_card(title: str, why: str) -> None:
     """A box for a figure that has no data source yet; it never shows a number."""
     st.html(f'<div class="kpi kpi-wait"><div class="kpi-title">{escape(title)}</div>'
             f'<div class="kpi-value">Waiting for data</div><div class="kpi-sub">{escape(why)}</div></div>')
+
+
+def show_email_note(status: str | None) -> None:
+    """Say what happened to the email of a message that is already saved (nothing for a message without email)."""
+    if status in EMAIL_NOTES:
+        level, text = EMAIL_NOTES[status]
+        getattr(st, level)(text)
 
 
 def dm_thread(first: str, second: str) -> str:
