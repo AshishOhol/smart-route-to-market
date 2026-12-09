@@ -159,9 +159,14 @@ def invalid_card(row: dict) -> None:
                 "this month, incl. today · share and reasons: waiting for data")
 
 
-def sales_card() -> None:
-    """No engine function returns sales yet."""
-    ui.waiting_card("Sales vs target", "No sales function yet")
+def sales_card(me: str) -> None:
+    """Invoiced value this month against the month's target (a person: own sales; a manager: the team's total)."""
+    row = next((r for r in kpi.sales_by_person(me, "all") if r["persona_code"] == me), None)
+    if row is None or not row["target_value"]:
+        ui.waiting_card("Sales vs target", "No sales target this month")
+        return
+    ui.kpi_card("Sales vs target", percent(row["achievement_pct"]),
+                f"{row['invoiced_value']:,.0f} invoiced of a {row['target_value']:,.0f} target for the whole month")
 
 
 def completed_days(viewer: str, persona: str) -> pd.DataFrame:
@@ -184,7 +189,7 @@ def dsr_month(me: str) -> None:
     """A DSR's month so far."""
     row = kpi.kpi_summary(me)
     cards([lambda: score_card("My score", row), lambda: visits_card(row), lambda: invalid_card(row),
-           sales_card, lambda: pace_card(kpi.today_progress(me))])
+           lambda: sales_card(me), lambda: pace_card(kpi.today_progress(me))])
     days = completed_days(me, me)
     if not days.empty:
         chart("Daily completion, finished days", charts.trend(days, row["score_target_pct"]))
@@ -290,7 +295,7 @@ def tse_month(me: str) -> None:
     row, people = kpi.kpi_summary(me), kpi.attendance_today(me)
     cards([lambda: score_card("Team score", row),
            lambda: ui.waiting_card("My market days", "No function returns the month's market days yet"),
-           lambda: invalid_card(row), sales_card,
+           lambda: invalid_card(row), lambda: sales_card(me),
            lambda: absent_month_card(people), lambda: late_card(people)])
     reports = [r for r in kpi.kpi_by_report(me) if r["role"] == "DSR"]
     if reports:
@@ -448,7 +453,7 @@ def dsr_heat_map(me: str, dsrs: list) -> None:
 def month_cards(me: str, title: str) -> dict:
     """Score, quality, sales and attendance cards; returns my score card row."""
     row, people = kpi.kpi_summary(me), kpi.attendance_today(me)
-    cards([lambda: score_card(title, row), lambda: invalid_card(row), sales_card,
+    cards([lambda: score_card(title, row), lambda: invalid_card(row), lambda: sales_card(me),
            lambda: absent_month_card(people), lambda: late_card(people)])
     return row
 

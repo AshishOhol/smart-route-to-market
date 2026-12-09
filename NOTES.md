@@ -431,3 +431,11 @@ After pulling 675dc51 (A3d/A3e/A3f):
 - **Decisions:** unchecked items = items left Missed on the last completed day (today's Open items would flag a person on target at noon). Thresholds are proposed, pending manager. Chat drafts to a manager or peer are neutral. `email_message` is DM only and only by the message's sender.
 - **Existing test changed (intended):** `tests/test_engine_rest.py::test_nudge_and_acknowledge` expects the two extra keys.
 - **Left to do:** run `python -m loader.apply_sql` on `data/srtm.duckdb` (Streamlit stopped) so the four config cells exist in the live DB (code defaults cover the gap). Ashish wires the buttons: Draft, Polish, Reply, Send to Gmail (`email_message`). Group chats out of scope.
+
+## Lane B: A11 switch, sales card, AI summary charts (9 Dec)
+- **`core/a11.py`:** now only re-exports the real A11 functions (CONTRACT 2.20): `suggest_draft`, `polish_draft`, `reply_to_nudge`, `reply_to_escalation`, `thread_of_notification`, `email_message`, `escalation_pair`. The mocks are deleted. The drafts UI (nudge dialog, chat box, replies) is **not built yet**.
+- **Email result wording:** `ui.EMAIL_NOTES` and `ui.show_email_note(status)`; Skipped says "Email isn't set up (check EMAIL_MODE and the [smtp] settings)". `.streamlit/secrets.toml.example` has `EMAIL_ROUTE_TO` and the `[smtp]` keys. The real Gmail send has not been run yet (waiting for the test inbox; the app password is typed into secrets.toml by the owner only).
+- **Dashboards:** "Sales vs target" on every role reads `kpi.sales_by_person` (invoiced of the whole month's target, no colour band). Still "Waiting for data": TSE monthly market days, invalid share and reasons.
+- **AI page, summary section only:** `charts.summary_frames(viewer)` plus `attendance_bars` and `sales_bars` in `core/charts.py`; four tabs (Score, Attendance, Escalations, Sales) under the summary, also with no summary and with the fallback template. Live numbers, so the caption says the saved summary may be older.
+- **Tests:** `tests/test_b_ai_charts.py` (new), `tests/test_b_email.py`, `tests/test_dashboard.py`.
+- **Left:** drafts UI (Task 1), the real Gmail test, deployment plan (B5).

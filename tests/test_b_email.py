@@ -1,4 +1,4 @@
-"""B-A11 step 1: email of a saved message (mock email_message), and the result text the pages show."""
+"""B-A11 step 1: email of a saved message (real email_message through core.a11), and the result text the pages show."""
 import smtplib
 from pathlib import Path
 
@@ -40,15 +40,17 @@ def test_skipped_when_email_is_not_set_up():
     res = a11.email_message("TS003", nudge["message_id"])
     assert res["status"] == "Skipped" and res["email_id"]
     row = fetch_one("SELECT trigger_type, trigger_ref, intended_to_persona, status FROM APP.EMAIL_LOG")
-    assert row == {"trigger_type": "Nudge", "trigger_ref": nudge["message_id"], "intended_to_persona": "DS005",
+    assert row == {"trigger_type": "Message", "trigger_ref": nudge["message_id"], "intended_to_persona": "DS005",
                    "status": "Skipped"}
+    assert fetch_one("SELECT sent_as_email, email_id FROM APP.MESSAGES WHERE message_id = ?", [nudge["message_id"]]) == {
+        "sent_as_email": True, "email_id": res["email_id"]}
 
 
 def test_sent_goes_to_the_test_inbox_once(delivered):
     nudge = messages.send_nudge("TS003", "DS005", "Start with the carry-over outlets")
     first = a11.email_message("TS003", nudge["message_id"])
     again = a11.email_message("TS003", nudge["message_id"])
-    assert first["status"] == "Sent" and again == first
+    assert first["status"] == "Sent" and again == first and first["error"] is None
     assert len(delivered) == 1 and delivered[0][0] == "inbox@x.test" and "carry-over" in delivered[0][2]
     assert len(fetch("SELECT 1 FROM APP.EMAIL_LOG")) == 1
 
@@ -61,7 +63,7 @@ def test_a_failed_email_leaves_the_message_saved(monkeypatch):
     monkeypatch.setattr(emailer, "_deliver", refuse)
     nudge = messages.send_nudge("TS003", "DS005", "Start now")
     res = a11.email_message("TS003", nudge["message_id"])
-    assert res["status"] == "Failed"
+    assert res["status"] == "Failed" and "SMTPAuthenticationError" in res["error"]
     log = fetch_one("SELECT status, error FROM APP.EMAIL_LOG")
     assert log["status"] == "Failed" and "SMTPAuthenticationError" in log["error"] and "NOT-A-REAL-PASSWORD" not in log["error"]
     assert [m["body"] for m in messages.list_messages(nudge["thread_id"], "TS003")] == ["Start now"]
@@ -73,7 +75,7 @@ def test_a_direct_chat_reply_is_emailed_to_the_other_person(delivered):
     res = a11.email_message("DS005", reply["message_id"])
     assert res["status"] == "Sent"
     assert fetch_one("SELECT trigger_type, intended_to_persona FROM APP.EMAIL_LOG") == {
-        "trigger_type": "Chat", "intended_to_persona": "TS003"}
+        "trigger_type": "Message", "intended_to_persona": "TS003"}
 
 
 def test_only_the_sender_can_email_and_an_unknown_message_is_refused():

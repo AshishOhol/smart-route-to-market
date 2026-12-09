@@ -80,3 +80,63 @@ def escalation_bars(rows: pd.DataFrame):
                         legend=alt.Legend(title=None, orient="bottom")))
     text = alt.Chart(totals).mark_text(align="left", dx=4).encode(y=y, x="total:Q", text="label:N")
     return (bars + text).properties(height=alt.Step(30))
+
+
+# ---------------------------------------------------------------- AI page: key numbers under the summary
+ATTENDANCE_KINDS = {"present": "Present", "absent": "Absent", "leave": "Leave"}
+ATTENDANCE_COLOURS = ["#146882", "#C0392B", "#B7700A"]
+
+
+def _person_name(row: dict) -> str:
+    return f"{row['persona_name']} ({row['persona_code']})"
+
+
+def summary_frames(viewer: str) -> dict:
+    """The numbers behind the charts, read through engine/kpi.py for the viewer's team (DSRs); empty frames when none.
+
+    Keys: score (name, score, label) with `target` in .attrs, attendance, escalations, sales (name, achievement, label).
+    """
+    from engine import kpi
+    dsrs = kpi.kpi_people(viewer, "DSR")
+    score = pd.DataFrame([{"name": _person_name(r), "score": r["score_pct"],
+                           "label": "no score yet" if r["score_pct"] is None else f"{r['score_pct']:.1%}"} for r in dsrs],
+                         columns=["name", "score", "label"])
+    score.attrs["target"] = dsrs[0]["score_target_pct"] if dsrs else None
+    days = [r for r in kpi.attendance_today(viewer) if r["role"] == "DSR"]
+    attendance = pd.DataFrame([{"name": _person_name(r), "present": r["present_days"], "absent": r["absent_days"],
+                                "leave": r["leave_days"], "late": r["late_days"]} for r in days],
+                              columns=["name", "present", "absent", "leave", "late"])
+    escalations = pd.DataFrame([c for c in kpi.escalation_counts(viewer) if c["received_total"]])
+    sales = [r for r in kpi.sales_by_person(viewer, "dsr") if r["achievement_pct"] is not None]
+    sales = pd.DataFrame([{"name": _person_name(r), "achievement": float(r["achievement_pct"]),
+                           "label": f"{r['achievement_pct']:.1%} · {r['invoiced_value']:,.0f} of {r['target_value']:,.0f}"}
+                          for r in sales], columns=["name", "achievement", "label"])
+    return {"score": score, "attendance": attendance, "escalations": escalations, "sales": sales}
+
+
+def attendance_bars(rows: pd.DataFrame):
+    """Per person: present, absent and leave days this month as one stacked bar; the absent, leave and late counts are written at its end."""
+    data = pd.concat([pd.DataFrame({"name": rows["name"], "state": label, "days": rows[column]})
+                      for column, label in ATTENDANCE_KINDS.items()])
+    ends = pd.DataFrame({"name": rows["name"], "total": rows[list(ATTENDANCE_KINDS)].sum(axis=1),
+                         "label": [f"{a} absent · {l} leave · {t} late" for a, l, t in
+                                   zip(rows["absent"], rows["leave"], rows["late"])]})
+    y = alt.Y("name:N", sort=list(rows["name"]), title=None, axis=alt.Axis(labelLimit=220))
+    bars = alt.Chart(data).mark_bar().encode(
+        y=y, x=alt.X("days:Q", title="Days this month", axis=alt.Axis(tickMinStep=1)),
+        color=alt.Color("state:N", scale=alt.Scale(domain=list(ATTENDANCE_KINDS.values()), range=ATTENDANCE_COLOURS),
+                        legend=alt.Legend(title=None, orient="bottom")))
+    text = alt.Chart(ends).mark_text(align="left", dx=4).encode(y=y, x="total:Q", text="label:N")
+    return (bars + text).properties(height=alt.Step(30))
+
+
+def sales_bars(rows: pd.DataFrame):
+    """Per DSR: invoiced value as a share of the month's target; the dashed line is 100% of the month's target."""
+    y = alt.Y("name:N", sort=list(rows["name"]), title=None, axis=alt.Axis(labelLimit=220))
+    top = max(1.0, float(rows["achievement"].max()))
+    bars = alt.Chart(rows).mark_bar(color=BLUE).encode(
+        y=y, x=alt.X("achievement:Q", scale=alt.Scale(domain=[0, top * 1.8]), title="Share of the month's target",
+                     axis=alt.Axis(format="%", values=[0, 0.25, 0.5, 0.75, 1])))
+    text = alt.Chart(rows).mark_text(align="left", dx=4).encode(y=y, x="achievement:Q", text="label:N")
+    rule = alt.Chart(pd.DataFrame({"t": [1.0]})).mark_rule(strokeDash=[4, 3], color=NAVY).encode(x="t:Q")
+    return (bars + text + rule).properties(height=alt.Step(30))
