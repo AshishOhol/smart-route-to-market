@@ -1,4 +1,4 @@
-"""All six role dashboards on engine/kpi.py, with "Waiting for data" where no function exists."""
+"""All six role dashboards on engine/kpi.py, with "Waiting for data" only where no function exists."""
 import re
 from html import unescape
 from pathlib import Path
@@ -7,7 +7,7 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from core import auth, charts
+from core import auth, charts, ui
 from engine import clock, jobs, kpi, tasks, visits
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -140,7 +140,8 @@ def test_ts003_month_cards_and_charts():
     shown = cards(app)
     assert shown["Team score"][0] == "67.9%" and "average of 2 below" in shown["Team score"][1]
     assert shown["Absent this month"][0] == "3 days" and "3 (last 09 Dec)" in shown["Absent this month"][1]
-    assert shown["My market days"][0] == "Waiting for data" and not re.search(r"\d", shown["My market days"][1])
+    own = kpi.kpi_summary("TS003")
+    assert shown["My market days"][0] == f"{own['tse_market_days']} of {own['tse_working_days']}"
     assert shown["Sales vs target"][0] == "33.6%"
     assert charts_on(app) == 4                     # score bars, two daily trends, heat map
 
@@ -261,3 +262,64 @@ def test_asm_queue_fills_after_the_0730_job():
     assert cards(app)["Approval queue"][0] == "1" and "Mahesh Rao" in cards(app)["Approval queue"][1]
     assert cards(app)["Area score"][0] == "67.9%"
 
+
+
+# ---------------------------------------------------------------- invalid-visit share and reasons, TSE market days
+def test_ds008_invalid_card_shows_count_share_and_overlapping_reasons():
+    value, text = cards(dashboard("ds008"))["Invalid visits"]
+    assert value == "41 of 144" and "28% of visits" in text
+    assert "outside geo-fence 36 · mock GPS 3 · too short 5" in text
+    assert "a visit can fail on two" in text and "waiting for data" not in text.lower()
+
+
+@pytest.mark.parametrize("code", ["GT001", "CH002", "RS003", "AS003", "TS003", "TS004", "DS005", "DS006", "DS008"])
+def test_invalid_card_equals_the_engine_row_for_every_role(code):
+    row = kpi.kpi_quality(code, code)[0]
+    value, text = cards(dashboard(code.lower()))["Invalid visits"]
+    assert value == f"{row['invalid']} of {row['visits']}" and f"{row['invalid_pct']:.0%} of visits" in text
+    assert (f"outside geo-fence {row['invalid_geofence']} · mock GPS {row['invalid_mock']} · "
+            f"too short {row['invalid_too_short']}") in text
+
+
+def test_ts004_has_no_market_day_this_month():
+    row = kpi.kpi_summary("TS004")
+    assert (row["tse_market_days"], row["tse_working_days"]) == (0, 8)
+    value, text = cards(dashboard("ts004"))["My market days"]
+    assert value == "0 of 8" and "0% of working days" in text
+    assert f"at least {kpi.today_progress('TS004')['tse_min_visits']} own genuine visits" in text
+
+
+def test_ts003_market_days_equal_the_engine_row():
+    row = kpi.kpi_summary("TS003")
+    value, text = cards(dashboard("ts003"))["My market days"]
+    assert value == f"{row['tse_market_days']} of {row['tse_working_days']}"
+    assert f"{row['tse_market_days'] / row['tse_working_days']:.0%} of working days" in text
+
+
+@pytest.mark.parametrize("code", ["DS005", "AS003", "GT001"])
+def test_market_days_is_not_applicable_to_anyone_but_a_tse(code):
+    def script(row):
+        from core import ui
+        ui.market_days_card(row, 10)
+
+    app = AppTest.from_function(script, args=(kpi.kpi_summary(code),), default_timeout=60).run()
+    assert not app.exception
+    value, text = cards(app)["My market days"]
+    assert value == "Not applicable" and not re.search(r"\d", value)
+
+
+def test_no_working_day_waits_without_a_number():
+    def script(row):
+        from core import ui
+        ui.market_days_card(row, 10)
+
+    row = {**kpi.kpi_summary("TS003"), "tse_working_days": 0, "tse_market_days": 0}
+    app = AppTest.from_function(script, args=(row,), default_timeout=60).run()
+    assert cards(app)["My market days"][0] == "Waiting for data"
+
+
+def test_the_two_cards_are_no_longer_waiting_on_any_dashboard():
+    for code in ("gt001", "ts003", "ds005"):
+        shown = cards(dashboard(code))
+        assert shown["Invalid visits"][0] != "Waiting for data"
+        assert shown.get("My market days", ("x",))[0] != "Waiting for data"

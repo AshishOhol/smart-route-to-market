@@ -331,7 +331,8 @@ def test_messages_page_peer_chat():
     thread = "DM:DS005|DS006"
     app = page("ds005", "5_Messages.py")
     app.selectbox(key="thread").set_value(thread).run()
-    assert app.multiselect[0].options == [f"{messages.thread_members(thread, 'DS005')[1]['persona_name']} (DS006)"]
+    assert not app.multiselect                                   # a direct chat has one other person: no @ picker, the draft box instead
+    assert app.text_area[0].value                                # pre-filled with the suggested text
     app.text_area[0].input("Which beat are you on?")
     button(app, "Send").click().run()
     assert not app.exception and not app.error

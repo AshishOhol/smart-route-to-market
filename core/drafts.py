@@ -4,6 +4,7 @@ One box per (sender, recipient, context). The text stays while a dialog is close
 functions go through core/a11.py.
 """
 import logging
+import re
 from typing import Callable
 
 import streamlit as st
@@ -32,6 +33,33 @@ def suggest(sender: str, recipient: str, context: str, nudge_id, names: dict) ->
     st.session_state[names["text"]] = res["text"]
     st.session_state[names["facts"]] = res["facts"]
     st.session_state[names["note"]] = ("caption", f"Suggested from rule {res['rule_id']}. Edit it before you send.")
+
+
+def prefill_text(sender: str, recipient: str, context: str, nudge_id, names: dict) -> None:
+    """Fill the empty box with the rule-based draft when a chat opens; any failure or empty text leaves it empty, silently."""
+    try:
+        res = a11.suggest_draft(sender, recipient, context, nudge_id=nudge_id)
+    except (ContractError, ValueError) as err:
+        log.info("No draft pre-filled for %s -> %s (%s): %s", sender, recipient, context, err)
+        return
+    if not str(res.get("text") or "").strip():
+        return
+    st.session_state[names["text"]] = res["text"]
+    st.session_state[names["facts"]] = res["facts"]
+    st.session_state[names["note"]] = ("caption", f"Suggested from rule {res['rule_id']}. Edit it before you send.")
+
+
+def forget(key: str) -> None:
+    """Drop everything one box remembers (its text, notes and 'already pre-filled' mark): used when the thread changes."""
+    pattern = re.compile(rf"^draft_(round|text|store|facts|note|prefilled|gmail)_{re.escape(key)}(_\d+)?$")
+    for name in [n for n in st.session_state if pattern.match(n)]:
+        del st.session_state[name]
+
+
+def show_flash() -> None:
+    """Show the result lines of a message sent just before the page reran."""
+    for level, line in st.session_state.pop("draft_flash", []):
+        getattr(st, level)(line)
 
 
 def polish(sender: str, names: dict) -> None:
@@ -64,8 +92,13 @@ def email_note(sender: str, message_id: str) -> tuple:
 
 
 def draft_box(sender: str, recipient: str, context: str, key: str, send: Callable[[str], dict], sent_text: str,
-              nudge_id=None) -> dict | None:
-    """Draw the box for `recipient`; `send(text)` posts the message. Returns the send result on the run it was sent."""
+              nudge_id=None, prefill: bool = False, rerun: bool = False) -> dict | None:
+    """Draw the box for `recipient`; `send(text)` posts the message. Returns the send result on the run it was sent.
+
+    prefill: fill the empty box with the suggested text once (the first time this box is drawn; Clear stays cleared and
+    typed text is never overwritten). rerun: after a send, rerun the page (so its message list updates) and show the
+    result lines at the top through show_flash().
+    """
     names = _names(key)
     text_area, controls, results = st.container(), st.container(), st.container()
     with controls:
@@ -78,6 +111,11 @@ def draft_box(sender: str, recipient: str, context: str, key: str, send: Callabl
     if names["text"] not in st.session_state:
         st.session_state[names["text"]] = st.session_state.get(names["store"], "")
     messages_out, result = [], None
+    marker = f"draft_prefilled_{key}"
+    if prefill and not st.session_state.get(marker):
+        st.session_state[marker] = True
+        if not st.session_state[names["text"]].strip():
+            prefill_text(sender, recipient, context, nudge_id, names)
     if do_suggest:
         suggest(sender, recipient, context, nudge_id, names)
     elif do_polish:
@@ -99,6 +137,9 @@ def draft_box(sender: str, recipient: str, context: str, key: str, send: Callabl
             st.session_state[names["note"]] = None
             names = _names(key)
             st.session_state[names["text"]] = ""
+            if rerun:
+                st.session_state["draft_flash"] = messages_out
+                st.rerun()
     with text_area:
         text = st.text_area("Message", key=names["text"], height=110)
     st.session_state[names["store"]] = text

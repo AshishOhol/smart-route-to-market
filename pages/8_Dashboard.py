@@ -153,10 +153,18 @@ def visits_card(row: dict) -> None:
                 f"{row['genuine_done']} of {row['planned_done']} on completed days")
 
 
-def invalid_card(row: dict) -> None:
-    """Invalid visit count; the share and the reasons have no function yet."""
-    ui.kpi_card("Invalid visits", str(row["invalid_visits"]),
-                "this month, incl. today · share and reasons: waiting for data")
+def invalid_card(me: str) -> None:
+    """Invalid visits this month: count and share of visits, with the reasons. A visit can fail on two rules, so the
+    reasons are written side by side (they can add up to more than the count), never stacked."""
+    rows = kpi.kpi_quality(me, me)
+    row = rows[0] if rows else None
+    if row is None or not row["visits"]:
+        ui.waiting_card("Invalid visits", "No visits yet this month")
+        return
+    reasons = (f"outside geo-fence {row['invalid_geofence']} · mock GPS {row['invalid_mock']} · "
+               f"too short {row['invalid_too_short']}")
+    ui.kpi_card("Invalid visits", f"{row['invalid']} of {row['visits']}",
+                f"{row['invalid_pct']:.0%} of visits · reasons (a visit can fail on two): {reasons}")
 
 
 def sales_card(me: str) -> None:
@@ -188,7 +196,7 @@ def pace_card(today: dict) -> None:
 def dsr_month(me: str) -> None:
     """A DSR's month so far."""
     row = kpi.kpi_summary(me)
-    cards([lambda: score_card("My score", row), lambda: visits_card(row), lambda: invalid_card(row),
+    cards([lambda: score_card("My score", row), lambda: visits_card(row), lambda: invalid_card(me),
            lambda: sales_card(me), lambda: pace_card(kpi.today_progress(me))])
     days = completed_days(me, me)
     if not days.empty:
@@ -294,8 +302,8 @@ def tse_month(me: str) -> None:
     """A TSE's month so far."""
     row, people = kpi.kpi_summary(me), kpi.attendance_today(me)
     cards([lambda: score_card("Team score", row),
-           lambda: ui.waiting_card("My market days", "No function returns the month's market days yet"),
-           lambda: invalid_card(row), lambda: sales_card(me),
+           lambda: ui.market_days_card(row, kpi.today_progress(me)["tse_min_visits"]),
+           lambda: invalid_card(me), lambda: sales_card(me),
            lambda: absent_month_card(people), lambda: late_card(people)])
     reports = [r for r in kpi.kpi_by_report(me) if r["role"] == "DSR"]
     if reports:
@@ -453,7 +461,7 @@ def dsr_heat_map(me: str, dsrs: list) -> None:
 def month_cards(me: str, title: str) -> dict:
     """Score, quality, sales and attendance cards; returns my score card row."""
     row, people = kpi.kpi_summary(me), kpi.attendance_today(me)
-    cards([lambda: score_card(title, row), lambda: invalid_card(row), lambda: sales_card(me),
+    cards([lambda: score_card(title, row), lambda: invalid_card(me), lambda: sales_card(me),
            lambda: absent_month_card(people), lambda: late_card(people)])
     return row
 

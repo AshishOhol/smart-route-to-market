@@ -48,6 +48,20 @@ def waiting_card(title: str, why: str) -> None:
             f'<div class="kpi-value">Waiting for data</div><div class="kpi-sub">{escape(why)}</div></div>')
 
 
+def market_days_card(row: dict, min_visits) -> None:
+    """A TSE's own market days this month; 'Not applicable' for anyone else (only a TSE has them)."""
+    title = "My market days"
+    if row["role"] != "TSE":
+        kpi_card(title, "Not applicable", "only a TSE has market days")
+        return
+    if not row["tse_working_days"]:
+        waiting_card(title, "No working day yet this month")
+        return
+    share = row["tse_market_days"] / row["tse_working_days"]
+    kpi_card(title, f"{row['tse_market_days']} of {row['tse_working_days']}",
+             f"working days with at least {min_visits} own genuine visits · {share:.0%} of working days")
+
+
 def show_email_note(status: str | None) -> None:
     """Say what happened to the email of a message that is already saved (nothing for a message without email)."""
     if status in EMAIL_NOTES:
@@ -101,7 +115,8 @@ def nudge_dialog(persona_code: str, recipient: str | None = None) -> None:
         st.caption("Choose who to nudge.")
         return
     drafts.draft_box(persona_code, target, "nudge", f"nudge_{persona_code}_{target}",
-                     lambda text: a11.send_nudge(persona_code, target, text), "Nudge sent.")
+                     lambda text: a11.send_nudge(persona_code, target, text), "Nudge sent.",
+                     prefill=True)
 
 
 def header(user: dict) -> None:
