@@ -371,6 +371,15 @@ NO_DATA = (
      "I can't tell which invoices were raised outside the app: the sales numbers I can read do not split invoices by where they were raised."),
     (r"\bclass[- ]?[abc]\b.{0,40}\b(not visited|unvisited|never visited|since|last visit)\b|\b(unvisited|not visited)\b.{0,40}\bclass[- ]?[abc]\b",
      "I can count outlets by class, but I don't have the last visit date of each outlet, so I can't list outlets by class that were not visited."),
+    (r"\borders?\b.{0,40}\b(today|yesterday|daily|per day|each day|a day|on the \d)|\b(today|yesterday|daily|per day)\b.{0,25}\borders?\b",
+     "The app has no per-day order count. It has invoiced value and bills this month by person, and visits today by team; ask for sales this month or visits today."),
+    (r"\b(outlets?|shops?|stores?|customers?)\b.{0,50}\b(not|never|haven'?t|hasn'?t|yet to be|un)[- ]?(been )?visited\b.{0,40}"
+     r"\b(since|for (more than |over )?\d+ (days?|weeks?|months?)|in (the )?(last|past) \d+ (days?|weeks?|months?))\b|"
+     r"\b(unvisited|not visited|never visited)\b.{0,30}\bsince\b|\bsince\b.{0,30}\b(unvisited|not visited)\b",
+     "I don't have the last visit date of each outlet, so I can't list outlets that were not visited since a date. "
+     "I can show the outlets missed in a recent week, or the outlets still to visit today."),
+    (r"\bclaim\w*\b.{0,40}\b(eligib\w*|entitle\w*|allowed|exceed\w*|above|more than|over the limit)\b|\b(eligib\w*|entitle\w*)\b.{0,30}\bclaim\w*",
+     "Distributor claims and their eligibility are not in the data I can read. I can show sales by person and team."),
     (r"\bwhy (was|is|were|did)\b.{0,40}\b(absent|on leave|off|away)\b|\breasons? (for|of) (the )?(absence|leave|absent)\b",
      "Absence reasons are not recorded: an absent day has no reason, and a leave day carries a leave type only."),
 )
