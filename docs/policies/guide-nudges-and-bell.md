@@ -7,5 +7,5 @@ The bell at the top right shows the number of unread notifications and refreshes
 ## How to send a nudge
 Anyone with people below them has a Nudge button in the header, and a Nudge button on each Team row. Choose who (only people below you), type the Message and press Send. The person gets a notification, and the nudge appears in your chat thread with them.
 
-## What happens if a nudge is ignored
-A nudge nobody acknowledges within 24 hours is escalated one level up automatically. Nudges go downward only; chat is open to your manager, your team and peers.
+## What happens when a nudge is not read
+A nudge that is still unread (not acknowledged) after 24 hours is escalated one level up automatically; both people get a notification and an email. The bell count only counts unread notifications. Nudges go downward only; chat is open to your manager, your team and peers.

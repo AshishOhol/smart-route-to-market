@@ -254,6 +254,7 @@ def _sql_prompt(question: str, viewer: str, problem=None) -> str:
             "'was below target' on a completed working day (plan_date before today, is_working_day, target_met false): "
             "today is not finished, so leave it out. For a score or days at target use score_pct of V_KPI_SUMMARY / "
             "V_KPI_BY_REPORT. If the question is not about the team's numbers in these views, answer with exactly NOT_DATA. "
+            "Give every output column a short alias in plain words (for example AS market_days), never an unnamed expression. "
             "Return only the SQL, no explanation.\n\n"
             f"Question: {question}")
     if problem:
@@ -284,7 +285,10 @@ def generate_sql(question: str, viewer: str, problem=None, trace=None):
             problem = str(err)
             if trace is not None:
                 trace.append((raw, f"SqlRejected: {problem}"))
-    raise AIError(f"I could not turn that into a safe query ({problem}). Try rephrasing the question.")
+    err = AIError("I could not turn that into a safe query. Try rephrasing the question or pick one of the suggestions.")
+    err.detail = problem                     # the technical reason goes to CHAT_LOG and the log, not to the user
+    log.warning("SQL writer gave no usable query: %s", problem)
+    raise err
 
 
 def _table(df) -> list:
@@ -293,8 +297,23 @@ def _table(df) -> list:
     return [{k: int(v) if isinstance(v, float) and v.is_integer() else v for k, v in r.items()} for r in rows]
 
 
+AGG_LABELS = (("count", "count"), ("sum", "total"), ("avg", "average"), ("mean", "average"), ("min", "lowest"), ("max", "highest"))
+
+
+SQL_WORDS = re.compile(r"\b(case|when|then|else|end|select|from|coalesce|cast)\b")
+
+
 def _label(column: str) -> str:
-    return column.replace("count_star()", "count").replace("_", " ")
+    """A plain-words name for a result column; an expression such as coalesce(sum(...)) becomes total / count / value."""
+    lowered = column.lower()
+    if lowered.startswith("count_star"):
+        return "count"
+    if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_ ]*", column) and not SQL_WORDS.search(lowered):
+        return column.replace("_", " ")
+    for word, label in AGG_LABELS:
+        if re.search(rf"\b{word}\s*\(", lowered):
+            return label
+    return "value"
 
 
 def _row_text(row: dict) -> str:
@@ -561,17 +580,34 @@ def _answer(viewer: str, question: str) -> dict:
 
 HELP = re.compile(r"^(how (do|does|can|should|to)\b|where (do|can|is|are|will|would)\b|what (does|do|is|are) (the |a |an )?.{0,40}"
                   r"(page|tab|button|bell|card|label|column|section|badge|status|screen|mean|show|do|for)\b|which (page|tab|button)\b|"
-                  r"what happens (when|if) i (press|click|tap))", re.I)
+                  r"what happens (when|if) i (press|click|tap)|who (can|could) see\b)", re.I)
+# wider shapes (what happens when, can I, who can see, is there a way): answered from the guide only when the guide
+# fits at least as well as the rule book, so a rule question is never taken by a how-to page
+BROAD = re.compile(r"^(what happens (when|if)\b|can (i|we|a|an)\b|could i\b|who (can|could|sees?|gets?)\b|is there (a|any) way\b|"
+                   r"how (is|are|was|were|will)\b|what (is|are) .{0,40}\bfor\b)", re.I)
 APP_WORDS = re.compile(r"\b(page|tab|button|bell|notifications?|checklist|nudges?|chat|messages?|tasks?|team|plans?|dashboard|admin|ai|"
                        r"check[- ]?in|skip|close day|mention|@|card|badge|pace|score|completion|flagged|missed|carry-?overs?|my day|"
-                       r"approve|reject|snooze|escalate|jobs?|summary|geo-?fence|invalid|market day)\b", re.I)
+                       r"approve|reject|snooze|escalat\w*|jobs?|summary|geo-?fence|invalid|market day|advance|demo|clock|reply|respond|"
+                       r"re-?plans?|unread|read|acknowledg\w*|e-?mails?|visits?|icon|notif\w*|reminders?)\b", re.I)
+
+
+def _guide_fits_better(q: str) -> bool:
+    """True when the best guide chunk is confident and scores higher than the best rule-book chunk (a tie goes to the rule book)."""
+    guide = rag.search(q, only="guide-")
+    rules = rag.search(q)
+    if not guide or not guide[0]["confident"]:
+        return False
+    return not rules or not rules[0]["confident"] or guide[0]["score"] > rules[0]["score"]
 
 
 def _guide_answer(question: str):
     """'How do I ...', 'where do I see ...', 'what does X show/mean' about the app: the app guide (docs/policies/guide-*.md),
     answered from its text with the file cited. None when it is not such a question or the guide has nothing confident."""
     q = " ".join(question.strip().split())
-    if not HELP.search(q) or not APP_WORDS.search(q):
+    narrow, broad = bool(HELP.search(q)), bool(BROAD.search(q))
+    if not (narrow or broad) or not APP_WORDS.search(q):
+        return None
+    if not narrow and not _guide_fits_better(q):
         return None
     res = rag.answer(q, only="guide-")
     if res["source"] is None:
