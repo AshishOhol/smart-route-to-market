@@ -272,6 +272,23 @@ def plan_tomorrow(viewer, q):
     return f"{len(rows)} plans exist after today; latest {_day(last)}.", [{k: str(v)[:10] if k == 'plan_date' else v for k, v in r.items()} for r in rows[:20]]
 
 
+def at_target_count(viewer, q):
+    """How many of the people below the viewer (one level when named) are at or above the score target, with their codes."""
+    role = base._role_in(q)
+    if role == base._role(viewer):                                # "my region" asked by the regional manager: the whole team
+        role = None
+    if role and base._role_gap(viewer, role, q):
+        return base._role_gap(viewer, role, q)
+    people = [r for r in (kpi.kpi_people(viewer, role) if role else kpi.kpi_people(viewer)) if r["score_pct"] is not None]
+    if not people:
+        return "Nobody under you has a completed working day yet, so there is no score.", []
+    on = [r for r in people if r["score_on_target"]]
+    target = kpi.kpi_summary(viewer)["score_target_pct"]
+    names = ", ".join(f"{r['persona_code']} ({base._pc(r['score_pct'])}%)" for r in on[:8])
+    text = f"{len(on)} of {len(people)} people under you are at or above the {base._g(base._pc(target))}% score target"
+    return (text + (f": {names}." if on else ".")), [base._score_row(r) for r in people]
+
+
 def outlets_left(viewer, q):
     """Today's planned outlets that are not yet genuinely visited (the team's or the DSR's own)."""
     t = kpi.today_progress(viewer)
@@ -339,9 +356,12 @@ def _missed_outlets_window(viewer: str, q: str) -> dict:
             "genuine": int(r["genuine"]), "missed": int(r["planned"]) - int(r["genuine"])} for r in rows]
     span = f"{_day(start)} to {_day(end)}" if start != end else _day(start)
     who = "You" if base._role(viewer) == "DSR" else "Your team"
-    return {"answer": (f"{who} missed {missed} of {planned} planned outlets {label} ({span}, completed working days only; "
-                       f"{round(100 * missed / planned)}%): {genuine} had a genuine visit."), "table": out[:20], "sql": None,
-            "source": "intent:missed_outlets"}
+    text = (f"{who} missed {missed} of {planned} planned outlets {label} ({span}, completed working days only; "
+            f"{round(100 * missed / planned)}%): {genuine} had a genuine visit.")
+    by_person = sorted((r for r in out if r["planned"]), key=lambda r: (-r["missed"], r["persona_code"]))
+    if base._role(viewer) != "DSR" and by_person:
+        text += " By person: " + "; ".join(f"{r['persona_code']} ({r['persona_name']}) {r['missed']} of {r['planned']}" for r in by_person[:5]) + "."
+    return {"answer": text, "table": out[:20], "sql": None, "source": "intent:missed_outlets"}
 
 
 def windowed(question: str, viewer: str):
@@ -358,7 +378,16 @@ def windowed(question: str, viewer: str):
 
 
 # ---------------------------------------------------------------- honest no-data replies
+OUT_OF_SCOPE = ("That is outside what I can help with. I answer questions about your team's numbers and about how the app works.")
+
 NO_DATA = (
+    (r"\b(jokes?|funny|riddles?|poems?|songs?|limericks?)\b|\b(weather|temperature|raining|sunny)\b|"
+     r"\bwho are you\b|\bwhat('?s| is) your name\b|\bhow are you\b|"
+     r"^(hi|hello|hey|hiya|thanks|thank you|thx|ok|okay|bye|good (morning|afternoon|evening))( there)?[ !.]*$",
+     OUT_OF_SCOPE),
+    (r"\b(will|would|going to|gonna)\b.{0,30}\b(sell|sales|visit|visits|score|earn|achieve|reach|hit|make)\b.{0,40}\b(next|tomorrow|coming|following|future|later)\b|"
+     r"\b(next|coming|following) (week|month|quarter|year)\b.{0,30}\b(forecast|predict\w*|projection|expected|estimate\w*)\b|\b(forecast|predict\w*|projections?)\b",
+     "The app has no forecast. It has the figures up to the demo date: this month so far against target, and the daily history."),
     (r"\bwhere (is|are)\b.*\b(right now|now|currently|at the moment|at present)\b|\b(live|current|real[- ]?time) location\b",
      "I don't have live locations. The data holds only the distance from the outlet at each check-in, so I can't say where someone is right now."),
     (r"\b(last|previous|next) year\b|\b(2025|2027|2024)\b",
@@ -378,6 +407,8 @@ NO_DATA = (
      r"\b(unvisited|not visited|never visited)\b.{0,30}\bsince\b|\bsince\b.{0,30}\b(unvisited|not visited)\b",
      "I don't have the last visit date of each outlet, so I can't list outlets that were not visited since a date. "
      "I can show the outlets missed in a recent week, or the outlets still to visit today."),
+    (r"\b(which|what|list|show|name)\b.{0,25}\b(outlets?|shops?|stores?)\b.{0,30}\b(skip\w*|missed|miss|not visited|unvisited|dropped)\b",
+     "I can count the outlets missed and show them per person, but I can't list the individual outlets in the data I can read."),
     (r"\bclaim\w*\b.{0,40}\b(eligib\w*|entitle\w*|allowed|exceed\w*|above|more than|over the limit)\b|\b(eligib\w*|entitle\w*)\b.{0,30}\bclaim\w*",
      "Distributor claims and their eligibility are not in the data I can read. I can show sales by person and team."),
     (r"\bwhy (was|is|were|did)\b.{0,40}\b(absent|on leave|off|away)\b|\breasons? (for|of) (the )?(absence|leave|absent)\b",
@@ -483,6 +514,10 @@ EXTRA = (
                     r"who am i reporting to", r"my reporting (manager|line)"), my_manager, False, "your manager"),
     ("plan_tomorrow", (r"\b(plan|beat|route|schedule)\b.{0,25}\btomorrow\b", r"\btomorrow'?s? (plan|beat|route|schedule|visits?)\b",
                        r"\bvisits? (are )?(planned )?tomorrow\b"), plan_tomorrow, False, "tomorrow's plan"),
+    ("at_target_count", (r"how many (\w+ ){0,2}(dsrs?|tses?|asms?|rsms?|chs?|people|persons|members|reps?|salespeople|reports|team)\b.{0,25}"
+                         r"\b(at|on|above|meeting|met|reached|hit|achieved|achieving|making) (the )?(score )?target",
+                         r"how many are (at|on|above|meeting) (the )?(score )?target"),
+     at_target_count, True, "how many people are at the score target"),
     ("outlets_left", (r"outlets? (are |is )?(left|remaining|still to)", r"(left|remaining) (on|in|for) (my|the) (beat|plan|route|day)",
                       r"outlets? (do )?i (still )?(have )?(to|left)", r"how many outlets .*(left|remaining)", r"outlets? to (visit|cover) (today|now)"),
      outlets_left, False, "outlets still to visit today"),

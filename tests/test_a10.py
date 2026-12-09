@@ -222,7 +222,7 @@ VIEWERS = ["GT001", "CH002", "TS003", "DS006"]
 def test_there_are_about_26_intents_with_phrases_and_a_question_each():
     assert len(intents.INTENTS) >= 25
     own_function = {"person", "area", "compare"}                                    # answered by their own functions, no trigger phrases
-    a12 = {"headline", "attention", "overdue_tasks", "tasks_by_me", "escalations_resolved", "oldest_escalation", "invalid_by_reason",
+    a12 = {"at_target_count", "headline", "attention", "overdue_tasks", "tasks_by_me", "escalations_resolved", "oldest_escalation", "invalid_by_reason",
            "invalid_ranking", "outlet_counts", "my_manager", "plan_tomorrow", "outlets_left"}        # A12: tested in tests/test_a12.py
     assert {i.name for i in intents.INTENTS} - own_function - a12 == set(BY_INTENT)
     assert all(i.doc and (i.patterns or i.name in own_function) for i in intents.INTENTS) and len({i.name for i in intents.INTENTS}) == len(intents.INTENTS)
@@ -476,10 +476,10 @@ def test_a_vague_question_tries_sql_then_the_rule_book(fresh_db, counted):
 
 def test_nothing_found_lists_up_to_4_suggestions_for_the_role(fresh_db, counted):
     for viewer in ("GT001", "CH002", "TS003", "DS006"):
-        res = ask.ai_ask(viewer, "tell me a joke about donkeys")
+        res = ask.ai_ask(viewer, "purple monkey dishwasher")
         assert res["answer"].startswith(ask.NO_ANSWER) and res["source"] is None and res["table"] == []
         assert 1 <= len(res["suggestions"]) <= 4 and "policy" not in res["answer"].lower()
-        assert res["suggestions"] == suggest.suggest("tell me a joke about donkeys", kpi.kpi_summary(viewer)["role"], viewer)
+        assert res["suggestions"] == suggest.suggest("purple monkey dishwasher", kpi.kpi_summary(viewer)["role"], viewer)
 
 
 def test_no_answer_is_never_built_from_a_zero_score_passage(monkeypatch):
@@ -511,7 +511,7 @@ def test_intents_never_return_a_raw_exception_text(test_db):
 # ---- found with the real model on 2026-12-08 ----------------------------------------------------------------------
 def test_the_model_can_say_not_data_and_nothing_wrong_is_shown(fresh_db, counted, monkeypatch):
     monkeypatch.setattr(llm, "complete", lambda p, s=None: counted.append(p) or "NOT_DATA")
-    res = ask.ai_ask("GT001", "tell me a joke about donkeys")                       # before: a made-up score was shown
+    res = ask.ai_ask("GT001", "how many donkeys visited the outlets")                       # before: a made-up score was shown
     assert res["answer"].startswith(ask.NO_ANSWER) and res["source"] is None and res["table"] == []
     assert 1 <= len(res["suggestions"]) <= 4 and len(counted) == 1
     assert fetch_one("SELECT status FROM APP.CHAT_LOG")["status"] == "OK"

@@ -374,7 +374,7 @@ def test_scope_of_the_new_functions_for_a_dsr_and_a_tse(test_db):
 def test_intent_table_has_grown_and_every_example_is_matched():
     from ai import suggest
     names = [i.name for i in intents.INTENTS]
-    assert len(names) == len(set(names)) == 42
+    assert len(names) == len(set(names)) == 43
     for name in ("headline", "attention", "overdue_tasks", "tasks_by_me", "escalations_resolved", "oldest_escalation", "invalid_by_reason",
                  "invalid_ranking", "outlet_counts", "my_manager", "plan_tomorrow", "outlets_left"):
         assert name in names and name in suggest.TOPIC and (suggest.EXAMPLES.get(name) or name == "my_manager")   # my_manager names someone outside the team: never suggested

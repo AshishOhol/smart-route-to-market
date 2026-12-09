@@ -173,6 +173,9 @@ ROLE_WORDS = ((r"\b(dsrs?|reps?|sales ?reps?|salesm[ae]n|salespeople|salesperson
               (r"\b(clusters?|cluster heads?|chs?)\b", "CH"))
 
 
+ROLE_LABEL = {"CH": "cluster", "RSM": "region", "ASM": "area", "TSE": "TSE", "DSR": "DSR"}
+
+
 def _role_in(q: str):
     """The level a question is about (a cluster is a CH, a regional manager an RSM, an area manager an ASM), or None."""
     for pattern, role in ROLE_WORDS:
@@ -212,6 +215,9 @@ def _top_n(viewer, q, worst: bool, n: int):
     return f"{'Bottom' if worst else 'Top'} {n} {role}s by score{tie}: {names}.", [_score_row(r) for r in shown]  # noqa
 
 
+WHOLE_TEAM = re.compile(r"\b(my|our) (whole |entire |full )?(team|people|chain|staff|reports|org|organi[sz]ation)\b|\b(under|below) me\b|\bin my (team|chain)\b")
+
+
 def _ranked(viewer, q, worst: bool):
     m = re.search(r"\b(top|bottom|best|worst|first|last) (\d+)\b|\b(\d+) (top|bottom|best|worst|lowest|highest)\b", q)
     if m:
@@ -221,7 +227,8 @@ def _ranked(viewer, q, worst: bool):
     role = _role_in(q)
     if role and _role_gap(viewer, role, q):
         return _role_gap(viewer, role, q)
-    rows = [r for r in (kpi.kpi_people(viewer, role) if role else kpi.kpi_by_report(viewer)) if r["score_pct"] is not None]
+    whole = not role and bool(WHOLE_TEAM.search(q))                 # "my team" is everyone in scope, not only the direct reports
+    rows = [r for r in (kpi.kpi_people(viewer, role) if (role or whole) else kpi.kpi_by_report(viewer)) if r["score_pct"] is not None]
     if not rows:
         return NO_TEAM if _role(viewer) == "DSR" else "There is no score to rank yet.", []
     rows = rows if worst else list(reversed(rows))
@@ -229,7 +236,8 @@ def _ranked(viewer, q, worst: bool):
     top = ties if len(ties) > 5 else rows[:max(5, len(ties))]
     label = "lowest" if worst else "highest"
     names = "; ".join(f"{r['persona_code']} ({r['persona_name']}) {_pc(r['score_pct'])}%" for r in top)
-    return f"{label.capitalize()} scores {'among ' + role + 's' if role else 'directly under you'}: {names}.", [_score_row(r) for r in top]
+    where = "among " + role + "s" if role else ("among everyone in your team" if whole else "directly under you")
+    return f"{label.capitalize()} scores {where}: {names}.", [_score_row(r) for r in top]
 
 
 def worst(viewer, q):
@@ -386,6 +394,9 @@ def open_tasks(viewer, q):
     rows = [r for r in _open_rows(viewer, "open_tasks") if r["persona_code"] != viewer]
     if not mine:
         return "There are no open tasks.", []
+    own = int(mine) - sum(int(r["open_tasks"]) for r in rows)          # the viewer's own open tasks (the total includes them)
+    if own > 0:
+        rows = rows + [{"persona_code": viewer, "persona_name": "you", "role": _role(viewer), "open_tasks": own}]
     return f"{_n(mine, 'task')} {_is(mine)} open" + (": " + ", ".join(f"{r['persona_code']} ({r['open_tasks']})" for r in rows) if rows else "") + ".", rows
 
 
@@ -708,8 +719,14 @@ def _money(v) -> str:
 
 
 def sales(viewer, q):
-    team = bool(re.search(r"\b(clusters?|regions?|zones?|teams?|asms?|tses?|rsms?)\b", q)) and _role(viewer) not in ("DSR", "TSE")
-    rows = (kpi.sales_by_person(viewer, "reports") if team else []) or kpi.sales_by_person(viewer, "dsr")
+    level = "ASM" if re.search(r"\b(asms?|area managers?|areas|(my|each|every|per|by) area)\b", q) else None
+    if level:                                                     # "sales by area": the area managers' teams, not the DSRs
+        if _role_gap(viewer, level, q):
+            return _role_gap(viewer, level, q)
+        rows = [r for r in kpi.sales_by_person(viewer, "all") if r["role"] == level and r["persona_code"] != viewer]
+    else:
+        team = bool(re.search(r"\b(clusters?|regions?|zones?|teams?|tses?|rsms?)\b", q)) and _role(viewer) not in ("DSR", "TSE")
+        rows = (kpi.sales_by_person(viewer, "reports") if team else []) or kpi.sales_by_person(viewer, "dsr")
     rows = [r for r in rows if r["achievement_pct"] is not None]
     if not rows:
         return "There are no sales targets in your team this month.", []
@@ -721,6 +738,10 @@ def sales(viewer, q):
               "invoiced_value": round(float(r["invoiced_value"])), "ordered_value": round(float(r["ordered_value"])),
               "target_value": round(float(r["target_value"])), "achievement_pct": round(100 * float(r["achievement_pct"])),
               "bills": int(r["bills"])} for r in rows]
+    if level and len(table) == 1 and re.search(r"\b(compar\w*|versus|vs|against each other|between)\b", q):
+        r = table[0]
+        return (f"You have only one {ROLE_LABEL[level]} below you, {r['persona_code']} ({r['persona_name']}), so there is nothing to compare: "
+                f"{_money(r['invoiced_value'])} invoiced against a target of {_money(r['target_value'])}."), table
     show = (lambda r: f"{r['achievement_pct']}% of target") if pct else (lambda r: _money(r[key]))
     label = {"achievement_pct": "sales against target", "ordered_value": "order value", "invoiced_value": "invoiced value"}[key]
     if len(table) == 1 and table[0]["persona_code"] == viewer:
@@ -990,7 +1011,7 @@ INTENTS = (
                       r"\blagging\b", r"running slow", r"who is slow"), behind, True, "DSRs behind the usual pace now"),
     Intent("worst", (r"\b(lowest|worst|weakest|bottom|poorest|least)\b", r"who is (the )?(worst|weakest|lowest)",
                      r"needs? (help|coaching)", r"slack", r"not performing", r"struggl",
-                     r"who should i (call|coach|talk to|check|help|visit) first"), worst, True, "lowest scores"),
+                     r"who should i (call|coach|talk to|check|help|visit) first", r"\b(furthest|farthest|most) (away |below |off |short )?(from )?(the )?target"), worst, True, "lowest scores"),
     Intent("best", (r"\b(best|top|highest|strongest|star)\b", r"top performers?", r"doing (the )?best"), best, True, "highest scores"),
     Intent("ranking", (r"\brank(ing|ings)?\b", r"leader ?board", r"score ?card", r"scores? (of|for) (my|each|all|every)",
                        r"(show|list|give) (me )?(the )?(team )?scores?"), ranking, True, "scores of everyone under you"),
@@ -1043,7 +1064,7 @@ INTENTS = (
     Intent("person", (), _person_unreachable, False, "one named person: score, absence, visits, escalations"),
     Intent("area", (), _unreachable, False, "which DSR covers which beat or area"),
     Intent("compare", (), _unreachable, True, "two or more named people side by side"),
-    Intent("team_size", (r"how many (dsrs|tses|asms|rsms|people|persons|members|reports|salespeople)(?! (were|was|had|have|came|come|turned|showed|are (absent|late|behind|below)))",
+    Intent("team_size", (r"how many (dsrs|tses|asms|rsms|people|persons|members|reports|salespeople)(?! (were|was|had|have|came|come|turned|showed|are (absent|late|behind|below)))(?!.*\b(target|behind|absent|late|leave|invalid|missed|pending|overdue|escalat\w*)\b)",
                          r"who('s| is| are) in my team", r"my team members?", r"list my team"), team_size, True, "who is in the team"),
 )
 
@@ -1067,7 +1088,7 @@ def _soft_ok(q: str) -> bool:
 
 
 FIRST = ("pending_plans", "headline", "attention", "overdue_tasks", "tasks_by_me", "escalations_resolved", "oldest_escalation", "invalid_by_reason",
-         "invalid_ranking", "outlet_counts", "my_manager", "plan_tomorrow", "outlets_left", "leave_ranking", "sales")        # specific intents win over the general ones ("highest number of leaves" is not "best")
+         "invalid_ranking", "at_target_count", "outlet_counts", "my_manager", "plan_tomorrow", "outlets_left", "leave_ranking", "sales")        # specific intents win over the general ones ("highest number of leaves" is not "best")
 
 
 def match(question: str):

@@ -254,6 +254,8 @@ def _sql_prompt(question: str, viewer: str, problem=None) -> str:
             "'was below target' on a completed working day (plan_date before today, is_working_day, target_met false): "
             "today is not finished, so leave it out. For a score or days at target use score_pct of V_KPI_SUMMARY / "
             "V_KPI_BY_REPORT. If the question is not about the team's numbers in these views, answer with exactly NOT_DATA. "
+            "'My team', 'my people' and 'under me' mean EVERYONE in V_SCOPE for the asker at every level (not only the direct reports), "
+            "without the asker's own row unless asked. "
             "Give every output column a short alias in plain words (for example AS market_days), never an unnamed expression. "
             "Return only the SQL, no explanation.\n\n"
             f"Question: {question}")
@@ -275,7 +277,7 @@ def generate_sql(question: str, viewer: str, problem=None, trace=None):
     """
     for _ in range(2):
         raw = _strip_fences(llm.complete(_sql_prompt(question, viewer, problem), "You write SQL for an analytics tool."))
-        if raw.strip().upper().startswith("NOT_DATA"):
+        if re.search(r"\bNOT_DATA\b", raw, re.I):             # the marker is never run as a query or shown
             raise NotData("That is not a question about the numbers in your team's data.")
         try:
             clean = validate_sql(raw)
@@ -581,6 +583,10 @@ def _answer(viewer: str, question: str) -> dict:
 HELP = re.compile(r"^(how (do|does|can|should|to)\b|where (do|can|is|are|will|would)\b|what (does|do|is|are) (the |a |an )?.{0,40}"
                   r"(page|tab|button|bell|card|label|column|section|badge|status|screen|mean|show|do|for)\b|which (page|tab|button)\b|"
                   r"what happens (when|if) i (press|click|tap)|who (can|could) see\b)", re.I)
+# "how is X worked out / calculated": how a figure is made, which the dashboard guide explains (never a number from an intent)
+FORMULA = re.compile(r"^(how|what) (is|are|does|do)\b.{0,50}\b(worked out|calculated|computed|measured|derived|determined|works out)\b", re.I)
+# "how do I / what do I do if ...": the asker wants the app step, so a guide hit wins a tie with a rule-book hit
+PERSONAL = re.compile(r"^(how|what|where) (do|can|should|would) i\b", re.I)
 # wider shapes (what happens when, can I, who can see, is there a way): answered from the guide only when the guide
 # fits at least as well as the rule book, so a rule question is never taken by a how-to page
 BROAD = re.compile(r"^(what happens (when|if)\b|can (i|we|a|an)\b|could i\b|who (can|could|sees?|gets?)\b|is there (a|any) way\b|"
@@ -588,28 +594,47 @@ BROAD = re.compile(r"^(what happens (when|if)\b|can (i|we|a|an)\b|could i\b|who 
 APP_WORDS = re.compile(r"\b(page|tab|button|bell|notifications?|checklist|nudges?|chat|messages?|tasks?|team|plans?|dashboard|admin|ai|"
                        r"check[- ]?in|skip|close day|mention|@|card|badge|pace|score|completion|flagged|missed|carry-?overs?|my day|"
                        r"approve|reject|snooze|escalat\w*|jobs?|summary|geo-?fence|invalid|market day|advance|demo|clock|reply|respond|"
-                       r"re-?plans?|unread|read|acknowledg\w*|e-?mails?|visits?|icon|notif\w*|reminders?)\b", re.I)
+                       r"re-?plans?|unread|read|acknowledg\w*|e-?mails?|icon|notif\w*|reminders?)\b", re.I)
 
 
-def _guide_fits_better(q: str) -> bool:
-    """True when the best guide chunk is confident and scores higher than the best rule-book chunk (a tie goes to the rule book)."""
-    guide = rag.search(q, only="guide-")
-    rules = rag.search(q)
+WEAK_RULE_FILES = ("docs/policies/glossary.md", "docs/policies/roles.md")     # definitions, not procedures: a guide step beats them
+GUIDE_FLOOR = 0.45                                                            # a guide hit this good still beats a weak rule hit
+
+
+def _guide_beats_rules(q: str, floor=None, tie_wins: bool = False) -> bool:
+    """The best guide chunk is confident (at `floor` when given) and beats the best rule-book chunk: the rule hit is missing,
+    not confident, a glossary or roles definition, or scores lower. A tie with a real rule file goes to the rule book."""
+    guide = rag.search(q, only="guide-", floor=floor)
     if not guide or not guide[0]["confident"]:
         return False
-    return not rules or not rules[0]["confident"] or guide[0]["score"] > rules[0]["score"]
+    rules = rag.search(q)
+    if not rules or not rules[0]["confident"] or rules[0]["file"] in WEAK_RULE_FILES:
+        return True
+    return guide[0]["score"] >= rules[0]["score"] if tie_wins else guide[0]["score"] > rules[0]["score"]
 
 
 def _guide_answer(question: str):
     """'How do I ...', 'where do I see ...', 'what does X show/mean' about the app: the app guide (docs/policies/guide-*.md),
-    answered from its text with the file cited. None when it is not such a question or the guide has nothing confident."""
+    answered from its text with the file cited. None when it is not such a question or the guide has nothing confident.
+
+    A how/where/what-does shape with an app word goes to the guide (a slightly weaker guide hit still beats a glossary or
+    roles hit); the same shape without an app word, and the broader shapes, need the guide to beat the rule book."""
     q = " ".join(question.strip().split())
-    narrow, broad = bool(HELP.search(q)), bool(BROAD.search(q))
-    if not (narrow or broad) or not APP_WORDS.search(q):
+    formula = bool(FORMULA.search(q))
+    narrow, broad = bool(HELP.search(q)) or formula, bool(BROAD.search(q))
+    if not (narrow or broad):
         return None
-    if not narrow and not _guide_fits_better(q):
+    app, tie = bool(APP_WORDS.search(q)), bool(PERSONAL.search(q)) or formula
+    floor = None
+    if narrow:                                    # a slightly weaker guide hit is accepted, but it must beat the rule-book hit
+        floor = GUIDE_FLOOR if _guide_beats_rules(q, GUIDE_FLOOR, tie_wins=app or tie) else None
+        if floor is None and not _guide_beats_rules(q, tie_wins=tie):
+            return None
+    elif not (app and _guide_beats_rules(q, tie_wins=tie)):
         return None
     res = rag.answer(q, only="guide-")
+    if res["source"] is None and floor is not None:
+        res = rag.answer(q, only="guide-", floor=floor)
     if res["source"] is None:
         return None
     return {"answer": res["answer"], "table": [], "sql": None, "source": res["source"]}
@@ -618,12 +643,12 @@ def _guide_answer(question: str):
 def _known(viewer: str, question: str):
     """Future leave, a named person, a compare, one person's fact, an area, then the intent table; None when none applies."""
     question = intents_more.fix_typos(question)
+    no_data = intents_more.no_data(question)              # first: a question the data cannot answer is never sent to a how-to page
+    if no_data is not None:
+        return no_data
     guide = _guide_answer(question)
     if guide is not None:
         return guide
-    no_data = intents_more.no_data(question)
-    if no_data is not None:
-        return no_data
     window = None if intents.future_leave(question) else intents_more.windowed(question, viewer)
     if window is not None:
         return window
@@ -648,7 +673,26 @@ def _known(viewer: str, question: str):
             return _no_person(viewer, question) if area["missing"] == "person" else _no_area(viewer, question)
         return area
     intent = intents.match(question)
-    return intents.answer(intent, viewer, question) if intent is not None else None
+    if intent is None:
+        return None
+    return _names_guard(question, intents.answer(intent, viewer, question), _role_of(viewer))
+
+
+WHO_SHAPE = re.compile(r"^(which|who)\b.{0,30}\b(dsrs?|tses?|asms?|rsms?|reps?|salespeople|people|persons?|team|members|"
+                       r"performers?|staff|reports|clusters?|areas?|regions?)\b|^who\b", re.I)
+PERSON_CODE = re.compile(r"\b(GT|CH|RS|AS|TS|DS)\d{3}\b")
+NOBODY = re.compile(r"\b(nobody|no one|none|everyone|every|all of|there (is|are) no|no [a-z ]{0,25}(is|are|has|have|was|were)|not (in|on) )", re.I)
+
+
+def _names_guard(question: str, result: dict, role=None):
+    """A 'who / which person' question needs an answer that names someone (or says nobody does). An intent answer that is only a
+    total is dropped, so the question goes on to the SQL writer or the no-answer text."""
+    if role == "DSR" or not WHO_SHAPE.search(question.strip()):        # a DSR has nobody below: a "who" answer is about themselves
+        return result
+    text = result.get("answer") or ""
+    if PERSON_CODE.search(text) or NOBODY.search(text) or result.get("missing"):
+        return result
+    return None
 
 
 def _route_answer(viewer: str, question: str) -> dict:
