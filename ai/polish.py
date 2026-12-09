@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 from ai import guard, llm
 from engine._util import fetch, fetch_one
 
-POLISH_BUDGET_S = 15
+POLISH_BUDGET_S = 60             # a local model (ollama, qwen2.5:7b) needs about 35 s for a 230-character draft
 MAX_GROWTH = 2.0                 # the polished text may be at most this many times as long as the original (plus 80 characters)
 log = logging.getLogger("ai.polish")
 

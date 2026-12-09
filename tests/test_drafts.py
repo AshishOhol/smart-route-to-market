@@ -280,6 +280,17 @@ def test_a_slow_model_is_cut_off_by_the_time_budget(test_db, monkeypatch):
     assert out["polished"] is False and out["text"] == d["text"] and time.time() - start < 1.0
 
 
+def test_the_default_budget_fits_a_slow_local_model():
+    assert polish.POLISH_BUDGET_S >= 45          # ollama needed about 35 s for a 230-character draft on a laptop
+
+
+def test_typed_text_with_no_facts_is_polished_when_it_adds_nothing(test_db, monkeypatch):
+    typed = "need explanation for the 3 missed visits on Monday"
+    monkeypatch.setattr(llm, "complete", lambda p, s=None: "Can you explain the 3 missed visits on Monday?")
+    out = polish.polish_draft(typed, {}, "TS004")
+    assert out["polished"] is True and out["text"] == "Can you explain the 3 missed visits on Monday?"
+
+
 def test_polish_writes_nothing_and_never_polishes_empty_text(test_db, monkeypatch):
     d, before = a_draft(), counts()
     monkeypatch.setattr(llm, "complete", lambda p, s=None: "Hi Basava, can we talk?")
