@@ -5,6 +5,7 @@ import streamlit as st
 from ai.ask import ai_ask
 from ai.intents import suggestions
 from ai.summary import ai_summary, ai_summary_cached
+from core import charts
 from core.auth import require_login
 from engine.errors import ContractError
 
@@ -33,6 +34,30 @@ def draw_summary(res: dict) -> None:
     st.caption(f"Generated {res['generated_at']}" + (" (saved)" if res["cached"] else ""))
     with st.expander("Numbers used", expanded=bool(res.get("fallback"))):
         st.dataframe(numbers_table(res["numbers"]), hide_index=True)
+    draw_charts()
+
+
+def draw_charts() -> None:
+    """Key numbers as charts under the summary: live numbers, so they are the same for an AI or a template summary."""
+    st.caption("Charts show live numbers for your team's DSRs; the saved summary may be older.")
+    frames = charts.summary_frames(viewer)
+    tabs = st.tabs(["Score", "Attendance", "Escalations", "Sales"])
+    score, attendance, escalations, sales = (frames[k] for k in ("score", "attendance", "escalations", "sales"))
+    with tabs[0]:
+        if score.empty:
+            st.caption("No DSRs in your team.")
+        else:
+            st.altair_chart(charts.score_bars(score, score.attrs["target"]), width="stretch")
+            st.caption(f"The dashed line is the {score.attrs['target']:.0%} score target (days at target).")
+    for tab, frame, empty, make in (
+            (tabs[1], attendance, "No attendance in your team.", charts.attendance_bars),
+            (tabs[2], escalations, "No escalations in your team.", charts.escalation_bars),
+            (tabs[3], sales, "No sales targets in your team this month.", charts.sales_bars)):
+        with tab:
+            if frame.empty:
+                st.caption(empty)
+            else:
+                st.altair_chart(make(frame), width="stretch")
 
 
 def pick(question: str) -> None:
@@ -93,6 +118,7 @@ with summary_slot.container():
         draw_summary(saved)
     else:
         st.info("No summary has been written for today yet. Click the button to write one.")
+        draw_charts()
 st.divider()
 st.subheader("Ask a question")
 st.caption("About your team's numbers or about the rules. Try one of these:")

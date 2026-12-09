@@ -111,9 +111,17 @@ def test_only_ds004_is_behind_the_usual_pace():
     assert "not behind" in cards(dashboard("ds005"))["Pace today"][1]
 
 
-def test_dsr_sales_waits_without_a_number():
+def test_dsr_sales_card_shows_invoiced_against_the_month_target():
     value, text = cards(dashboard("ds005"))["Sales vs target"]
-    assert value == "Waiting for data" and not re.search(r"\d", text)
+    assert value == "37.8%" and "597,544 invoiced of a 1,579,300 target for the whole month" in text
+
+
+@pytest.mark.parametrize("code", ["GT001", "CH002", "RS003", "AS003", "TS003", "DS005", "DS006"])
+def test_sales_card_equals_the_engine_row_for_every_role(code):
+    row = next(r for r in kpi.sales_by_person(code, "all") if r["persona_code"] == code)
+    value, text = cards(dashboard(code.lower()))["Sales vs target"]
+    assert value == f"{row['achievement_pct']:.1%}"
+    assert f"{row['invoiced_value']:,.0f} invoiced of a {row['target_value']:,.0f} target" in text
 
 
 def test_ts003_today_cards():
@@ -132,8 +140,8 @@ def test_ts003_month_cards_and_charts():
     shown = cards(app)
     assert shown["Team score"][0] == "67.9%" and "average of 2 below" in shown["Team score"][1]
     assert shown["Absent this month"][0] == "3 days" and "3 (last 09 Dec)" in shown["Absent this month"][1]
-    for title in ("My market days", "Sales vs target"):
-        assert shown[title][0] == "Waiting for data" and not re.search(r"\d", shown[title][1])
+    assert shown["My market days"][0] == "Waiting for data" and not re.search(r"\d", shown["My market days"][1])
+    assert shown["Sales vs target"][0] == "33.6%"
     assert charts_on(app) == 4                     # score bars, two daily trends, heat map
 
 
@@ -172,7 +180,7 @@ def test_gt_month_scores_and_charts():
     shown = cards(app)
     assert shown["All clusters score"][0] == "81.5%" and "average of 2 below" in shown["All clusters score"][1]
     assert "Ganesh Nayak: 3 (last 09 Dec)" in shown["Absent this month"][1]
-    assert shown["Sales vs target"][0] == "Waiting for data"
+    assert shown["Sales vs target"][0] == "33.5%" and "4,039,291 invoiced of a 12,048,600 target" in shown["Sales vs target"][1]
     assert charts_on(app) >= 5                  # clusters, two cluster trends, ranking, heat map
     assert [kpi.kpi_summary("GT001", c)["score_pct"] for c in ("CH001", "CH002")] == pytest.approx([1.0, 0.631], abs=0.001)
 

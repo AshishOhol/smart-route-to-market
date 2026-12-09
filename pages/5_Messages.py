@@ -82,13 +82,7 @@ def write_box(user: dict, thread: dict) -> None:
 
 def show_email_status() -> None:
     """Say what happened to the email of the message just sent."""
-    status = st.session_state.pop("email_status", None)
-    if status == "Sent":
-        st.success("Message sent and emailed to the test inbox.")
-    elif status == "Skipped":
-        st.warning("Message sent. Email skipped: email isn't configured.")
-    elif status == "Failed":
-        st.error("Message sent, but the email failed.")
+    ui.show_email_note(st.session_state.pop("email_status", None))
 
 
 def main() -> None:

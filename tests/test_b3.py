@@ -313,7 +313,8 @@ def test_messages_page_tag_and_email():
     app.multiselect[0].set_value(["DS005"])
     app.checkbox[0].check()
     button(app, "Send").click().run()
-    assert app.warning[0].value == "Message sent. Email skipped: email isn't configured."
+    assert app.warning[0].value == ui.EMAIL_NOTES["Skipped"][1]
+    assert "check EMAIL_MODE and the [smtp] settings" in app.warning[0].value
     assert messages.list_messages("GRP:TSE:TS003", "TS003")[0]["body"] == "@DS005 please call"
 
 
