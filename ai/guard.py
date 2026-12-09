@@ -48,6 +48,42 @@ def unknown_numbers(text: str, data) -> list:
     return [int(n) if n == int(n) else n for n in dict.fromkeys(bad)]
 
 
+# ---------------------------------------------------------------- names and codes (A11, message polish)
+CAP_WORD = re.compile(r"\b[A-Z][a-z]{2,}\b")
+
+
+def _strings_in(value) -> list:
+    """Every string in a nested dict / list / str."""
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, dict):
+        return [t for v in value.values() for t in _strings_in(v)]
+    if isinstance(value, (list, tuple)):
+        return [t for v in value for t in _strings_in(v)]
+    return []
+
+
+def unknown_names(text: str, source, universe=()) -> list:
+    """Person names and codes in `text` that are not in `source` (the original text, a dict of facts, a list).
+
+    A capitalised word in the middle of a sentence is taken as a name; a capitalised first word of a sentence only when
+    it is in `universe` (lower-case names of real people). Codes (DS006, BT024) always count. Empty list = clean.
+    """
+    known = " ".join(_strings_in(source))
+    known_words = {w.lower() for w in re.findall(r"[A-Za-z]+", known)}
+    known_codes = {c.upper() for c in CODE.findall(known)}
+    bad = [c for c in CODE.findall(text) if c.upper() not in known_codes]
+    universe = {u.lower() for u in universe}
+    for m in CAP_WORD.finditer(text):
+        word = m.group().lower()
+        before = text[:m.start()].rstrip()
+        starts_sentence = not before or before[-1] in ".!?:\n" or before.endswith('"')
+        if word in known_words or (starts_sentence and word not in universe):
+            continue
+        bad.append(m.group())
+    return list(dict.fromkeys(bad))
+
+
 # ---------------------------------------------------------------- per-entity check (summary bullets)
 def _shown(n: float):
     return int(n) if n == int(n) else n

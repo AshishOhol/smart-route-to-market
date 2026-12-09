@@ -66,4 +66,12 @@ def chat_contacts(viewer_code: str) -> list:
                    "WHERE m.msg_type = 'Nudge' AND m.recipient = ? ORDER BY m.sender", [viewer_code]):
         if r["persona_code"] not in known:
             out.append({**r, "relation": "nudge_sender"})
+    known |= {c["persona_code"] for c in out}
+    for r in fetch(                                # the other person of an escalation (holder <-> subject), A11
+            "SELECT DISTINCT h.persona_code, h.persona_name, h.role FROM APP.ESCALATION_LOG e "
+            "JOIN CORE.HIERARCHY_MASTER h ON h.persona_code = CASE WHEN e.to_persona = ? THEN e.subject_persona ELSE e.to_persona END "
+            "WHERE (e.to_persona = ? OR e.subject_persona = ?) AND h.persona_code <> ? ORDER BY h.persona_code",
+            [viewer_code, viewer_code, viewer_code, viewer_code]):
+        if r["persona_code"] not in known:
+            out.append({**r, "relation": "escalation"})
     return out

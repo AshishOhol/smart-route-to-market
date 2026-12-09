@@ -82,7 +82,8 @@ def test_manual_escalation_goes_up_and_stops_at_top(fresh_db):
 def test_nudge_and_acknowledge(fresh_db):
     n = messages.send_nudge("TS003", "DS005", "Please start with the carry-over outlets")
     assert n == {"message_id": "MS000001", "thread_id": "DM:DS005|TS003", "msg_type": "Nudge", "sender": "TS003",
-                 "recipient": "DS005", "acknowledged_at": None}
+                 "recipient": "DS005", "acknowledged_at": None,
+                 "text": "Please start with the carry-over outlets", "recipient_code": "DS005"}  # A11 added text, recipient_code
     assert notifications.unread_count("DS005") == 1
     with pytest.raises(NotAllowed):
         messages.send_nudge("DS005", "TS003", "up?")

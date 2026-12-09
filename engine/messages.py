@@ -21,6 +21,11 @@ def _dm(a: str, b: str) -> str:
     return f"DM:{x}|{y}"
 
 
+def dm_thread(a: str, b: str) -> str:
+    """Thread id of the 1:1 chat of two people (CONTRACT 1.5), e.g. DM:DS008|TS004."""
+    return _dm(a, b)
+
+
 ROLE_GROUPS = [("CH", "Cluster Heads"), ("RSM", "RSMs"), ("ASM", "ASMs"), ("TSE", "TSEs"), ("DSR", "DSRs")]
 CODE_TOKEN = re.compile(r"^[A-Za-z]{2,3}\d{3}$")
 
@@ -117,7 +122,7 @@ def send_nudge(sender_code, recipient_code, body) -> dict:
                                  "email_id": None}, ["message_id"])
     notifications.add(recipient_code, "Nudge", f"Nudge from {_name(sender_code)}", body.strip(), "Message", mid)
     return {"message_id": mid, "thread_id": thread, "msg_type": "Nudge", "sender": sender_code,
-            "recipient": recipient_code, "acknowledged_at": None}
+            "recipient": recipient_code, "acknowledged_at": None, "text": body.strip(), "recipient_code": recipient_code}
 
 
 def acknowledge_nudge(message_id, persona_code) -> dict:
@@ -282,10 +287,106 @@ def send_message(sender_code, thread_id, body, send_as_email=False, mentions=Non
             notifications.add(code, "Mention", f"{_name(sender_code)} mentioned you", body, "Message", mid)
     acked = _ack_by_reply(thread, sender_code) if is_dm else []
     result = {"message_id": mid, "thread_id": thread["id"], "mentions": tagged, "sent_as_email": False,
-              "acknowledged_nudges": acked}
+              "acknowledged_nudges": acked, "text": body, "recipient_code": other}
     if send_as_email:
         result.update(_email_members(sender_code, members, mid, body))
     return result
+
+
+# ---------------------------------------------------------------- replies, notification -> thread, email (A11)
+def escalation_pair(escalation_id: str) -> dict:
+    """The two people of an escalation thread: the holder (to_persona) and the subject (subject_persona, or from_persona
+    when the subject is not a person or is the holder). {holder, subject, thread_id, rule_code, status, reason}."""
+    esc = fetch_one("SELECT * FROM APP.ESCALATION_LOG WHERE escalation_id = ?", [escalation_id])
+    if esc is None:
+        raise NotFound(f"Unknown escalation {escalation_id}")
+    people = {p["persona_code"] for p in _people()}
+    holder, subject = esc["to_persona"], esc["subject_persona"]
+    if subject not in people or subject == holder:
+        subject = esc["from_persona"]
+    if subject not in people or subject == holder:
+        raise BadInput(f"Escalation {escalation_id} has no second person to talk to")
+    return {"holder": holder, "subject": subject, "thread_id": _dm(holder, subject), "rule_code": esc["rule_code"],
+            "status": esc["status"], "reason": esc["reason"]}
+
+
+def _reply(sender_code: str, thread_id: str, body: str, send_as_email: bool) -> dict:
+    """Post a reply into an existing 1:1 thread and return text, recipient_code and thread_id with the message id."""
+    result = send_message(sender_code, thread_id, body, send_as_email)
+    other = next(m for m in _resolve(thread_id)["members"] if m != sender_code)
+    return {**result, "text": body.strip(), "recipient_code": other}
+
+
+def reply_to_nudge(sender_code, nudge_id, body, send_as_email=False) -> dict:
+    """Reply (or follow up) in the thread of a nudge; either of its two people may write. Never sent by itself."""
+    n = fetch_one("SELECT * FROM APP.MESSAGES WHERE message_id = ? AND msg_type = 'Nudge'", [nudge_id])
+    if n is None:
+        raise NotFound(f"Unknown nudge {nudge_id}")
+    if sender_code not in (n["sender"], n["recipient"]):
+        raise NotAllowed("Only the two people of a nudge can reply to it")
+    return _reply(sender_code, n["thread_id"], body, send_as_email)
+
+
+def reply_to_escalation(sender_code, escalation_id, body, send_as_email=False) -> dict:
+    """Reply in the thread of an escalation (holder and subject); either of the two may write."""
+    pair = escalation_pair(escalation_id)
+    if sender_code not in (pair["holder"], pair["subject"]):
+        raise NotAllowed("Only the holder and the subject of an escalation can reply to it")
+    return _reply(sender_code, pair["thread_id"], body, send_as_email)
+
+
+def thread_of_notification(persona_code, notification_id) -> dict:
+    """The chat thread a notification points at: {thread_id, ref_type, ref_id}; thread_id is None when there is none.
+
+    A Message notification (nudge, mention) -> the thread of that message; an Escalation notification -> the thread of
+    its holder and subject. ref_type and ref_id of the notification are not changed.
+    """
+    n = fetch_one("SELECT * FROM APP.NOTIFICATIONS WHERE notification_id = ?", [notification_id])
+    if n is None:
+        raise NotFound(f"Unknown notification {notification_id}")
+    if n["persona_code"] != persona_code:
+        raise NotAllowed("That notification is not yours")
+    thread_id = None
+    if n["ref_type"] == "Message":
+        m = fetch_one("SELECT thread_id FROM APP.MESSAGES WHERE message_id = ?", [n["ref_id"]])
+        if m is not None:
+            thread = _resolve(m["thread_id"])
+            thread_id = thread["id"] if persona_code in thread["members"] else None
+    elif n["ref_type"] == "Escalation":
+        try:
+            pair = escalation_pair(n["ref_id"])
+        except (NotFound, BadInput):
+            pair = None
+        thread_id = pair["thread_id"] if pair and persona_code in (pair["holder"], pair["subject"]) else None
+    return {"thread_id": thread_id, "ref_type": n["ref_type"], "ref_id": n["ref_id"]}
+
+
+def email_message(sender_code, message_id) -> dict:
+    """Email one direct message the sender wrote (nudge, chat or reply) to its recipient: {email_id, status, error}.
+
+    Goes through emailer.send_email with trigger type "Message" and the message id, so a repeat returns the same email.
+    Only the sender of the message may do this, only in a 1:1 thread, only to someone they may chat with.
+    """
+    m = fetch_one("SELECT * FROM APP.MESSAGES WHERE message_id = ?", [message_id])
+    if m is None:
+        raise NotFound(f"Unknown message {message_id}")
+    if m["sender"] != sender_code:
+        raise NotAllowed("You can only email a message you sent")
+    if sender_code == "SYSTEM":
+        raise BadInput("The system has no mailbox")
+    thread = _resolve(m["thread_id"])
+    if thread["kind"] != "dm":
+        raise BadInput("Only a direct message can be emailed from here")
+    other = next(c for c in thread["members"] if c != sender_code)
+    if other == "SYSTEM":
+        raise BadInput("The system has no mailbox")
+    if other not in {c["persona_code"] for c in accounts.chat_contacts(sender_code)}:
+        raise NotAllowed("You cannot email this person")
+    subject = f"{'Nudge' if m['msg_type'] == 'Nudge' else 'Message'} from {_name(sender_code)}"
+    sent = emailer.send_email("Message", message_id, other, subject, m["body"])
+    db.execute("UPDATE APP.MESSAGES SET sent_as_email = TRUE, email_id = ? WHERE message_id = ? AND email_id IS NULL",
+               [sent["email_id"], message_id])
+    return {"email_id": sent["email_id"], "status": sent["status"], "error": sent.get("error")}
 
 
 def _ack_by_reply(thread: dict, sender: str) -> list:
