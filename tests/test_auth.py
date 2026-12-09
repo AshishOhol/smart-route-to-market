@@ -125,23 +125,29 @@ def click(app: AppTest, label: str):
     return next(b for b in app.button if b.label == label).click()
 
 
-@pytest.mark.parametrize("target,text,kind,expected", [
-    (None, "hi", "error", "Choose who to nudge."),
-    ("DS005", "  ", "error", "A nudge needs text"),
-    ("DS005", "Please check in", "success", "Nudge sent."),
+@pytest.mark.parametrize("text,kind,expected", [
+    ("  ", "error", "A nudge needs text"),
+    ("Please check in", "success", "Nudge sent."),
 ])
-def test_nudge_dialog(target, text, kind, expected):
+def test_nudge_dialog(text, kind, expected):
     app = header_app("ts003")
     click(app, "Nudge").run()
-    if target:
-        app.selectbox[0].set_value(target)
-    app.text_input[0].input(text)
-    click(app, "Nudge")  # the test harness needs the dialog reopened on each run
+    app.selectbox[0].set_value("DS005")
+    click(app, "Nudge").run()  # the test harness needs the dialog reopened on each run; the box shows once someone is chosen
+    app.text_area[0].input(text)
+    click(app, "Nudge")
     click(app, "Send").run()
     assert getattr(app, kind)[0].value == expected
     assert notifications.unread_count("DS005") == (kind == "success")
     thread = ui.dm_thread("TS003", "DS005")
     assert len(messages.list_messages(thread, "TS003")) == (kind == "success")
+
+
+def test_nudge_dialog_has_no_box_until_someone_is_chosen():
+    app = header_app("ts003")
+    click(app, "Nudge").run()
+    assert not app.exception and not app.text_area
+    assert any("Choose who to nudge." in c.value for c in app.caption)
 
 
 def test_dsr_has_no_nudge_button():

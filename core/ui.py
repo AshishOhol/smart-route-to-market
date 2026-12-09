@@ -3,9 +3,8 @@ from html import escape
 
 import streamlit as st
 
-from core import auth
-from engine import clock, messages, notifications
-from engine.errors import ContractError
+from core import a11, auth
+from engine import clock, notifications
 
 BELL_REFRESH_SECONDS = 20
 EMAIL_NOTES = {
@@ -47,6 +46,20 @@ def waiting_card(title: str, why: str) -> None:
     """A box for a figure that has no data source yet; it never shows a number."""
     st.html(f'<div class="kpi kpi-wait"><div class="kpi-title">{escape(title)}</div>'
             f'<div class="kpi-value">Waiting for data</div><div class="kpi-sub">{escape(why)}</div></div>')
+
+
+def market_days_card(row: dict, min_visits) -> None:
+    """A TSE's own market days this month; 'Not applicable' for anyone else (only a TSE has them)."""
+    title = "My market days"
+    if row["role"] != "TSE":
+        kpi_card(title, "Not applicable", "only a TSE has market days")
+        return
+    if not row["tse_working_days"]:
+        waiting_card(title, "No working day yet this month")
+        return
+    share = row["tse_market_days"] / row["tse_working_days"]
+    kpi_card(title, f"{row['tse_market_days']} of {row['tse_working_days']}",
+             f"working days with at least {min_visits} own genuine visits · {share:.0%} of working days")
 
 
 def show_email_note(status: str | None) -> None:
@@ -91,24 +104,19 @@ def bell(persona_code: str) -> None:
 
 @st.dialog("Send a nudge")
 def nudge_dialog(persona_code: str, recipient: str | None = None) -> None:
-    """Pick someone below you and write a short nudge."""
+    """Pick someone below you and write a short nudge (with a suggested text, AI polish and Send to Gmail)."""
+    from core import drafts          # imported here: core/drafts.py imports this module for the email wording
     people = {p["persona_code"]: p for p in auth.people_below(persona_code)}
     target = st.selectbox(
         "To", list(people), index=list(people).index(recipient) if recipient else None,
         format_func=lambda c: f"{people[c]['persona_name']} ({c}, {people[c]['role']})",
     )
-    text = st.text_input("Message")
-    if not st.button("Send"):
-        return
     if target is None:
-        st.error("Choose who to nudge.")
+        st.caption("Choose who to nudge.")
         return
-    try:
-        messages.send_nudge(persona_code, target, text)
-    except ContractError as error:
-        st.error(str(error))
-        return
-    st.success("Nudge sent.")
+    drafts.draft_box(persona_code, target, "nudge", f"nudge_{persona_code}_{target}",
+                     lambda text: a11.send_nudge(persona_code, target, text), "Nudge sent.",
+                     prefill=True)
 
 
 def header(user: dict) -> None:

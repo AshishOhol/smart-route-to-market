@@ -1,7 +1,7 @@
 """Messages page: direct, team and group threads, @ tags, nudges, send as email."""
 import streamlit as st
 
-from core import auth, ui
+from core import a11, auth, drafts, ui
 from engine import accounts, messages
 from engine.errors import ContractError
 
@@ -53,7 +53,41 @@ def show_messages(user: dict, thread_id: str) -> None:
             st.caption(message["created_at"])
 
 
+def reply_context(me: str, thread_id: str) -> tuple:
+    """('nudge_reply', nudge_id) when I have an unanswered nudge in this direct chat, else ('chat', None)."""
+    waiting = [m for m in messages.list_messages(thread_id, me)
+               if m["type"] == "Nudge" and m["recipient"] == me and m["acknowledged_at"] is None]
+    return ("nudge_reply", waiting[-1]["message_id"]) if waiting else ("chat", None)
+
+
+def dm_box(user: dict, thread_id: str) -> None:
+    """Direct chat: the draft box, pre-filled once with the suggested text; a waiting nudge is answered as a nudge reply."""
+    me = user["persona_code"]
+    other = next(code for code in thread_id.removeprefix("DM:").split("|") if code != me)
+    context, nudge_id = reply_context(me, thread_id)
+    send = ((lambda text: a11.reply_to_nudge(me, nudge_id, text)) if nudge_id
+            else (lambda text: a11.send_message(me, thread_id, text)))
+    drafts.draft_box(me, other, context, f"dm_{me}_{thread_id}", send, "Message sent.", nudge_id=nudge_id,
+                     prefill=True, rerun=True)
+
+
+def forget_left_thread(me: str, thread_id: str) -> None:
+    """Switching thread resets the box of the thread just left (a cleared box is cleared only until you switch)."""
+    last = st.session_state.get("draft_thread")
+    if last and last != thread_id and last.startswith("DM:"):
+        drafts.forget(f"dm_{me}_{last}")
+    st.session_state["draft_thread"] = thread_id
+
+
 def write_box(user: dict, thread: dict) -> None:
+    """Group threads keep the form with an @ picker and Send as email; direct chats get the draft box."""
+    if thread["thread_id"].startswith("DM:"):
+        dm_box(user, thread["thread_id"])
+        return
+    group_box(user, thread)
+
+
+def group_box(user: dict, thread: dict) -> None:
     """Message form with an @ picker and Send as email."""
     me, thread_id = user["persona_code"], thread["thread_id"]
     names = member_names(me, thread_id)
@@ -89,10 +123,12 @@ def main() -> None:
     """Thread picker, messages and the write box."""
     user = auth.require_login(auth.PAGES["messages"][2])
     st.title("Messages")
+    drafts.show_flash()
     show_email_status()
     if auth.people_below(user["persona_code"]) and st.button("New nudge"):
         ui.nudge_dialog(user["persona_code"])
     thread = choose_thread(user)
+    forget_left_thread(user["persona_code"], thread["thread_id"] if thread else None)
     if thread:
         show_messages(user, thread["thread_id"])
         if "SYSTEM" in thread["thread_id"].removeprefix("DM:").split("|"):

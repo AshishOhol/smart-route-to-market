@@ -59,7 +59,9 @@ def heat_map(rows: pd.DataFrame, target: float):
         y=alt.Y("name:N", title=None, axis=alt.Axis(labelLimit=220)))
     cells = base.mark_rect(stroke="white").encode(
         color=alt.Color("band:N", scale=alt.Scale(domain=BANDS, range=FILL),
-                        legend=alt.Legend(title=None, orient="bottom")))
+                        legend=alt.Legend(title=None, orient="bottom", labelColor=NAVY, labelFontSize=12,
+                                          symbolType="square", symbolSize=260, symbolStrokeColor=NAVY,
+                                          symbolStrokeWidth=1)))
     return (cells + base.mark_text(color=NAVY).encode(text="cell:N")).properties(height=alt.Step(30))
 
 
