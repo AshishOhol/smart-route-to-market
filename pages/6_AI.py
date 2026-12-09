@@ -81,18 +81,18 @@ def draw_answer() -> None:
 
 st.title("AI")
 st.subheader("Executive summary")
-summary_box = st.container()
-with summary_box:
-    saved = None
-    try:
-        saved = ai_summary_cached(viewer)
-    except ContractError as err:
-        st.error(str(err))
+saved = None
+try:
+    saved = ai_summary_cached(viewer)
+except ContractError as err:
+    st.error(str(err))
+generate = st.button("Refresh summary" if saved else "Generate summary", key="ai_generate")   # the only summary button
+summary_slot = st.empty()                      # ONE slot: the saved summary is drawn first, the fresh one replaces it
+with summary_slot.container():
     if saved:
         draw_summary(saved)
     else:
         st.info("No summary has been written for today yet. Click the button to write one.")
-    generate = st.button("Refresh summary" if saved else "Generate summary", key="ai_generate")
 st.divider()
 st.subheader("Ask a question")
 st.caption("About your team's numbers or about the rules. Try one of these:")
@@ -106,15 +106,12 @@ elif asked:
     st.session_state[ANSWER_KEY] = {"error": "Type a question first", "suggestions": None}
 draw_answer()
 
-if generate:                          # last, so the saved summary and the question box are already on screen
-    with summary_box:
-        try:
-            with st.spinner("Writing the summary..."):
-                fresh = ai_summary(viewer, refresh=bool(saved))
-        except ContractError as err:
-            st.error(str(err))
-        else:
-            summary_box.empty()
-            with summary_box:
-                draw_summary(fresh)
-                st.button("Refresh summary", key="ai_generate_again")
+if generate:                          # last, so the saved summary and the question box are on screen while the model runs
+    try:
+        with st.spinner("Writing the summary..."):
+            fresh = ai_summary(viewer, refresh=bool(saved))
+    except ContractError as err:
+        st.error(str(err))
+    else:
+        with summary_slot.container():        # replaces the slot's content in place
+            draw_summary(fresh)

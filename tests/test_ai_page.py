@@ -87,3 +87,19 @@ def test_fallback_summary_is_labelled_and_still_shows_the_numbers_table(page, mo
     assert [w.value for w in at.warning] == ["Auto-generated from data, AI summary unavailable."]
     assert sum(1 for m in at.markdown if m.value.startswith("- ")) >= 3
     assert len(at.dataframe) == 1 and "DS008" in at.dataframe[0].value["DSR"].tolist()     # numbers table visible
+
+
+def test_refresh_leaves_one_summary_and_one_refresh_button(page):
+    """Regression (duplicate summary after Refresh). AppTest checks the element tree only, not the browser."""
+    at = page("GT001", "GT")
+    at.button(key="ai_generate").click().run()                         # first write
+    again = page("GT001", "GT")                                         # new session: saved summary shown
+    assert [c.value for c in again.caption if c.value.startswith("Generated")][0].endswith("(saved)")
+    again.button(key="ai_generate").click().run()                       # Refresh
+    assert not again.exception and not again.error
+    assert len(bullets(again)) == 7                                     # one summary: 5 facts + 2 actions
+    assert len([c for c in again.caption if c.value.startswith("Generated")]) == 1
+    assert not any(c.value.endswith("(saved)") for c in again.caption)  # shown text is the fresh one
+    assert [b.label for b in again.button if b.key == "ai_generate"] == ["Refresh summary"]
+    assert len([b for b in again.button if "Refresh summary" in b.label]) == 1
+    assert not [b for b in again.button if b.key == "ai_generate_again"]
