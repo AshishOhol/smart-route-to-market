@@ -422,7 +422,7 @@ def test_team_row_nudge():
     app = page("ts003", "4_Team.py")
     app.button(key="nudge_DS005").click().run()
     assert app.selectbox[0].value == "DS005"  # the row's person is already chosen
-    app.text_input[0].input("Please start")
+    app.text_area[0].input("Please start")
     app.button(key="nudge_DS005").click()  # the test harness needs the dialog reopened on each run
     button(app, "Send").click().run()
     assert not app.exception and app.success[0].value == "Nudge sent."
