@@ -174,11 +174,11 @@ def test_router_asks_the_llm_only_on_a_tie(monkeypatch):
 def test_ai_ask_fast_path_and_not_found_are_logged_and_cached(fresh_db, calls):
     res = ask.ai_ask("GT001", "How long must a visit last?")
     assert res["source"] == "rag:docs/policies/geofence.md" and res["table"] == [] and calls == []
-    miss = ask.ai_ask("GT001", "What is the weather today?")
+    miss = ask.ai_ask("GT001", "What is the price of soap?")
     assert miss["answer"].startswith(ask.NO_ANSWER) and miss["source"] is None and calls == []   # A10: not the bare "policy" text
     assert 1 <= len(miss["suggestions"]) <= 4
-    assert ask.ai_ask("GT001", "What is the weather today?") == miss                      # repeat: cached, still no call
-    log = fetch_one("SELECT source, status, answer FROM APP.CHAT_LOG WHERE question = 'What is the weather today?' "
+    assert ask.ai_ask("GT001", "What is the price of soap?") == miss                      # repeat: cached, still no call
+    log = fetch_one("SELECT source, status, answer FROM APP.CHAT_LOG WHERE question = 'What is the price of soap?' "
                     "ORDER BY chat_id DESC LIMIT 1")
     assert log["source"] is None and log["status"] == "OK" and log["answer"].startswith(ask.NO_ANSWER)
 

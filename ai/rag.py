@@ -8,6 +8,7 @@ import re
 from pathlib import Path
 
 from ai import guard, llm
+from ai.guide_questions import GUIDE_QUESTIONS
 from engine.errors import AIError
 
 POLICY_DIR = Path(__file__).resolve().parent.parent / "docs" / "policies"
@@ -23,7 +24,8 @@ NOT_FOUND = ("Not in the rule book. Terms are in docs/policies/glossary.md and r
 STOP = set("a an the is are was were be to of in on at for and or what how when why does do did it its this that with by "
            "as if from i my me we our you your can should must will than then happen happens mean means get gets so "
            "there their them they about any also have has had into out up doesn don t s isn who whom whose "
-           "many much between difference need needs needed make makes each before today".split())
+           "many much between difference need needs needed make makes each before today "
+           "one someone anyone something anything please want able just really".split())
 # Words that mean the same thing for matching; the first word of a group is the one kept.
 SYNONYMS = [
     "absent absentee absentees absence leave leaves",
@@ -46,6 +48,8 @@ SYNONYMS = [
     "reply replies respond responds answer answers",
     "reach reaches arrive arrives appear appears",
     "evening night 19",
+    "done finished finish finishes complete completes completed",
+    "mark marks marked record records recorded register registers log logs logged tick ticks",
     "ask asks request requests",
     "day days hour hours",
     "advance advances forward",
@@ -85,8 +89,10 @@ def load_chunks() -> list:
             head = parts[0].lstrip("# ").splitlines()[0].strip() if parts[0].strip() else title
             for part in parts[1:]:
                 lines = part.strip().splitlines()
+                extra = " ".join(q for key, qs in GUIDE_QUESTIONS.get(path.name, {}).items()
+                                 if key.lower() in lines[0].lower() for q in qs)       # matching hints, never shown
                 chunks.append({"file": f"docs/policies/{path.name}", "title": f"{head} - {lines[0].strip()}",
-                               "text": f"{head}. {lines[0].strip()}\n" + "\n".join(lines[1:]).strip()})
+                               "text": f"{head}. {lines[0].strip()}\n" + "\n".join(lines[1:]).strip(), "extra": extra})
         _cache["chunks"] = chunks
     return _cache["chunks"]
 
@@ -115,7 +121,7 @@ def _keyword_search(question: str, chunks: list):
     """(ranking, coverage) per chunk. ranking = tf-idf overlap (the heading counts twice); coverage = share (0..1) of
     the question's idf-weighted terms the chunk has. A term no chunk has still counts in the total, so a question
     that is mostly unknown words never looks confident."""
-    docs = [_tokens(c["text"] + " " + c["title"] + " " + c["title"]) for c in chunks]
+    docs = [_tokens(c["text"] + " " + c["title"] + " " + c["title"] + " " + c["title"] + " " + c.get("extra", "") + " " + c.get("extra", "")) for c in chunks]
     df = {}
     for d in docs:
         for t in set(d):
@@ -147,7 +153,7 @@ def _scores(question: str, chunks: list, backend: str):
     return rank, cover, "keywords"
 
 
-def search(question: str, k: int = TOP_K, backend: str = "auto", only=None) -> list:
+def search(question: str, k: int = TOP_K, backend: str = "auto", only=None, floor=None) -> list:
     """Up to k chunks {file, title, text, score, method, confident}, best first; zero-score chunks are never returned.
 
     `only`: a file-name prefix (for example "guide-"); only the chunks of those files are considered. Without it the app
@@ -160,7 +166,7 @@ def search(question: str, k: int = TOP_K, backend: str = "auto", only=None) -> l
     keep = [name(c).startswith(only) if only else not name(c).startswith("guide-") for c in chunks]    # the app guide only on request
     order = sorted((i for i in range(len(chunks)) if rank[i] > 0 and keep[i]), key=lambda i: rank[i], reverse=True)[:k]
     return [dict(chunks[i], score=round(score[i], 3), rank=round(rank[i], 3), method=method,
-                 confident=score[i] >= MIN_SCORE[method]) for i in order]
+                 confident=score[i] >= (MIN_SCORE[method] if floor is None else floor)) for i in order]
 
 
 def _close(hits: list) -> list:
@@ -192,14 +198,14 @@ def _combine(question: str, close: list):
     return text, cited[0]
 
 
-def answer(question: str, backend: str = "auto", only=None) -> dict:
+def answer(question: str, backend: str = "auto", only=None, floor=None) -> dict:
     """Answer a rule question. Returns {answer, source, files, method, confident, llm_used}.
 
     One clear best chunk: shown as it is, no LLM call. Two close chunks: one LLM call to combine them, and the
     chunk shown instead if the LLM is down, adds a number, or cites no given file. Nothing confident: NOT_FOUND
     with source None. `source` is always the file of the text that is shown.
     """
-    hits = search(question, backend=backend, only=only)
+    hits = search(question, backend=backend, only=only, floor=floor)
     if not hits or not hits[0]["confident"]:
         return {"answer": NOT_FOUND, "source": None, "files": [], "method": hits[0]["method"] if hits else None,
                 "confident": False, "llm_used": False}

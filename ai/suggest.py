@@ -26,7 +26,7 @@ TOPIC = {
     "sales": "sales", "team_size": "people", "person": "people", "leave_ranking": "absence", "area": "area", "compare": "score",
     "headline": "score", "attention": "score", "overdue_tasks": "tasks", "tasks_by_me": "tasks", "escalations_resolved": "escalations",
     "oldest_escalation": "escalations", "invalid_by_reason": "quality", "invalid_ranking": "quality", "outlet_counts": "area",
-    "my_manager": "people", "plan_tomorrow": "plans", "outlets_left": "visits"}
+    "my_manager": "people", "plan_tomorrow": "plans", "outlets_left": "visits", "at_target_count": "score"}
 # Questions to offer for each intent (each one must be matched by that intent: tests check it). `person` is built per asker.
 EXAMPLES = {
     "missed_target": ["Who missed their target this week?", "Who missed the target yesterday?"],
@@ -56,7 +56,8 @@ EXAMPLES = {
     "escalations_resolved": ["How many escalations were resolved?"], "oldest_escalation": ["Which escalation has waited longest?"],
     "invalid_by_reason": ["How many visits were invalid because of mock GPS?"], "invalid_ranking": ["Who has the most invalid visits?"],
     "outlet_counts": ["How many outlets do we cover?"], 
-    "plan_tomorrow": ["What is my plan for tomorrow?"], "outlets_left": ["How many outlets are left today?"]}
+    "plan_tomorrow": ["What is my plan for tomorrow?"], "outlets_left": ["How many outlets are left today?"],
+    "at_target_count": ["How many people are at the score target?"]}
 # Rule-book questions: each is answered by the rule book's fast path (confident, with its file, no LLM call).
 RULE_QUESTIONS = ["What is the geo-fence rule?", "How long must a visit last?", "What is a genuine visit?",
                   "What is the DSR daily target?", "Who approves a plan?", "What is an invalid visit?",
