@@ -222,7 +222,9 @@ VIEWERS = ["GT001", "CH002", "TS003", "DS006"]
 def test_there_are_about_26_intents_with_phrases_and_a_question_each():
     assert len(intents.INTENTS) >= 25
     own_function = {"person", "area", "compare"}                                    # answered by their own functions, no trigger phrases
-    assert {i.name for i in intents.INTENTS} - own_function == set(BY_INTENT)
+    a12 = {"headline", "attention", "overdue_tasks", "tasks_by_me", "escalations_resolved", "oldest_escalation", "invalid_by_reason",
+           "invalid_ranking", "outlet_counts", "my_manager", "plan_tomorrow", "outlets_left"}        # A12: tested in tests/test_a12.py
+    assert {i.name for i in intents.INTENTS} - own_function - a12 == set(BY_INTENT)
     assert all(i.doc and (i.patterns or i.name in own_function) for i in intents.INTENTS) and len({i.name for i in intents.INTENTS}) == len(intents.INTENTS)
 
 
@@ -454,7 +456,7 @@ def test_who_missed_their_target_this_week_gt001_real_rows(test_db):
 
 # ---- routing order and the fallbacks ------------------------------------------------------------------------------
 def test_specific_questions_skip_the_intents_and_use_sql(fresh_db, monkeypatch):
-    for q in ("How many outlets did DS005 not visit on 3 Dec?", "Show the top 3 DSRs by sales", "Who was absent on 7 Dec?",
+    for q in ("How many outlets did DS005 not visit on 3 Dec?", "Who was absent on 7 Dec?",       # A12: "top 3" is now answered by the sales intent
               "Which DSR had the most invalid visits in December?", "List the DSRs below 66% this month"):
         assert intents.match(q) is None, q
 

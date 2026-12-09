@@ -64,11 +64,19 @@ def _send_status(subject, body):
     mode = str(db.get_secret("EMAIL_MODE", "smtp")).lower()
     if mode != "smtp":
         return "Skipped", f"EMAIL_MODE={mode} is not built yet"
-    cfg = _smtp_config()
+    try:
+        cfg = _smtp_config()
+    except (ValueError, TypeError) as err:                # e.g. smtp.port is not a number
+        return "Failed", _short(f"bad SMTP settings ({type(err).__name__}: {err})")
     if cfg is None:
         return "Skipped", "SMTP not configured (user, app_password and EMAIL_ROUTE_TO needed)"
     try:
         _deliver(cfg, subject, body)
         return "Sent", None
-    except (smtplib.SMTPException, OSError) as err:      # message only: never the password
-        return "Failed", f"{type(err).__name__}: {err}"
+    except (smtplib.SMTPException, OSError, ValueError, TypeError) as err:   # bad host/port, timeout, refused; never raise into a page
+        return "Failed", _short(f"{type(err).__name__}: {err}")
+
+
+def _short(text: str) -> str:
+    """Cut an error text to one short line (never holds the password: only exception messages go in)."""
+    return " ".join(str(text).split())[:200]

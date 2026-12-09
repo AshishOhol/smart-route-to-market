@@ -11,3 +11,7 @@ A visit is genuine only when all four conditions are true:
 - The minimum visit time stays at 3 minutes. 5 minutes was discussed and rejected.
 - A visit that fails any one condition is not genuine.
 - The values (100 m and 3 minutes) are stored in CONFIG_THRESHOLD, not hard-coded.
+
+## Checking in from far away
+A check-in more than 100 m from the outlet (for example 300 m away) is flagged "outside geo-fence" and is not a genuine visit.
+The check-in is still recorded, but it does not count toward the day's target. How close you must be: within 100 m of the outlet.

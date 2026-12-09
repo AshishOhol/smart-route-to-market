@@ -14,7 +14,7 @@ ROLE_ORDER = "CASE x.role WHEN 'GT' THEN 0 WHEN 'CH' THEN 1 WHEN 'RSM' THEN 2 WH
 SCORE_COLUMNS = ", ".join("x." + c for c in (
     "persona_code", "persona_name", "role", "reports_to", "score_pct", "score_days_met", "score_days", "score_from",
     "score_through", "score_target_pct", "score_on_target", "score_trend_pts", "planned_done", "genuine_done",
-    "completion_done_pct", "invalid_visits", "dsr_count", "period_start"))
+    "completion_done_pct", "invalid_visits", "dsr_count", "period_start", "tse_working_days", "tse_market_days"))
 
 
 # ---------------------------------------------------------------- scope and small helpers
@@ -56,6 +56,8 @@ def _trend(points) -> str:
 
 def _with_trend(row: dict) -> dict:
     row["score_trend"] = _trend(row.get("score_trend_pts"))
+    if row.get("role") != "TSE":                      # the market-day count is the TSE's own; nobody else has one
+        row["tse_working_days"] = row["tse_market_days"] = None
     return row
 
 
@@ -127,6 +129,32 @@ def kpi_daily(viewer_code: str, persona_code=None, start=None, end=None) -> list
                  "FROM APP.V_KPI_DAILY x JOIN APP.V_SCOPE s ON s.persona_code = x.persona_code "
                  "WHERE s.viewer_code = ? AND x.persona_code = ? AND x.plan_date >= CAST(? AS DATE) "
                  "AND x.plan_date <= CAST(? AS DATE) ORDER BY x.plan_date", [viewer_code, persona, start, end])
+
+
+# ---------------------------------------------------------------- invalid visits (V_KPI_QUALITY)
+QUALITY_COLUMNS = ("persona_code", "persona_name", "role", "visits", "invalid", "invalid_pct", "invalid_geofence",
+                   "invalid_mock", "invalid_too_short")
+
+
+def kpi_quality(viewer_code: str, persona_code=None, role=None) -> list:
+    """Invalid visits this month, one row per person in the viewer's team (the viewer included), worst rate first.
+
+    A row covers the DSR visits of that person's own team (a DSR: their own visits). Filter by one person or one role
+    (CH, RSM, ASM, TSE, DSR). The split columns add up: invalid = invalid_geofence + invalid_mock + invalid_too_short
+    only when no visit has two reasons, so they are shown as counted by V_KPI_QUALITY (a visit can fail on more than one).
+    """
+    _person(viewer_code)
+    if role is not None and role not in ("GT", "CH", "RSM", "ASM", "TSE", "DSR"):
+        raise BadInput("role must be GT, CH, RSM, ASM, TSE or DSR")
+    sql = (f"SELECT {', '.join('x.' + c for c in QUALITY_COLUMNS)} FROM APP.V_KPI_QUALITY x "
+           "JOIN APP.V_SCOPE s ON s.persona_code = x.persona_code WHERE s.viewer_code = ?")
+    params = [viewer_code]
+    if persona_code is not None:
+        sql, params = sql + " AND x.persona_code = ?", params + [_person(viewer_code, persona_code)]
+    if role is not None:
+        sql, params = sql + " AND x.role = ?", params + [role]
+    sql += " ORDER BY CASE WHEN x.invalid_pct IS NULL THEN 1 ELSE 0 END, x.invalid_pct DESC, x.persona_code"
+    return fetch(sql, params)
 
 
 # ---------------------------------------------------------------- attendance
