@@ -3,14 +3,15 @@ import json
 import logging
 import re
 
-from ai import guard, intents, llm, rag, suggest
+from ai import guard, intents, intents_more, llm, rag, suggest
 from core import db
 from engine import clock
 from engine._util import fetch_one, insert_once, next_id
 from engine.errors import AIError, BadInput, NotFound
 
 VIEWS = ["V_DSR_DAY", "V_TSE_DAY", "V_TEAM_CHECKLIST", "V_SALES_MTD", "V_VISIT_QUALITY", "V_KPI_SUMMARY",
-         "V_KPI_BY_REPORT", "V_KPI_OPEN", "V_KPI_AREA", "V_SCOPE"]
+         "V_KPI_BY_REPORT", "V_KPI_OPEN", "V_KPI_AREA", "V_KPI_QUALITY", "V_KPI_SALES", "V_KPI_TODAY", "V_KPI_DAILY",
+         "V_KPI_ATTENDANCE", "V_KPI_ATTENDANCE_MTD", "V_KPI_ESCALATION_COUNTS", "V_KPI_OUTLETS", "V_SCOPE"]
 ROW_LIMIT = 200
 log = logging.getLogger("ai.ask")
 CODE_RE = re.compile(r"^[A-Z]{2}\d{3}$")
@@ -30,6 +31,14 @@ V_KPI_SUMMARY(persona_code, persona_name, role, reports_to, period_start, period
 V_KPI_BY_REPORT(persona_code, persona_name, role, reports_to, planned, genuine_visits, adherence_pct, working_days, days_target_met, days_target_pct, invalid_visits, target_pct, on_target, score_pct, score_days_met, score_days, score_from, score_through, score_target_pct, score_on_target, score_trend_pts, planned_done, genuine_done, completion_done_pct)  -- same numbers per person, for rankings: WHERE reports_to = <the asker> lists the asker's direct reports. Rank by score_pct (the score), not by the legacy days_target_pct
 V_KPI_OPEN(persona_code, persona_name, role, reports_to, open_escalations, pending_plans, open_tasks, unchecked_items)  -- open items of the person's team right now
 V_KPI_AREA(persona_code, persona_name, role, reports_to, beat_code, beat_name, locality, area, weekday_iso, weekday_name, tse_code, tse_name, planned_outlets)  -- one row per beat: persona_code = the DSR who owns the beat (Monday to Friday, weekday_iso 1 to 5), locality and area are the place names, tse_code the TSE above. Use it for "who covers <place>" and "which beats does <DSR> have"
+V_KPI_QUALITY(persona_code, persona_name, role, reports_to, period_start, period_end, visits, genuine, invalid, invalid_pct, invalid_geofence, invalid_mock, invalid_too_short)  -- this month, one row per PERSON: the DSR visits of that person's team (a DSR: own visits). A visit can have two reasons, so the three invalid_* reasons may add up to more than invalid
+V_KPI_SALES(persona_code, persona_name, role, reports_to, month_start, is_current_month, ordered_value, invoiced_value, target_value, achievement_pct, bills, target_bills, billed_outlets, target_billed_outlets)  -- one row per person per month (a leader row = the team)
+V_KPI_TODAY(persona_code, persona_name, role, reports_to, today, dsr_count, dsrs_working, dsrs_absent, dsrs_on_leave, planned_today, genuine_today, invalid_today, target_today, remaining_to_target, completion_today, dsrs_on_target, dsrs_not_checked_in, tse_count, tse_planned_today, tse_genuine_today, tse_min_visits, tses_market_day)  -- today, one row per person (a leader row = the team)
+V_KPI_DAILY(persona_code, plan_date, dsrs_working, planned, genuine_visits, invalid_visits, completion_pct, dsrs_on_target, day_status, target_met, target_visits, is_complete)  -- per person per day; is_complete false for today
+V_KPI_ATTENDANCE(persona_code, persona_name, role, reports_to, att_date, status, day_start, day_end, leave_type, late_start, is_today, absent_today)  -- one row per DSR/TSE per date; status Present / Absent / Leave; late_start true or NULL
+V_KPI_ATTENDANCE_MTD(persona_code, persona_name, role, reports_to, period_start, period_end, present_days, absent_days, leave_days, late_days, last_absent_date, status_today, absent_today, leave_today, late_today)  -- this month, one row per DSR/TSE
+V_KPI_ESCALATION_COUNTS(persona_code, persona_name, role, reports_to, received_total, received_open, received_resolved, forwarded_onward, oldest_open_hours)  -- escalations HELD by that person
+V_KPI_OUTLETS(persona_code, persona_name, role, reports_to, beat_code, outlet_type, outlet_class, outlets, active_outlets, closed_outlets, monthly_potential)  -- outlets owned by a DSR, per beat, type and class (A, B, C); persona_code = the DSR. SUM(outlets) is the outlet count
 V_SCOPE(viewer_code, persona_code, persona_name, role, reports_to, is_self)  -- join it to get names: JOIN V_SCOPE n ON n.persona_code = x.persona_code
 Persona codes look like DS005 (DSR), TS003 (TSE), AS003 (ASM). Dates are DATE columns: write DATE '2026-12-03'. Percent columns are fractions (0.66 = 66%)."""
 
@@ -225,11 +234,23 @@ def _monday() -> str:
     return (today - timedelta(days=today.weekday())).isoformat()
 
 
+def _last_monday() -> str:
+    """The Monday before the demo week (YYYY-MM-DD)."""
+    from datetime import date, timedelta
+    return (date.fromisoformat(_monday()) - timedelta(days=7)).isoformat()
+
+
+def _monday_minus_one() -> str:
+    """The Sunday before the demo week (YYYY-MM-DD)."""
+    from datetime import date, timedelta
+    return (date.fromisoformat(_monday()) - timedelta(days=1)).isoformat()
+
+
 def _sql_prompt(question: str, viewer: str, problem=None) -> str:
     text = (f"{SCHEMA}\n\nToday is {clock.today()} (demo date). The asker is {viewer}. 'December' means "
             "2026-12-01 to today. Write ONE read-only SELECT (ANSI SQL, DuckDB compatible) that answers the question. "
             "When the question asks for a percentage, return it as a whole number: ROUND(fraction * 100). Never divide by a column or expression that can be 0: write x * 1.0 / NULLIF(y, 0), and prefer the ready columns (completion_pct, invalid_pct, target_met) over your own division. Do not add a schema prefix, do not filter by viewer (it is done for you), no comments. "
-            "'This week' means Monday of the demo week, " + _monday() + " to the demo day. A DSR 'missed the target' or "
+            "'This week' means Monday of the demo week, " + _monday() + " to the demo day. 'Last week' means the 7 days before that Monday (" + _last_monday() + " to " + _monday_minus_one() + "). A cluster is a CH, a region or regional manager is an RSM, an area manager is an ASM. When several people tie for a top or bottom place, show every tied person, not an arbitrary few. A DSR 'missed the target' or "
             "'was below target' on a completed working day (plan_date before today, is_working_day, target_met false): "
             "today is not finished, so leave it out. For a score or days at target use score_pct of V_KPI_SUMMARY / "
             "V_KPI_BY_REPORT. If the question is not about the team's numbers in these views, answer with exactly NOT_DATA. "
@@ -524,7 +545,7 @@ def ai_ask(viewer_code: str, question: str) -> dict:
         raise
     if result is None:
         try:
-            result = _route_answer(viewer_code, question)
+            result = _route_answer(viewer_code, intents_more.fix_typos(question))
         except AIError as err:
             _log(viewer_code, question, {"sql": getattr(err, "sql", None)}, "Error", getattr(err, "detail", "") or err.message)
             err.suggestions = suggest.suggest(question, _role_of(viewer_code), viewer_code)
@@ -538,8 +559,38 @@ def _answer(viewer: str, question: str) -> dict:
     return _known(viewer, question) or _route_answer(viewer, question)
 
 
+HELP = re.compile(r"^(how (do|does|can|should|to)\b|where (do|can|is|are|will|would)\b|what (does|do|is|are) (the |a |an )?.{0,40}"
+                  r"(page|tab|button|bell|card|label|column|section|badge|status|screen|mean|show|do|for)\b|which (page|tab|button)\b|"
+                  r"what happens (when|if) i (press|click|tap))", re.I)
+APP_WORDS = re.compile(r"\b(page|tab|button|bell|notifications?|checklist|nudges?|chat|messages?|tasks?|team|plans?|dashboard|admin|ai|"
+                       r"check[- ]?in|skip|close day|mention|@|card|badge|pace|score|completion|flagged|missed|carry-?overs?|my day|"
+                       r"approve|reject|snooze|escalate|jobs?|summary|geo-?fence|invalid|market day)\b", re.I)
+
+
+def _guide_answer(question: str):
+    """'How do I ...', 'where do I see ...', 'what does X show/mean' about the app: the app guide (docs/policies/guide-*.md),
+    answered from its text with the file cited. None when it is not such a question or the guide has nothing confident."""
+    q = " ".join(question.strip().split())
+    if not HELP.search(q) or not APP_WORDS.search(q):
+        return None
+    res = rag.answer(q, only="guide-")
+    if res["source"] is None:
+        return None
+    return {"answer": res["answer"], "table": [], "sql": None, "source": res["source"]}
+
+
 def _known(viewer: str, question: str):
     """Future leave, a named person, a compare, one person's fact, an area, then the intent table; None when none applies."""
+    question = intents_more.fix_typos(question)
+    guide = _guide_answer(question)
+    if guide is not None:
+        return guide
+    no_data = intents_more.no_data(question)
+    if no_data is not None:
+        return no_data
+    window = None if intents.future_leave(question) else intents_more.windowed(question, viewer)
+    if window is not None:
+        return window
     if intents.future_leave(question):
         return _no_future(viewer, question)
     person = intents.person_match(question, viewer)

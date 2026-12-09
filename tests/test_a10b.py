@@ -234,15 +234,15 @@ def test_the_person_intent_does_not_take_other_questions(test_db, question):
 # ---------------------------------------------------------------- the rule book is not shown for a count / who / which / list
 def test_how_many_outlets_gets_the_no_answer_text_and_the_outlet_note(fresh_db, counted):
     res = ask.ai_ask("GT001", "how many outlets do we have")
-    assert res["answer"].startswith(ask.NO_ANSWER) and ask.NO_OUTLET_COUNT.strip() in res["answer"]
-    assert res["source"] is None and 1 <= len(res["suggestions"]) <= 4 and counted == []
+    assert res["answer"].startswith("1000 outlets in your scope") and res["source"] == "intent:outlet_counts" and counted == []   # A12: V_KPI_OUTLETS
     assert "re-plan" not in res["answer"].lower()
 
 
 def test_the_allowed_views_hold_no_outlet_count():
     import re
     words = set(re.findall(r"\b\w*outlet\w*\b", ask.SCHEMA))
-    assert words - {"outlets"} == {"billed_outlets", "target_billed_outlets", "planned_outlets"}     # billed / planned per beat, no count of outlets
+    assert words - {"outlets"} == {"billed_outlets", "target_billed_outlets", "planned_outlets",     # billed / planned per beat
+                                   "active_outlets", "closed_outlets", "outlet_type", "outlet_class", "outlet"}    # A12: V_KPI_OUTLETS counts outlets
 
 
 def test_a_who_which_question_needs_a_confident_passage_with_its_own_topic_words(fresh_db, monkeypatch):

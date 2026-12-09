@@ -236,7 +236,9 @@ def test_policy_files_have_no_company_name():
         assert "ola" not in path.read_text().lower().split() and path.stat().st_size > 100
     assert {p.name for p in rag.POLICY_DIR.glob("*.md")} == {      # A9: glossary.md and roles.md added
         "dsr-daily-target.md", "escalation-rules.md", "geofence.md", "glossary.md", "move-day.md",
-        "replan-and-approval.md", "roles.md", "tse-market-day.md"}
+        "replan-and-approval.md", "roles.md", "tse-market-day.md"} | {         # A12: the app guide, 12 files
+        p.name for p in rag.POLICY_DIR.glob("guide-*.md")}
+    assert len(list(rag.POLICY_DIR.glob("guide-*.md"))) == 12
 
 
 def test_rag_answer_cites_file_and_falls_back_without_llm(monkeypatch):

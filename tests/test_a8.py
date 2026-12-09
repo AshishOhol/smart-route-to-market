@@ -296,7 +296,9 @@ def test_apply_sql_alone_adds_the_views_and_keeps_app_data_and_the_clock(fresh_d
 def test_ai_whitelist_has_the_three_summary_views_only(kpi):
     for view in ("V_KPI_SUMMARY", "V_KPI_BY_REPORT", "V_KPI_OPEN"):
         assert ask.validate_sql(f"SELECT persona_code FROM {view}").endswith("LIMIT 200")
-    for view in ("V_KPI_DAILY", "V_KPI_SALES", "V_KPI_QUALITY"):
+    for view in ("V_KPI_DAILY", "V_KPI_SALES", "V_KPI_QUALITY"):                       # A12: allowed now, each joined to V_SCOPE (tests/test_a12.py)
+        assert ask.validate_sql(f"SELECT persona_code FROM {view}").endswith("LIMIT 200")
+    for view in ("V_KPI_ESCALATIONS",):                                               # still not allowed: it names people outside the team
         with pytest.raises(ask.SqlRejected, match="not one of the allowed views"):
             ask.validate_sql(f"SELECT persona_code FROM {view}")
     assert "V_KPI_SUMMARY" in ask.SCHEMA and "V_KPI_OPEN" in ask.SCHEMA

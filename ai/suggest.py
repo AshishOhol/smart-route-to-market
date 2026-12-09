@@ -23,7 +23,10 @@ TOPIC = {
     "absent": "absence", "leave": "absence", "late": "absence", "present_today": "absence",
     "escalations_to_me": "escalations", "open_escalations": "escalations",
     "pending_plans": "plans", "open_tasks": "tasks", "what_today": "tasks", "invalid_visits": "quality",
-    "sales": "sales", "team_size": "people", "person": "people", "leave_ranking": "absence", "area": "area", "compare": "score"}
+    "sales": "sales", "team_size": "people", "person": "people", "leave_ranking": "absence", "area": "area", "compare": "score",
+    "headline": "score", "attention": "score", "overdue_tasks": "tasks", "tasks_by_me": "tasks", "escalations_resolved": "escalations",
+    "oldest_escalation": "escalations", "invalid_by_reason": "quality", "invalid_ranking": "quality", "outlet_counts": "area",
+    "my_manager": "people", "plan_tomorrow": "plans", "outlets_left": "visits"}
 # Questions to offer for each intent (each one must be matched by that intent: tests check it). `person` is built per asker.
 EXAMPLES = {
     "missed_target": ["Who missed their target this week?", "Who missed the target yesterday?"],
@@ -43,11 +46,17 @@ EXAMPLES = {
                       "How many plans are waiting for approval?"],
     "open_tasks": ["What are my open tasks?", "How many tasks are pending?"],
     "what_today": ["What should I do today?", "What needs my attention?"],
-    "invalid_visits": ["Who has invalid visits?", "Who has fake GPS visits?", "Who has the most bad visits?"],
+    "invalid_visits": ["Any invalid visits this month?", "Who has fake GPS visits?", "Who has the most bad visits?"],
     "sales": ["Show me the sales", "Who sold the most?", "How are the sales this month?"],
     "market_day": ["How many market days did the TSEs have?"], "team_size": ["How many DSRs do I have?", "Who is in my team?"],
     "leave_ranking": ["Who took the most leaves?", "Who was absent the most?", "Who took the fewest leaves?"],
-    "area": ["Who covers an area?", "List all beats in my team", "Which beats are on Monday?"], "compare": ["Compare two DSRs"]}
+    "area": ["Who covers an area?", "List all beats in my team", "Which beats are on Monday?"], "compare": ["Compare two DSRs"],
+    "headline": ["How are things?", "Any issues I should know about?"], "attention": ["Who needs attention?"],
+    "overdue_tasks": ["Which tasks are overdue?"], "tasks_by_me": ["Which tasks did I assign?"],
+    "escalations_resolved": ["How many escalations were resolved?"], "oldest_escalation": ["Which escalation has waited longest?"],
+    "invalid_by_reason": ["How many visits were invalid because of mock GPS?"], "invalid_ranking": ["Who has the most invalid visits?"],
+    "outlet_counts": ["How many outlets do we cover?"], 
+    "plan_tomorrow": ["What is my plan for tomorrow?"], "outlets_left": ["How many outlets are left today?"]}
 # Rule-book questions: each is answered by the rule book's fast path (confident, with its file, no LLM call).
 RULE_QUESTIONS = ["What is the geo-fence rule?", "How long must a visit last?", "What is a genuine visit?",
                   "What is the DSR daily target?", "Who approves a plan?", "What is an invalid visit?",
@@ -159,6 +168,8 @@ def _pattern_words(pattern: str) -> str:
 def _build() -> list:
     cands = []
     for intent in intents.INTENTS:
+        if intent.name == "my_manager":                 # names a person outside V_SCOPE: answered, never suggested
+            continue
         examples = EXAMPLES.get(intent.name, [])
         text = " ".join([intent.doc, intent.name.replace("_", " ")] + examples + [_pattern_words(p) for p in intent.patterns])
         bag = {t for t in _tokens(text) if not t.startswith("@")} | {"@" + TOPIC[intent.name]}   # only its own topic word

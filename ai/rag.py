@@ -37,7 +37,12 @@ SYNONYMS = [
     "duration long length minute minutes min last lasts lasting",
     "plan plans beat beats route",
     "cap capped limit maximum max",
-    "distance far near metre metres meter meters",
+    "distance far near close closer away metre metres meter meters proximity radius",
+    "checkin checkins check-in check-ins",
+    "bell notification notifications alert alerts",
+    "todo to-do checklist",
+    "chat message messages dm chats",
+    "tab page screen section",
     "carry carryover carry-over carryovers",
     "outlet outlets shop shops store stores",
 ]
@@ -134,13 +139,18 @@ def _scores(question: str, chunks: list, backend: str):
     return rank, cover, "keywords"
 
 
-def search(question: str, k: int = TOP_K, backend: str = "auto") -> list:
-    """Up to k chunks {file, title, text, score, method, confident}, best first; zero-score chunks are never returned."""
+def search(question: str, k: int = TOP_K, backend: str = "auto", only=None) -> list:
+    """Up to k chunks {file, title, text, score, method, confident}, best first; zero-score chunks are never returned.
+
+    `only`: a file-name prefix (for example "guide-"); only the chunks of those files are considered. Without it the app
+    guide (guide-*.md) is left out, so a rule question is never answered from a how-to page."""
     chunks = load_chunks()
     if not chunks:
         raise AIError("No policy files found in docs/policies")
     rank, score, method = _scores(question, chunks, backend)
-    order = sorted((i for i in range(len(chunks)) if rank[i] > 0), key=lambda i: rank[i], reverse=True)[:k]
+    name = lambda c: c["file"].rsplit("/", 1)[-1]
+    keep = [name(c).startswith(only) if only else not name(c).startswith("guide-") for c in chunks]    # the app guide only on request
+    order = sorted((i for i in range(len(chunks)) if rank[i] > 0 and keep[i]), key=lambda i: rank[i], reverse=True)[:k]
     return [dict(chunks[i], score=round(score[i], 3), rank=round(rank[i], 3), method=method,
                  confident=score[i] >= MIN_SCORE[method]) for i in order]
 
@@ -174,14 +184,14 @@ def _combine(question: str, close: list):
     return text, cited[0]
 
 
-def answer(question: str, backend: str = "auto") -> dict:
+def answer(question: str, backend: str = "auto", only=None) -> dict:
     """Answer a rule question. Returns {answer, source, files, method, confident, llm_used}.
 
     One clear best chunk: shown as it is, no LLM call. Two close chunks: one LLM call to combine them, and the
     chunk shown instead if the LLM is down, adds a number, or cites no given file. Nothing confident: NOT_FOUND
     with source None. `source` is always the file of the text that is shown.
     """
-    hits = search(question, backend=backend)
+    hits = search(question, backend=backend, only=only)
     if not hits or not hits[0]["confident"]:
         return {"answer": NOT_FOUND, "source": None, "files": [], "method": hits[0]["method"] if hits else None,
                 "confident": False, "llm_used": False}

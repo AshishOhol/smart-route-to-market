@@ -99,7 +99,10 @@ def score_trend(viewer, q):
 
 
 def below_target(viewer, q):
-    rows = [r for r in kpi.kpi_people(viewer) if r["score_on_target"] is False]
+    role = _role_in(q)
+    if role and _role_gap(viewer, role, q):
+        return _role_gap(viewer, role, q)
+    rows = [r for r in (kpi.kpi_people(viewer, role) if role else kpi.kpi_people(viewer)) if r["score_on_target"] is False]
     if not rows:
         return "Nobody under you is below the score target.", []
     s = kpi.kpi_summary(viewer)
@@ -152,6 +155,9 @@ def missed_target(viewer, q):
 
 
 def behind(viewer, q):
+    role = _role_in(q)
+    if role in ("CH", "RSM", "ASM", "TSE"):           # pace is a DSR measure; for a manager level "behind" is the score
+        return below_target(viewer, q)
     rows = kpi.behind_pace(viewer)
     if not rows:
         return "Nobody is behind the usual pace right now.", []
@@ -161,20 +167,66 @@ def behind(viewer, q):
         for r in rows]
 
 
+ROLE_RANK = {"GT": 0, "CH": 1, "RSM": 2, "ASM": 3, "TSE": 4, "DSR": 5}
+ROLE_WORDS = ((r"\b(dsrs?|reps?|sales ?reps?|salesm[ae]n|salespeople|salespersons?)\b", "DSR"), (r"\btses?\b", "TSE"),
+              (r"\b(asms?|area managers?)\b", "ASM"), (r"\b(rsms?|regional managers?|regions?)\b", "RSM"),
+              (r"\b(clusters?|cluster heads?|chs?)\b", "CH"))
+
+
 def _role_in(q: str):
-    for word, role in (("dsr", "DSR"), ("tse", "TSE"), ("asm", "ASM"), ("rsm", "RSM"), ("cluster", "CH")):
-        if re.search(rf"\b{word}s?\b", q):
+    """The level a question is about (a cluster is a CH, a regional manager an RSM, an area manager an ASM), or None."""
+    for pattern, role in ROLE_WORDS:
+        if re.search(pattern, q):
             return role
     return None
 
 
+def _role_gap(viewer: str, role: str, q: str):
+    """(text, rows) when the question is about a level that is not below the viewer; None when it can be answered.
+
+    'my cluster' asked by that cluster's head is a question about their own team; any other level at or above the viewer
+    has nobody in scope.
+    """
+    mine = _role(viewer)
+    if ROLE_RANK[role] > ROLE_RANK[mine]:
+        return None
+    if role == mine and re.search(r"\b(my|our)\b", q):
+        return team_status(viewer, q)
+    label = {"CH": "clusters", "RSM": "regional managers", "ASM": "area managers", "TSE": "TSEs", "DSR": "DSRs"}[role]
+    return f"There are no {label} under you, so I can't answer for that level.", []
+
+
+def _top_n(viewer, q, worst: bool, n: int):
+    """'Top 3 performers': the DSRs (unless a level is named) with the n best or worst scores; everyone tied at the cut is shown."""
+    role = _role_in(q) or "DSR"
+    if _role_gap(viewer, role, q):
+        return _role_gap(viewer, role, q)
+    rows = [r for r in kpi.kpi_people(viewer, role) if r["score_pct"] is not None]
+    if not rows:
+        return "There is no score to rank yet.", []
+    rows = rows if worst else list(reversed(rows))
+    cut = rows[min(n, len(rows)) - 1]["score_pct"]
+    shown = [r for r in rows if (r["score_pct"] <= cut if worst else r["score_pct"] >= cut)]
+    names = "; ".join(f"{r['persona_code']} ({r['persona_name']}) {_pc(r['score_pct'])}%" for r in shown)
+    tie = f" ({len(shown)} shown because they tie at the cut)" if len(shown) > n else ""
+    return f"{'Bottom' if worst else 'Top'} {n} {role}s by score{tie}: {names}.", [_score_row(r) for r in shown]  # noqa
+
+
 def _ranked(viewer, q, worst: bool):
+    m = re.search(r"\b(top|bottom|best|worst|first|last) (\d+)\b|\b(\d+) (top|bottom|best|worst|lowest|highest)\b", q)
+    if m:
+        n, word = (int(m.group(2)), m.group(1)) if m.group(2) else (int(m.group(3)), m.group(4))
+        if n > 0:
+            return _top_n(viewer, q, word in ("bottom", "worst", "last", "lowest"), n)
     role = _role_in(q)
+    if role and _role_gap(viewer, role, q):
+        return _role_gap(viewer, role, q)
     rows = [r for r in (kpi.kpi_people(viewer, role) if role else kpi.kpi_by_report(viewer)) if r["score_pct"] is not None]
     if not rows:
         return NO_TEAM if _role(viewer) == "DSR" else "There is no score to rank yet.", []
     rows = rows if worst else list(reversed(rows))
-    top = rows[:5]
+    ties = [r for r in rows if r["score_pct"] == rows[0]["score_pct"]]
+    top = ties if len(ties) > 5 else rows[:max(5, len(ties))]
     label = "lowest" if worst else "highest"
     names = "; ".join(f"{r['persona_code']} ({r['persona_name']}) {_pc(r['score_pct'])}%" for r in top)
     return f"{label.capitalize()} scores {'among ' + role + 's' if role else 'directly under you'}: {names}.", [_score_row(r) for r in top]
@@ -190,6 +242,8 @@ def best(viewer, q):
 
 def ranking(viewer, q):
     role = _role_in(q)
+    if role and _role_gap(viewer, role, q):
+        return _role_gap(viewer, role, q)
     rows = kpi.kpi_people(viewer, role) if role else kpi.kpi_by_report(viewer)
     if not rows:
         return NO_TEAM, []
@@ -360,6 +414,7 @@ def invalid_visits(viewer, q):
         "WHERE sc.viewer_code = ? AND x.role = 'DSR' AND x.visit_date >= CAST(? AS DATE) AND x.visit_date <= CAST(? AS DATE) "
         "GROUP BY x.persona_code, sc.persona_name HAVING SUM(x.invalid) > 0 ORDER BY SUM(x.invalid) DESC, x.persona_code",
         [viewer, clock.today()[:8] + "01", clock.today()])
+    rows = [{k: (int(v) if k in ("visits", "invalid_visits", "mock_gps_visits") else v) for k, v in r.items()} for r in rows]
     if not rows:
         return "No invalid visits this month.", []
     for r in rows:
@@ -738,8 +793,8 @@ def compare_answer(viewer: str, codes: list) -> dict:
 
 # ---------------------------------------------------------------- one person, one fact (leaves taken, late starts, sales)
 FACTS = {"leave": r"\b(leaves?|holidays?|time off|days? off)\b", "absent": r"\b(absen\w+|bunk\w*)\b", "late": r"\blate\b",
-         "sales": r"\b(sales|sold|sell\w*|revenue|invoic\w*|billed|billing)\b"}
-FACT_FILLER = PERSON_FILLER | set("""how many much number count total taken took take taking has have had times days day in all overall so far
+         "sales": r"\b(sales|sold|sell\w*|revenue|invoic\w*|billed|billing)\b", "plan": r"\bplans?\b"}
+FACT_FILLER = PERSON_FILLER | set("""approved approve approval pending ready status how many much number count total taken took take taking has have had times days day in all overall so far
 month this since until till date start started starts been was were i me my mine myself""".split())
 
 
@@ -755,7 +810,7 @@ def person_fact_match(question: str, viewer: str):
         return None
     r = resolve_people(low, viewer)
     named = len(r["codes"]) + r["outside"] + len(r["ambiguous"])
-    me = bool(set(low.split()) & SELF_WORDS)
+    me = bool(set(re.sub(r"\b(show|give|tell|get|let|send|list|find) me\b", " ", low).split()) & SELF_WORDS)
     if named > 1 or r["ambiguous"] or (named == 0 and not me):
         return None
     left = [w for w in r["rest"] if w not in FACT_FILLER and not re.search(FACTS[facts[0]], w)]
@@ -764,6 +819,23 @@ def person_fact_match(question: str, viewer: str):
     if r["outside"]:
         return ("missing", None, None)
     return ("found", r["codes"][0] if r["codes"] else viewer, facts[0])
+
+
+PLAN_STATUS = {"Pending": "Pending: waiting for the TSE to approve it", "Approved": "Approved",
+               "Auto": "Auto: the standard beat plan, no approval needed"}
+
+
+def _plan_answer(viewer: str, code: str, who: str, name: str) -> dict:
+    """The latest plan of one DSR: its date and status (V_DSR_DAY, scoped)."""
+    row = fetch_one("SELECT x.plan_date, x.plan_status, x.planned FROM APP.V_DSR_DAY x JOIN APP.V_SCOPE s ON s.persona_code = x.persona_code "
+                    "WHERE s.viewer_code = ? AND x.persona_code = ? ORDER BY x.plan_date DESC LIMIT 1", [viewer, code])
+    if row is None:
+        return {"answer": f"{who}: plans are made for DSRs, and there is no plan on record.", "table": [], "sql": None, "source": "intent:person_fact"}
+    status = PLAN_STATUS.get(row["plan_status"], row["plan_status"])
+    head = "Your plan" if who == "You" else f"{who}: the plan"
+    return {"answer": f"{head} for {_dm(str(row['plan_date'])[:10])} ({row['planned']} outlets) is {status}.",
+            "table": [{"persona_code": code, "persona_name": name, "plan_date": str(row["plan_date"])[:10],
+                       "plan_status": row["plan_status"], "planned": row["planned"]}], "sql": None, "source": "intent:person_fact"}
 
 
 def _times(n: int, word: str) -> str:
@@ -775,6 +847,8 @@ def person_fact_answer(viewer: str, code: str, fact: str) -> dict:
     s = kpi.kpi_summary(viewer, code)
     who = "You" if code == viewer else f"{code} ({s['persona_name']})"
     today = clock.today()
+    if fact == "plan":
+        return _plan_answer(viewer, code, who, s["persona_name"])
     if fact == "sales":
         r = next((x for x in kpi.sales_by_person(viewer, "all") if x["persona_code"] == code), None)
         if r is None or r["achievement_pct"] is None:
@@ -912,7 +986,7 @@ INTENTS = (
                              r"\btarget\b.*\bmiss", r"who (missed|failed)"), missed_target, True, "completed days below the 66% target"),
     Intent("below_target", (r"\b(below|under|off|not on|short of) (the )?target", r"not (meeting|hitting|reaching) (the )?target",
                             r"who is (not )?on target", r"underperform", r"(hasn'?t|haven'?t|not|never) (reached|met|hit|made) (the )?target"), below_target, True, "people whose score is below target"),
-    Intent("behind", (r"who('s| is| are) (running |falling |lagging )?behind", r"behind (the )?(usual )?(pace|schedule)", r"falling behind",
+    Intent("behind", (r"who('s| is| are) (running |falling |lagging )?behind", r"which \w+( \w+)? (is|are) (running |falling |lagging )?behind", r"behind (the )?(usual )?(pace|schedule)", r"falling behind",
                       r"\blagging\b", r"running slow", r"who is slow"), behind, True, "DSRs behind the usual pace now"),
     Intent("worst", (r"\b(lowest|worst|weakest|bottom|poorest|least)\b", r"who is (the )?(worst|weakest|lowest)",
                      r"needs? (help|coaching)", r"slack", r"not performing", r"struggl",
@@ -952,7 +1026,8 @@ INTENTS = (
                               r"who (is|are) (here|at work)"), present_today, False,
            "DSRs working, absent and on leave today"),
     Intent("pending_plans", (r"pending plans?", r"plans? (are )?(waiting|pending|awaiting|not approved|to approve)",
-                             r"(waiting|awaiting) (for )?(my )?approval", r"plans? .*approv"), pending_plans, False, "plans waiting for approval"),
+                             r"(waiting|awaiting) (for )?(my )?approval", r"plans? .*approv", r"pending (for|on|to) (my )?approval",
+                             r"anything pending", r"needs? (my )?approval"), pending_plans, False, "plans waiting for approval"),
     Intent("open_tasks", (r"open tasks?", r"overdue tasks?", r"tasks? (are )?(pending|due|overdue|open)", r"\bmy tasks\b", r"\btasks\b"),
            open_tasks, False, "open tasks"),
     Intent("what_today", (r"what should i (do|focus)", r"what do i (need|have) to do", r"what needs (my )?attention", r"\bpriorit",
@@ -977,21 +1052,38 @@ def _eligible(q: str) -> bool:
     """False for definition questions (rule book) and for questions that name a person, a date, a month or a number."""
     if any(re.search(p, q) for p in RULE_LEAD) or re.search(OTHER_TOPIC, q) or re.search(PAST_WINDOW, q):
         return False
+    flat = re.sub(r"\b(top|bottom|best|worst|first|last) \d+\b|\b\d+ (top|bottom|best|worst|lowest|highest)\b", " ", q)
+    return not (re.search(r"\b[a-z]{2}\d{3}\b", flat) or re.search(r"\d", flat) or re.search(SPECIFIC_MONTH, q))
+
+
+SOFT = ("pending_plans", "headline", "attention", "overdue_tasks", "tasks_by_me", "outlet_counts", "my_manager", "plan_tomorrow", "outlets_left")
+
+
+def _soft_ok(q: str) -> bool:
+    """The A12 intents may mention beats, products or a past window, but never a person code, a number or a month."""
+    if any(re.search(p, q) for p in RULE_LEAD):
+        return False
     return not (re.search(r"\b[a-z]{2}\d{3}\b", q) or re.search(r"\d", q) or re.search(SPECIFIC_MONTH, q))
 
 
-FIRST = ("leave_ranking", "sales")        # specific intents win over the general ones ("highest number of leaves" is not "best")
+FIRST = ("pending_plans", "headline", "attention", "overdue_tasks", "tasks_by_me", "escalations_resolved", "oldest_escalation", "invalid_by_reason",
+         "invalid_ranking", "outlet_counts", "my_manager", "plan_tomorrow", "outlets_left", "leave_ranking", "sales")        # specific intents win over the general ones ("highest number of leaves" is not "best")
 
 
 def match(question: str):
     """The intent whose phrases match the question best (most phrases; ties keep table order), or None."""
     q = " ".join(question.lower().replace("?", " ").split())
-    if not _eligible(q):
+    eligible = _eligible(q)
+    if not eligible and not _soft_ok(q):
         return None
     for name in FIRST:
+        if not eligible and name not in SOFT:
+            continue
         intent = next(i for i in INTENTS if i.name == name)
         if any(re.search(p, q) for p in intent.patterns):
             return intent
+    if not eligible:
+        return None
     best_intent, best_hits = None, 0
     for intent in INTENTS:
         hits = sum(bool(re.search(p, q)) for p in intent.patterns)
@@ -1025,3 +1117,9 @@ SUGGESTIONS = {
 def suggestions(role: str, limit: int = 4) -> list:
     """Up to `limit` clickable questions for the role; each one is answered by an intent."""
     return list(SUGGESTIONS.get(role, SUGGESTIONS["GT"]))[:limit]
+
+
+# ---------------------------------------------------------------- A12 intents (ai/intents_more.py)
+from ai import intents_more  # noqa: E402  (needs the helpers above)
+
+INTENTS = INTENTS + tuple(Intent(n, p, h, t, d) for n, p, h, t, d in intents_more.EXTRA)

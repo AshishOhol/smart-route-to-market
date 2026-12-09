@@ -549,3 +549,15 @@ SELECT b.dsr_code AS persona_code,
 FROM CORE.BEAT_MASTER b
 JOIN CORE.HIERARCHY_MASTER d ON d.persona_code = b.dsr_code
 LEFT JOIN CORE.HIERARCHY_MASTER t ON t.persona_code = b.tse_code;
+
+-- 2.21 V_KPI_OUTLETS (A12, NEW): outlets per DSR, beat, type and class (OUTLET_MASTER); persona_code = the DSR who owns them
+CREATE OR REPLACE VIEW APP.V_KPI_OUTLETS AS
+SELECT o.dsr_code AS persona_code, h.persona_name, 'DSR' AS role, h.reports_to, o.beat_code,
+       o.outlet_type, o.outlet_class,
+       CAST(COUNT(*) AS INTEGER) AS outlets,
+       CAST(SUM(CASE WHEN o.permanently_closed THEN 0 ELSE 1 END) AS INTEGER) AS active_outlets,
+       CAST(SUM(CASE WHEN o.permanently_closed THEN 1 ELSE 0 END) AS INTEGER) AS closed_outlets,
+       CAST(SUM(CASE WHEN o.permanently_closed THEN 0 ELSE o.monthly_potential END) AS DOUBLE) AS monthly_potential
+FROM CORE.OUTLET_MASTER o
+JOIN CORE.HIERARCHY_MASTER h ON h.persona_code = o.dsr_code
+GROUP BY o.dsr_code, h.persona_name, h.reports_to, o.beat_code, o.outlet_type, o.outlet_class;
