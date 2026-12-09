@@ -215,7 +215,9 @@ def _top_n(viewer, q, worst: bool, n: int):
     return f"{'Bottom' if worst else 'Top'} {n} {role}s by score{tie}: {names}.", [_score_row(r) for r in shown]  # noqa
 
 
-WHOLE_TEAM = re.compile(r"\b(my|our) (whole |entire |full )?(team|people|chain|staff|reports|org|organi[sz]ation)\b|\b(under|below) me\b|\bin my (team|chain)\b")
+WHOLE_TEAM = re.compile(r"\b(my|our) (whole |entire |full )?(team|people|chain|staff|reports|org|organi[sz]ation)\b|\b(under|below) me\b|\bin my (team|chain)\b|"
+                         r"\b(whole|entire|full) (company|organi[sz]ation|business|team|chain)\b|\b(company|org|organi[sz]ation)[- ]?wide\b|"
+                         r"\b(everyone|everybody|overall|in total|across (the )?(company|organi[sz]ation|business))\b")
 
 
 def _ranked(viewer, q, worst: bool):
@@ -720,7 +722,10 @@ def _money(v) -> str:
 
 def sales(viewer, q):
     level = "ASM" if re.search(r"\b(asms?|area managers?|areas|(my|each|every|per|by) area)\b", q) else None
-    if level:                                                     # "sales by area": the area managers' teams, not the DSRs
+    own_level = bool(level) and level == _role(viewer) and bool(re.search(r"\b(my|our)\b", q))
+    if own_level:                                                 # "sales of my area" by an area manager: their own team's roll-up row
+        rows = [r for r in kpi.sales_by_person(viewer, "all") if r["persona_code"] == viewer]
+    elif level:                                                   # "sales by area": the area managers' teams, not the DSRs
         if _role_gap(viewer, level, q):
             return _role_gap(viewer, level, q)
         rows = [r for r in kpi.sales_by_person(viewer, "all") if r["role"] == level and r["persona_code"] != viewer]
@@ -746,7 +751,8 @@ def sales(viewer, q):
     label = {"achievement_pct": "sales against target", "ordered_value": "order value", "invoiced_value": "invoiced value"}[key]
     if len(table) == 1 and table[0]["persona_code"] == viewer:
         r = table[0]
-        return (f"Your invoiced value this month is {_money(r['invoiced_value'])} against a target of {_money(r['target_value'])} "
+        whose = "Your" if _role(viewer) == "DSR" else "Your team's"
+        return (f"{whose} invoiced value this month is {_money(r['invoiced_value'])} against a target of {_money(r['target_value'])} "
                 f"({r['achievement_pct']}% of target), {r['bills']} bills."), table
     ranked = bool(re.search(rf"\b({MORE}|{LESS}|best|lowest|worst|weakest|bottom|poorest|sold|seller|sellers|rank\w*)\b", q))
     head = "Lowest" if least else "Highest"

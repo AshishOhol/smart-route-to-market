@@ -17,6 +17,8 @@ GUIDE_QUESTIONS = {
             "how do I close my working day",
             "what do I do step by step during my day",
             "what should be done before I close the day",
+            "can I add a note or comment about an outlet visit",
+            "is there a place to type remarks or notes for a visit",
         ],
     },
     "guide-check-in.md": {

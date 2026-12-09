@@ -87,7 +87,7 @@ def test_tse_market_days_only_on_tse_rows(test_db):
 
 # ---------------------------------------------------------------- KPI views in text-to-SQL stay inside the team
 NEW_VIEWS = ["V_KPI_QUALITY", "V_KPI_SALES", "V_KPI_TODAY", "V_KPI_DAILY", "V_KPI_ATTENDANCE", "V_KPI_ATTENDANCE_MTD",
-             "V_KPI_ESCALATION_COUNTS", "V_KPI_OUTLETS"]
+             "V_KPI_ESCALATION_COUNTS"]    # A15: V_KPI_OUTLETS left the SQL writer (the outlet_counts intent still reads it)
 
 
 @pytest.mark.parametrize("viewer", ["DS005", "TS003", "AS003"])
