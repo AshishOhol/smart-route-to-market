@@ -274,6 +274,13 @@ def _verified_label(result: dict) -> str:
     return "not_verified" if result["status"] == "error" else result["kind"]
 
 
+def pointer_status(results: list) -> str:
+    """A18: 'mismatch' when a figure disagrees with the re-computation, 'not_verified' when the checker failed, else 'ok'."""
+    if any(r["status"] == "mismatch" for r in results):
+        return "mismatch"
+    return "not_verified" if any(r["status"] == "error" for r in results) else "ok"
+
+
 def _build_source(number: int, group: str, entries: list) -> dict:
     """One source dict from the (cell, result) pairs of a group. Tier certified only when every figure was re-computed."""
     view, logic = GROUPS[group]
@@ -292,8 +299,9 @@ def _build_source(number: int, group: str, entries: list) -> dict:
 def provenance(viewer: str, items: list) -> tuple:
     """(sources, pointers) for the fact bullets. Every figure goes through engine/verify.py.
 
-    A figure the checker disagrees with is logged and its pointer withheld; a checker that itself fails shows the pointer as
-    'not_verified' and is logged. Never raises: the summary must not depend on the checker working.
+    A18: every pointer is kept and carries `status`: 'ok' (re-computed and equal), 'mismatch' (the checker disagrees: the
+    pointer stays visible with that status and one line is logged) or 'not_verified' (the checker itself failed, logged).
+    The bullet text never changes. Never raises: the summary must not depend on the checker working.
     """
     try:
         facts = verify.Facts()
@@ -310,11 +318,12 @@ def provenance(viewer: str, items: list) -> tuple:
                 checked.append((cell, res))
                 entries.setdefault(cell["group"], []).append((cell, res))
                 numbered.setdefault(cell["group"], len(numbered) + 1)
-            if any(r["status"] == "mismatch" for _c2, r in checked):
-                log.warning("AI summary for %s: pointer '%s' on bullet %d withheld (mismatch)", viewer, frag, bullet)
-                continue
+            status = pointer_status([r for _c2, r in checked])
+            if status == "mismatch":
+                log.warning("AI summary for %s: pointer '%s' on bullet %d kept with status mismatch", viewer, frag, bullet)
             pointers.append({"bullet": bullet, "text": frag, "source_id": f"S{numbered[checked[0][0]['group']]}",
-                             "cells": [{"row": c["row"], "col": c["col"], "verified": _verified_label(r)} for c, r in checked]})
+                             "cells": [{"row": c["row"], "col": c["col"], "verified": _verified_label(r)} for c, r in checked],
+                             "status": status})
     sources = [_build_source(numbered[g], g, entries[g]) for g in sorted(numbered, key=numbered.get)]
     return sources, pointers
 
@@ -385,6 +394,8 @@ def _cached(viewer: str, day: str):
     fallback = row["provider"] == TEMPLATE
     numbers = json.loads(row["numbers"])
     sources, pointers = numbers.pop("_sources", []), numbers.pop("_pointers", [])      # old rows have neither
+    for ptr in pointers:                           # A18: saved before the status field (mismatches were then dropped)
+        ptr.setdefault("status", "not_verified" if any(c.get("verified") == "not_verified" for c in ptr["cells"]) else "ok")
     return {"bullets": json.loads(row["bullets"]), "numbers": numbers, "sources": sources, "pointers": pointers,
             "generated_at": row["generated_at"], "cached": True, "fallback": fallback,
             "notice": FALLBACK_NOTICE if fallback else None}

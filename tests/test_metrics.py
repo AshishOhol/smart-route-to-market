@@ -273,7 +273,8 @@ INDEPENDENT_VIEWS = [      # (view query through the scoped path, expected, the 
     ("SELECT SUM(items_total) FROM V_TEAM_CHECKLIST", 2127, "SELECT COUNT(*) FROM APP.DAILY_CHECKLIST j " + IN_SCOPE.format(c="j.persona_code")),
     ("SELECT SUM(invoiced_value) FROM V_SALES_MTD WHERE month_start = DATE '2026-12-01'", 4039291.3,
      "SELECT SUM(i.line_value) FROM CORE.INVOICE_LINE i " + IN_SCOPE.format(c="i.dsr_code") + " AND i.invoice_date >= DATE '2026-12-01'"),
-    ("SELECT SUM(visits) FROM V_VISIT_QUALITY", 14072, "SELECT COUNT(*) FROM CORE.VISIT_LOG j " + IN_SCOPE.format(c="j.persona_code")),
+    # the demo database is built from the CSVs and has no open check-in (14,071 visits); an open check-in appears only after a demo check-in
+    ("SELECT SUM(visits) FROM V_VISIT_QUALITY", 14071, "SELECT COUNT(*) FROM CORE.VISIT_LOG j " + IN_SCOPE.format(c="j.persona_code")),
     ("SELECT SUM(planned_outlets) FROM V_KPI_AREA", 1000, "SELECT SUM(planned_outlet_count) FROM CORE.BEAT_MASTER"),
     ("SELECT COUNT(*) FROM V_KPI_ATTENDANCE", 816, "SELECT COUNT(*) FROM CORE.ATTENDANCE_LOG j " + IN_SCOPE.format(c="j.persona_code")),
     ("SELECT SUM(present_days + absent_days + leave_days) FROM V_KPI_ATTENDANCE_MTD", 96,

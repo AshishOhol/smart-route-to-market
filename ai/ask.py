@@ -3,7 +3,7 @@ import json
 import logging
 import re
 
-from ai import guard, intents, intents_more, llm, rag, suggest
+from ai import fit, guard, intents, intents_more, llm, rag, suggest
 from core import db
 from engine import clock
 from engine._util import fetch_one, insert_once, next_id
@@ -245,8 +245,17 @@ def _monday_minus_one() -> str:
     return (date.fromisoformat(_monday()) - timedelta(days=1)).isoformat()
 
 
+# the roll-up views (ai/fit.py ROLLUP_VIEWS): a leader's row already holds the team, so summing their rows double counts
+ROLLUP_NOTE = ("V_KPI_SUMMARY, V_KPI_BY_REPORT, V_KPI_QUALITY, V_KPI_SALES, V_KPI_TODAY, V_KPI_DAILY and V_KPI_OPEN have a row for "
+               "every level and a leader's row already includes the team below, so never SUM, COUNT or AVG over their rows: to read "
+               "one team's total take that leader's own row (WHERE persona_code = <leader>); to total over DSRs add WHERE role = "
+               "'DSR' on V_KPI_SUMMARY, V_KPI_BY_REPORT, V_KPI_QUALITY, V_KPI_SALES and V_KPI_TODAY (V_KPI_DAILY has no role column: "
+               "sum V_DSR_DAY; for sales totals sum V_SALES_MTD) but NOT on V_KPI_OPEN, because a leader's own tasks and plans sit "
+               "in no DSR row. ")
+
+
 def _sql_prompt(question: str, viewer: str, problem=None) -> str:
-    text = (f"{SCHEMA}\n\nToday is {clock.today()} (demo date). The asker is {viewer}. 'December' means "
+    text =(f"{SCHEMA}\n\nToday is {clock.today()} (demo date). The asker is {viewer}. 'December' means "
             "2026-12-01 to today. Write ONE read-only SELECT (ANSI SQL, DuckDB compatible) that answers the question. "
             "When the question asks for a percentage, return it as a whole number: ROUND(fraction * 100). Never divide by a column or expression that can be 0: write x * 1.0 / NULLIF(y, 0), and prefer the ready columns (completion_pct, invalid_pct, target_met) over your own division. Do not add a schema prefix, do not filter by viewer (it is done for you), no comments. "
             "'This week' means Monday of the demo week, " + _monday() + " to the demo day. 'Last week' means the 7 days before that Monday (" + _last_monday() + " to " + _monday_minus_one() + "). A cluster is a CH, a region or regional manager is an RSM, an area manager is an ASM. When several people tie for a top or bottom place, show every tied person, not an arbitrary few. A DSR 'missed the target' or "
@@ -261,6 +270,7 @@ def _sql_prompt(question: str, viewer: str, problem=None) -> str:
             "'Missed outlets' or 'missed visits' means planned minus genuine: SUM(planned - genuine_visits) from V_DSR_DAY where "
             "is_working_day is true and plan_date is before today (completed days only); group by V_DSR_DAY.beat_code joined to "
             "V_KPI_AREA (area) for an area breakdown. Closed outlets are not missed outlets. "
+            + ROLLUP_NOTE +
             "Give every output column a short alias in plain words (for example AS market_days), never an unnamed expression. "
             "Return only the SQL, no explanation.\n\n"
             f"Question: {question}")
@@ -419,14 +429,14 @@ def _run(scoped: str, params: list) -> list:
     return _table(df)
 
 
-def _data_answer(viewer: str, question: str) -> dict:
-    """One LLM call writes the SQL; the answer text is a template over the result rows.
+NOT_RELIABLE = ("I could not answer this reliably: the query the AI wrote did not fit the question, even after one correction, "
+                "so no figure is shown. Try rephrasing the question, or pick one of these:")
 
-    If the database rejects the query, the model is asked once more with the error message. Every failed query
-    (rejected by the validator or by the database) is logged to CHAT_LOG with question, SQL and error.
-    """
-    problem = None
-    for attempt in (1, 2):
+
+def _model_rows(viewer: str, question: str, problem=None, attempts: int = 2) -> tuple:
+    """Model SQL, validated, scoped and run: (clean_sql, scoped_sql, rows). A database error is sent back to the model
+    while attempts remain; every failed query is logged to CHAT_LOG."""
+    for attempt in range(1, attempts + 1):
         trace = []
         try:
             clean, scoped, params = generate_sql(question, viewer, problem, trace)
@@ -434,15 +444,49 @@ def _data_answer(viewer: str, question: str) -> dict:
             for raw, reason in trace:
                 _log(viewer, question, {"sql": raw[:2000]}, "Error", reason)
         try:
-            rows = _run(scoped, params)
+            return clean, scoped, _run(scoped, params)
         except QueryFailed as err:
             err.sql = shown_sql(scoped, viewer)
-            if attempt == 2:
+            if attempt == attempts:
                 raise
             _log(viewer, question, {"sql": err.sql}, "Error", err.detail)
             problem = f"the database said: {err.detail}"
-            continue
-        return {"answer": answer_from_rows(rows), "table": rows, "sql": shown_sql(scoped, viewer), "source": "sql"}
+
+
+def _fit_verdict(verdict, retried: bool) -> dict:
+    """The ai/fit.py verdict as plain data for the answer dict (a pass never raises the tier above 'model')."""
+    return {"ok": verdict.ok, "problems": list(verdict.problems), "topics": list(verdict.topics), "retried": retried}
+
+
+def _not_reliable(viewer: str, question: str, verdict) -> dict:
+    """The repaired query still fails the fit check: say so, with suggestions; no table, no SQL, no figure."""
+    return {"answer": NOT_RELIABLE, "table": [], "sql": None, "source": None, "tier": "model",
+            "fit": _fit_verdict(verdict, True), "suggestions": suggest.suggest(question, _role_of(viewer), viewer)}
+
+
+def _data_answer(viewer: str, question: str) -> dict:
+    """One LLM call writes the SQL; the answer text is a template over the result rows.
+
+    If the database rejects the query, the model is asked once more with the error message. The result then goes through
+    the fit check (ai/fit.py): a flagged query is sent back ONCE with the fit message; if the repair is still flagged the
+    answer is the honest NOT_RELIABLE text and the flagged figure is never shown. Every failed or flagged query is logged
+    to CHAT_LOG with question, SQL and error.
+    """
+    clean, scoped, rows = _model_rows(viewer, question)
+    verdict = fit.check_result(question, clean, rows)
+    if verdict.ok:
+        return {"answer": answer_from_rows(rows), "table": rows, "sql": shown_sql(scoped, viewer), "source": "sql",
+                "tier": "model", "fit": _fit_verdict(verdict, False)}
+    _log(viewer, question, {"sql": shown_sql(scoped, viewer)}, "Error", "FitCheck: " + " ".join(verdict.problems))
+    problem = f"it does not fit the question ({' '.join(verdict.problems)}) The rejected query was: {clean}"
+    clean, scoped, rows = _model_rows(viewer, question, problem, attempts=1)
+    verdict = fit.check_result(question, clean, rows)
+    if not verdict.ok:
+        _log(viewer, question, {"sql": shown_sql(scoped, viewer)}, "Error", "FitCheck after retry: " + " ".join(verdict.problems))
+        log.warning("ai_ask %s: the repaired query still fails the fit check: %s", viewer, verdict.problems)
+        return _not_reliable(viewer, question, verdict)
+    return {"answer": answer_from_rows(rows), "table": rows, "sql": shown_sql(scoped, viewer), "source": "sql",
+            "tier": "model", "fit": _fit_verdict(verdict, True)}
 
 
 def _rule_answer(question: str) -> dict:
@@ -532,12 +576,18 @@ def _cached(viewer: str, question: str):
     if row["source"] != "sql" or inner is None:
         return None
     try:
-        scoped, params = scope_sql(validate_sql(inner), viewer)
+        clean = validate_sql(inner)
+        scoped, params = scope_sql(clean, viewer)
         rows = _run(scoped, params)
     except (SqlRejected, AIError) as err:
         log.warning("Cached query not reused: %s", err)
         return None
-    return {"answer": answer_from_rows(rows), "table": rows, "sql": shown_sql(scoped, viewer), "source": "sql"}
+    verdict = fit.check_result(question, clean, rows)      # an answer logged before the fit check existed is not replayed
+    if not verdict.ok:
+        log.warning("Cached query not reused: the fit check flags it: %s", verdict.problems)
+        return None
+    return {"answer": answer_from_rows(rows), "table": rows, "sql": shown_sql(scoped, viewer), "source": "sql",
+            "tier": "model", "fit": _fit_verdict(verdict, False)}
 
 
 # ---------------------------------------------------------------- provenance: sources and highlights (CONTRACT 3.10 A16)
@@ -584,14 +634,22 @@ def _segment(answer: str, row_id: str, fallback: bool) -> str:
     return (answer or "").strip() if fallback else ""
 
 
+def highlight_status(statuses: list) -> str:
+    """A18: 'mismatch' when a checked figure disagrees with the re-computation, 'not_verified' when the checker failed or
+    nothing was re-computed, else 'ok'."""
+    if "mismatch" in statuses:
+        return "mismatch"
+    return "ok" if statuses and all(s == "ok" for s in statuses) else "not_verified"
+
+
 def _highlights(answer: str, rows: list, cells: list, source_id: str, keys) -> list:
-    """One highlight per table row that has checked cells and a part of the answer that names it. Cells that did not
-    match are left out."""
-    by_row = {}
+    """One highlight per table row that has checked cells and a part of the answer that names it. A18: a cell that did not
+    match is kept and its highlight carries status 'mismatch' (it was left out before)."""
+    by_row, statuses = {}, {}
     for c in cells:
-        if c["status"] != "mismatch":
-            by_row.setdefault(c["row"], []).append({"row": c["row"], "col": c["col"],
-                                                     "verified": "not_verified" if c["status"] == "error" else c["kind"]})
+        by_row.setdefault(c["row"], []).append({"row": c["row"], "col": c["col"],
+                                                 "verified": "not_verified" if c["status"] == "error" else c["kind"]})
+        statuses.setdefault(c["row"], []).append(c["status"])
     out = []
     for row in rows:
         if len(out) >= SOURCE_ROWS:
@@ -602,7 +660,8 @@ def _highlights(answer: str, rows: list, cells: list, source_id: str, keys) -> l
         if row_id in by_row:
             text = _segment(answer, str(row_id).split("|")[0], len(rows) == 1)
             if text:
-                out.append({"text": text, "source_id": source_id, "cells": by_row[row_id]})
+                out.append({"text": text, "source_id": source_id, "cells": by_row[row_id],
+                            "status": highlight_status(statuses[row_id])})
     return out
 
 
@@ -683,6 +742,10 @@ def with_provenance(viewer: str, question: str, result: dict) -> dict:
             result["sources"] = [_guide_source(result)]
     except Exception as err:            # provenance is extra information: log it, never lose the answer
         log.warning("ai_ask provenance for '%s' failed: %s: %s", src, type(err).__name__, err)
+    tiers = {s["id"]: s.get("tier") for s in result["sources"]}
+    for mark in result["highlights"]:   # A18: model SQL is never reconciled, so its highlights (none today) are not verified
+        if tiers.get(mark.get("source_id")) == "model" or "status" not in mark:
+            mark["status"] = "not_verified"
     return result
 
 
