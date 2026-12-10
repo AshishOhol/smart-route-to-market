@@ -6,6 +6,9 @@ A visit is genuine only when all four conditions are true: the check-in is withi
 ## Invalid visit
 An invalid visit is a visit that is not genuine because it failed at least one of the genuine-visit conditions. Visit quality reports split invalid visits into three causes: outside the geo-fence (more than 100 m from the outlet, see geofence.md), too short (under 3 minutes) and mock GPS. A visit with no outcome recorded is also not genuine. Two or more invalid visits by a DSR in one day is an escalation trigger (rule R5).
 
+## Late start
+A late start is a present working day on which a DSR or TSE started the day after the cut-off time of 10:30. The cut-off is stored in CONFIG_THRESHOLD as LATE_START_AFTER. Leave and absent days are never late starts.
+
 ## Mock GPS
 Mock GPS means the location of the check-in was faked. The check-in records a mock-GPS flag. A visit with mock GPS is flagged at once and is not genuine.
 

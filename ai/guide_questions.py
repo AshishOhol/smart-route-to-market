@@ -19,6 +19,9 @@ GUIDE_QUESTIONS = {
             "what should be done before I close the day",
             "can I add a note or comment about an outlet visit",
             "is there a place to type remarks or notes for a visit",
+            "how do I start the working day and begin my visits",
+            "what is the first thing I do in the morning",
+            "how do I get going on my beat",
         ],
     },
     "guide-check-in.md": {
@@ -28,6 +31,11 @@ GUIDE_QUESTIONS = {
             "which button records that I am at the outlet",
         ],
         "genuine": ["what makes the app reject a visit", "what makes a visit valid"],
+        "forget to check out": [
+            "what if a visit is left open",
+            "I did not press check out after a visit",
+            "what happens to a visit I never closed",
+        ],
     },
     "guide-nudges-and-bell.md": {
         "How to send a nudge": [
@@ -52,6 +60,11 @@ GUIDE_QUESTIONS = {
         ],
         "How to reply": ["how do I answer or respond to an escalation"],
         "reaches you": ["how do escalations get to me", "where do I find the escalations about my people"],
+        "resolved": [
+            "when is an escalation closed",
+            "how does an escalation get cleared",
+            "what happens after the cause of an escalation is fixed",
+        ],
     },
     "guide-dashboard.md": {
         "What the labels mean": [
@@ -74,6 +87,7 @@ GUIDE_QUESTIONS = {
             "who is allowed to see which numbers",
             "which people can I see",
         ],
+        "Colours": ["what does a colour in the team table mean", "why is the team table not coloured"],
     },
     "guide-tasks.md": {
         "How to assign a task": ["how do I give work to a person below me", "how do I set a due time for someone"],
@@ -104,9 +118,21 @@ GUIDE_QUESTIONS = {
             "why can I not check in because of my plan",
         ],
         "re-plan": ["how does the evening re-plan work", "how do missed outlets get carried to the next day"],
+        "How to approve": [
+            "how do I approve or accept a plan from my DSR",
+            "where do I sign off a pending plan",
+            "how do I approve a changed beat for tomorrow",
+            "how do I send a plan back",
+        ],
+        "Who can change": [
+            "can I edit my beat once it is approved",
+            "how do I modify an approved plan or route",
+            "can a DSR alter the outlets in a plan",
+        ],
     },
     "guide-checklist.md": {
         "Where to see": ["where do I see what is left to do today"],
         "Statuses": ["what do the checklist statuses mean"],
+        "Colours": ["what does a red item mean", "why is an item shown in red", "what do the badge colours mean"],
     },
 }

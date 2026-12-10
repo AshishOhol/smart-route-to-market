@@ -419,12 +419,29 @@ def windowed(question: str, viewer: str):
 
 # ---------------------------------------------------------------- honest no-data replies
 OUT_OF_SCOPE = ("That is outside what I can help with. I answer questions about your team's numbers and about how the app works.")
+# A17: clearly off-topic subjects (sports, films, politics, stocks, recipes, celebrities, general knowledge), refused with no
+# model call. Narrow on purpose: no word the app itself uses ("stock", "share", "score", "match", "team") is in this list.
+OFF_TOPIC = (r"\b(cricket|football|soccer|tennis|hockey|badminton|ipl|olympics?|world cup|fifa|formula one)\b|"
+             r"\b(movies?|films?|bollywood|hollywood|netflix|actors?|actress(es)?|celebrit(y|ies)|film stars?)\b|"
+             r"\b(politics|political|elections?|prime minister|president|parliament|politicians?)\b|"
+             r"\b(stock market|share prices?|sensex|nifty|bitcoin|crypto\w*|mutual funds?)\b|"
+             r"\b(recipes?|cooking)\b|\bcapital (city )?of\b|\bwho (invented|discovered)\b")
+# A17: nudges and their replies are not in any view the questions can read: an honest reply, never a guessed figure
+NUDGE_REPLIES = (r"^(how many|which|who|list|show|count)\b.{0,40}\bnudges?\b.{0,40}\b(not|never|un|n'?t)[- ]?(been )?"
+                 r"(answered|acknowledged|read|replied|seen)\b|"
+                 r"^(how many|which|who|list|show|count)\b.{0,40}\b(unanswered|unread|unacknowledged|ignored)\b.{0,15}\bnudges?\b|"
+                 r"^(how many|which|who|list|show|count)\b.{0,40}\b(not|never|n'?t)[- ]?(answered|acknowledged|read|replied|"
+                 r"responded)\b.{0,25}\bnudges?\b")
+NO_NUDGE_DATA = ("Nudges and their replies are not in the data I can query, so I can't count them here. Your bell and the "
+                 "Messages page show them, and a nudge unread for 24 hours is escalated one level up automatically.")
 
 NO_DATA = (
     (r"\b(jokes?|funny|riddles?|poems?|songs?|limericks?)\b|\b(weather|temperature|raining|sunny)\b|"
      r"\bwho are you\b|\bwhat('?s| is) your name\b|\bhow are you\b|"
      r"^(hi|hello|hey|hiya|thanks|thank you|thx|ok|okay|bye|good (morning|afternoon|evening))( there)?[ !.]*$",
      OUT_OF_SCOPE),
+    (OFF_TOPIC, OUT_OF_SCOPE),
+    (NUDGE_REPLIES, NO_NUDGE_DATA),
     (r"\b(will|would|going to|gonna)\b.{0,30}\b(sell|sales|visit|visits|score|earn|achieve|reach|hit|make)\b.{0,40}\b(next|tomorrow|coming|following|future|later)\b|"
      r"\b(next|coming|following) (week|month|quarter|year)\b.{0,30}\b(forecast|predict\w*|projection|expected|estimate\w*)\b|\b(forecast|predict\w*|projections?)\b",
      "The app has no forecast. It has the figures up to the demo date: this month so far against target, and the daily history."),
@@ -541,7 +558,8 @@ EXTRA = (
     ("oldest_escalation", (r"(oldest|longest|stuck|stale|longest[- ]waiting) (open |pending )?escalations?", r"escalations?.{0,25}(oldest|longest|stuck|waiting longest)"),
      oldest_escalation, False, "the escalation waiting longest"),
     ("invalid_by_reason", (r"\bmock\b", r"(outside|beyond|out of) (the )?geo-?fence", r"too short", r"short visits?",
-                          r"\binvalid\b.{0,25}\b(by|per) (reason|cause|type|kind)\b", r"\b(reasons?|causes?) (for|of|behind) (the )?invalid\b"),
+                          r"\binvalid\b.{0,25}\b(by|per) (reason|cause|type|kind)\b", r"\b(reasons?|causes?) (for|of|behind) (the )?invalid\b",
+                          r"(\b(not|non|never)|n'?t)[- ]?genuine\b"),          # A17: "not genuine" is "invalid"
      invalid_by_reason, False,
      "invalid visits by reason"),
     ("invalid_ranking", (r"\b(most|highest|worst|top|lowest|least|fewest|best)\b.{0,15}\binvalid\b", r"\binvalid (rate|percent|%|share|ratio)\b",

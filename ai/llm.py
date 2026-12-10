@@ -32,10 +32,18 @@ DEFAULT_MODELS = {"groq": "llama-3.3-70b-versatile", "gemini": "gemini-3.5-flash
 # 'minimal' is accepted by gemini-3.5-flash-lite, 3.6-flash, 3.1-flash-lite; NOT by gemini-3.8-flash or Gemini 4
 # (set [gemini] thinking_level = "" to omit it for those).
 DEFAULT_THINKING = "minimal"
+# Question path only (ai.ask.ai_ask, A17): the local model first with a 45 s request cap, then Gemini with 20 s.
+# The summary and Polish paths keep their own settings.
+QUESTION_ORDER = ["ollama", "gemini"]
+QUESTION_SLICES = {"ollama": 45, "gemini": 20}
 
 LAST_PROVIDER = {"name": None}
 _SLICES = contextvars.ContextVar("llm_time_slices", default=None)   # {provider: seconds}, set only by time_slices()
 _ORDER = contextvars.ContextVar("llm_provider_order", default=None)  # [provider, ...], set only by provider_order()
+
+
+class LLMUnavailable(AIError):
+    """Every configured provider failed (or none is configured); the message names no model text."""
 
 
 class ProviderError(Exception):
@@ -145,6 +153,13 @@ def provider_order(names: list):
         yield
     finally:
         _ORDER.reset(token)
+
+
+@contextmanager
+def question_path():
+    """Inside this block (this thread only): the question-path provider order and time slices."""
+    with provider_order(QUESTION_ORDER), time_slices(QUESTION_SLICES):
+        yield
 
 
 @contextmanager
@@ -270,10 +285,10 @@ def _try(provider: str, prompt: str, system) -> str:
 
 
 def complete(prompt: str, system=None) -> str:
-    """Return the model's text. Raises AIError when no provider is configured or all of them fail."""
+    """Return the model's text. Raises LLMUnavailable (an AIError) when no provider is configured or all of them fail."""
     providers = chain()
     if not providers:
-        raise AIError("No AI provider is configured. In secrets.toml add an api_key under [groq] or [gemini], "
+        raise LLMUnavailable("No AI provider is configured. In secrets.toml add an api_key under [groq] or [gemini], "
                        "a host under [ollama], or set DB_MODE = \"snowflake\" to use cortex.")
     errors = []
     for provider in providers:
@@ -284,8 +299,8 @@ def complete(prompt: str, system=None) -> str:
         except ProviderError as err:
             errors.append(err)
     if any(e.status == 429 for e in errors):
-        raise AIError(QUOTA_MESSAGE)
-    raise AIError("The AI service is unavailable (" + "; ".join(str(e) for e in errors) + ").")
+        raise LLMUnavailable(QUOTA_MESSAGE)
+    raise LLMUnavailable("The AI service is unavailable (" + "; ".join(str(e) for e in errors) + ").")
 
 
 def provider_name() -> str:

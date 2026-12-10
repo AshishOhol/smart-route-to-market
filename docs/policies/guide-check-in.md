@@ -9,3 +9,6 @@ A visit is genuine only when the distance from the outlet is at most 100 m, the 
 
 ## When you cannot check in
 The buttons are disabled when the plan is Pending approval, when the day is closed, or when you already have an open visit: check out first.
+
+## If you forget to check out
+A visit stays open until you press Check out, even overnight. While it is open you cannot check in at another outlet or close the day: the app says "Check out of your open visit first". If it is still open when the 19:00 job runs, the job closes it as an invalid visit (outcome not recorded): it does not count toward the target, the outlet is Missed and its checklist item is Flagged.

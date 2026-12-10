@@ -255,6 +255,9 @@ def _sql_prompt(question: str, viewer: str, problem=None) -> str:
             "V_KPI_BY_REPORT. If the question is not about the team's numbers in these views, answer with exactly NOT_DATA. "
             "'My team', 'my people' and 'under me' mean EVERYONE in V_SCOPE for the asker at every level (not only the direct reports), "
             "without the asker's own row unless asked. "
+            + (f"The asker is a DSR: 'my visits', 'my outlets' and 'my days' mean the asker's own rows, WHERE persona_code = "
+               f"'{viewer}' (for example in V_VISIT_QUALITY or V_DSR_DAY), never rows WHERE reports_to = '{viewer}'. "
+               if viewer.startswith("DS") else "") +
             "'Missed outlets' or 'missed visits' means planned minus genuine: SUM(planned - genuine_visits) from V_DSR_DAY where "
             "is_working_day is true and plan_date is before today (completed days only); group by V_DSR_DAY.beat_code joined to "
             "V_KPI_AREA (area) for an area breakdown. Closed outlets are not missed outlets. "
@@ -348,11 +351,16 @@ def _people_text(rows: list):
     return None if guard.unknown_numbers(text, guard.numbers_in(rows) + [n, k]) else text
 
 
+NO_ROWS = "No data was found for that question."
+
+
 def answer_from_rows(rows: list) -> str:
-    """Answer sentence from a template (no LLM call). The number guard checks it against the rows."""
+    """Answer sentence from a template (no LLM call). The number guard checks it against the rows.
+
+    No rows, or rows with no value at all (an aggregate over nothing gives one all-NULL row), say so plainly."""
     n = len(rows)
-    if not rows:
-        return "No data was found for that question."
+    if not rows or all(v is None for r in rows for v in r.values()):
+        return NO_ROWS
     people = _people_text(rows)
     if people:
         return people
@@ -706,21 +714,29 @@ def ai_ask(viewer_code: str, question: str) -> dict:
     if fetch_one("SELECT 1 AS ok FROM CORE.HIERARCHY_MASTER WHERE persona_code = ?", [viewer_code]) is None:
         raise NotFound(f"Unknown person {viewer_code}")
     question = question.strip()[:500]
-    try:
-        result = _known(viewer_code, question) or _cached(viewer_code, question)      # a vetted answer beats an old cached one
-    except AIError as err:
-        _log(viewer_code, question, {"sql": getattr(err, "sql", None)}, "Error", getattr(err, "detail", "") or err.message)
-        err.suggestions = suggest.suggest(question, _role_of(viewer_code), viewer_code)
-        raise
-    if result is None:
+    with llm.question_path():                      # A17: every model call of a question has the question-path time slices
         try:
-            result = _route_answer(viewer_code, intents_more.fix_typos(question))
+            result = _known(viewer_code, question) or _cached(viewer_code, question)  # a vetted answer beats an old cached one
+            if result is None:
+                result = _route_answer(viewer_code, intents_more.fix_typos(question))
+        except llm.LLMUnavailable as err:          # no model answered in time: an honest reply, no model text
+            _log(viewer_code, question, {"sql": getattr(err, "sql", None)}, "Error", err.message)
+            return with_provenance(viewer_code, question, _could_not_answer(viewer_code, question))
         except AIError as err:
             _log(viewer_code, question, {"sql": getattr(err, "sql", None)}, "Error", getattr(err, "detail", "") or err.message)
             err.suggestions = suggest.suggest(question, _role_of(viewer_code), viewer_code)
             raise
     _log(viewer_code, question, result, "OK")
     return with_provenance(viewer_code, question, result)
+
+
+COULD_NOT_ANSWER = "I could not answer this: the AI model did not reply in time. Try again, or pick one of these:"
+
+
+def _could_not_answer(viewer: str, question: str) -> dict:
+    """Every model failed or timed out on the question path: say so, with suggestions; no source, no model text."""
+    return {"answer": COULD_NOT_ANSWER, "table": [], "sql": None, "source": None,
+            "suggestions": suggest.suggest(question, _role_of(viewer), viewer)}
 
 
 def _answer(viewer: str, question: str) -> dict:
@@ -730,7 +746,8 @@ def _answer(viewer: str, question: str) -> dict:
 
 HELP = re.compile(r"^(how (do|does|can|should|to)\b|where (do|can|is|are|will|would)\b|what (does|do|is|are) (the |a |an )?.{0,40}"
                   r"(page|tab|button|bell|card|label|column|section|badge|status|screen|mean|show|do|for)\b|which (page|tab|button)\b|"
-                  r"what happens (when|if) i (press|click|tap)|who (can|could) see\b)", re.I)
+                  r"what happens (when|if) i (press|click|tap)|who (can|could) see\b|"
+                  r"what (happens )?if i (never|forget|forgot|don'?t|do not|didn'?t|did not|miss)\b|what if i\b|why (is|are|does|do)\b.{0,50}\b(red|green|blue|orange|amber|gr[ae]y|violet|colou?r(ed|s)?)\b)", re.I)
 # "how is X worked out / calculated": how a figure is made, which the dashboard guide explains (never a number from an intent)
 FORMULA = re.compile(r"^(how|what) (is|are|does|do)\b.{0,50}\b(worked out|calculated|computed|measured|derived|determined|works out)\b", re.I)
 # "how do I / what do I do if ...": the asker wants the app step, so a guide hit wins a tie with a rule-book hit
@@ -780,11 +797,30 @@ def _guide_answer(question: str):
             return None
     elif not (app and _guide_beats_rules(q, tie_wins=tie)):
         return None
-    res = rag.answer(q, only="guide-")
+    res = rag.answer(q, only="guide-", combine=False)           # A17: one guide section, never a model call
     if res["source"] is None and floor is not None:
-        res = rag.answer(q, only="guide-", floor=floor)
+        res = rag.answer(q, only="guide-", floor=floor, combine=False)
     if res["source"] is None:
         return None
+    return {"answer": res["answer"], "table": [], "sql": None, "source": res["source"]}
+
+
+DEFINITION = re.compile(intents.DEFINITION, re.I)
+# the framing words of a definition question; the rest is the subject that is looked up ("an invalid visit")
+DEFINITION_FRAME = re.compile(r"\b(what|which|is|are|does|do|counts?|counted|qualif\w*|classed|treated|as|definitions?|define|"
+                              r"meaning|meant|mean|by|of)\b", re.I)
+
+
+def _definition_answer(viewer: str, question: str) -> dict:
+    """'What is the cut-off for X', 'what counts as X', 'what does X mean': the glossary or rule book, else the app guide,
+    else the no-answer text. Never a data intent and never the SQL writer: a definition states no team figure.
+    The subject alone is looked up, so framing words ("qualifies", "definition") do not dilute the match."""
+    subject = " ".join(DEFINITION_FRAME.sub(" ", question).split()) or question
+    res = rag.answer(subject)
+    if res["source"] is None:
+        res = rag.answer(subject, only="guide-", combine=False)
+    if res["source"] is None:
+        return _no_answer(viewer, question)
     return {"answer": res["answer"], "table": [], "sql": None, "source": res["source"]}
 
 
@@ -797,7 +833,9 @@ def _known(viewer: str, question: str):
     guide = _guide_answer(question)
     if guide is not None:
         return guide
-    window = None if intents.future_leave(question) else intents_more.windowed(question, viewer)
+    if DEFINITION.search(" ".join(question.lower().split())):
+        return _definition_answer(viewer, question)
+    window =None if intents.future_leave(question) else intents_more.windowed(question, viewer)
     if window is not None:
         return window
     if intents.future_leave(question):
