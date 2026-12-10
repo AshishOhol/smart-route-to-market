@@ -486,3 +486,17 @@ Built (items 2, 1, 5, 3 plus one guide line):
 Tests: `tests/test_a15.py` (26). Changed existing tests: `tests/test_a10b.py` (allowed outlet-words set: the V_KPI_OUTLETS columns are gone from SCHEMA), `tests/test_a12.py` (V_KPI_OUTLETS dropped from NEW_VIEWS: no longer allowed in text-to-SQL), `tests/test_a8b.py` (ask.VIEWS equality list, same reason).
 Run: `.venv/Scripts/python.exe -m pytest -q`.
 Left: items 4, 6 (rest), 7. Gap: "can I add a note about a visit" (broad shape) is not routed to the guide when a rule-book chunk ties; "where can I type a note for a visit" is.
+
+## Docs (Lane B, 2026-12-10): KPI calculations and data model
+Built (docs only, no code changed):
+- **`docs/kpi_calculations.md` (new):** the shared rules (genuine visit, working day, 66% daily target = CEIL(0.66 x planned), completed day from 19:00, month to date, V_SCOPE); every config value with where it is set and read; a catalogue of 28 KPIs (K1-K28) and 6 graphs (C1-C6), each with definition, formula, source view and base tables, config and validating tests; one table per persona (DSR, TSE, ASM, RSM, CH, GT) mapping every Dashboard card and graph to a KPI; every AI summary figure; 14 inconsistencies (I1-I14) and 7 unknowns (U1-U7). Every line is tagged VERIFIED (file:line) or UNKNOWN.
+- **`docs/data_model.md` (finished):** corrected the AI view count (17 in `ai/ask.py:12-14`; V_KPI_OUTLETS read only by the `outlet_counts` intent); new 2.6 foreign keys declared (none), 2.7 every join that exists only inside a view, with its line, and the links no view uses, 2.8 the hierarchy (roles, reports_to, shortcut columns, V_SCOPE sizes, score roll-up); evidence labels mapped to VERIFIED / UNKNOWN; two more unknowns.
+How to check: read the two files; the tests they cite pass. `pytest -q` on test_views, test_a8, test_a8b, test_dashboard, test_a10, test_b_ai_charts, test_a12, test_visits: 585 passed (run with the sibling `srtm_poc/.venv`, Python 3.14, because this folder has no `.venv`).
+Left (decisions needed, see kpi_calculations.md section 6):
+- `MIN_MARKET_DAY_PCT` (TSE: market days on >= 66% of working days) is read by no code; the market-days card has no pass/fail.
+- Three definitions of "pending plans" and two of "open escalations" (AI summary vs Dashboard).
+- Daily charts use `KPI_SCORE_TARGET_PCT`, not `DSR_MIN_COMPLETION_PCT` (both 0.66 today).
+- `outcome not recorded` invalid visits fall in no reason column; TSE own invalid visits are on no card; "Team checklist" counts everyone below, not only DSRs.
+- `ai/summary.py` allows ASM but the AI page does not.
+- CONTRACT.md lines 272 and 608 disagree with the code on the AI views (3 / 18 vs 17).
+- `DATEDIFF('minute', ...)` in V_KPI_ESCALATIONS is not ANSI; untested on Snowflake.
