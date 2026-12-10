@@ -11,8 +11,8 @@ from ai import guard, llm
 from engine._util import fetch, fetch_one
 
 POLISH_BUDGET_S = 60             # outer safety cap for the whole call (a quota wait can still be long)
-POLISH_SLICES = {"ollama": 10, "gemini": 5}   # Polish only: per-request timeouts, so a slow local model falls to
-                                               # Gemini (about 3 s) and Polish stays under about 15 s
+POLISH_ORDER = ["gemini", "ollama"]           # Polish only: Gemini first (about 3 s), the local model as the backup
+POLISH_SLICES = {"gemini": 5, "ollama": 10}   # Polish only: per-request timeouts, so Polish stays under about 15 s
 MAX_GROWTH = 2.0                 # the polished text may be at most this many times as long as the original (plus 80 characters)
 log = logging.getLogger("ai.polish")
 
@@ -39,8 +39,8 @@ def _fallback(text: str, why: str) -> dict:
 
 
 def _complete(text: str) -> str:
-    """The model call with the Polish time slices (summary and questions keep the normal timeouts)."""
-    with llm.time_slices(POLISH_SLICES):
+    """The model call with the Polish order and time slices (summary and questions keep the normal ones)."""
+    with llm.provider_order(POLISH_ORDER), llm.time_slices(POLISH_SLICES):
         return llm.complete(PROMPT.format(text=text), SYSTEM)
 
 

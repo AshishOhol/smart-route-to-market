@@ -35,6 +35,7 @@ DEFAULT_THINKING = "minimal"
 
 LAST_PROVIDER = {"name": None}
 _SLICES = contextvars.ContextVar("llm_time_slices", default=None)   # {provider: seconds}, set only by time_slices()
+_ORDER = contextvars.ContextVar("llm_provider_order", default=None)  # [provider, ...], set only by provider_order()
 
 
 class ProviderError(Exception):
@@ -66,9 +67,14 @@ def configured(provider: str) -> bool:
 
 
 def chain() -> list:
-    """Providers to try, in order: the chosen LLM_MODE first, then the rest; unconfigured ones are skipped."""
+    """Providers to try, in order: the chosen LLM_MODE first, then the rest; unconfigured ones are skipped.
+
+    Inside provider_order() the listed providers come first, in that order, then the rest as usual.
+    """
     first = _mode()
     names = ([first] if first in ORDER else []) + [p for p in ORDER if p != first]
+    preferred = [p for p in (_ORDER.get() or []) if p in ORDER]
+    names = preferred + [p for p in names if p not in preferred]
     return [p for p in names if configured(p)]
 
 
@@ -129,6 +135,16 @@ def _seed(provider: str) -> int:
         return int(float(raw))
     except (TypeError, ValueError):
         raise ProviderError(f"{provider}: [{provider}] seed must be a number") from None
+
+
+@contextmanager
+def provider_order(names: list):
+    """Inside this block (this thread only), try these providers first, in this order; other calls are unchanged."""
+    token = _ORDER.set(list(names))
+    try:
+        yield
+    finally:
+        _ORDER.reset(token)
 
 
 @contextmanager
