@@ -7,10 +7,11 @@ guard still checks the fact bullets, a labelled template (facts only) is the fal
 import json
 import logging
 import re
+from itertools import groupby
 
 from ai import guard, llm
 from core import db
-from engine import clock, kpi
+from engine import clock, kpi, verify
 from engine._util import fetch, fetch_one, insert_once, next_id
 from engine.errors import AIError, NotAllowed, NotFound
 
@@ -170,24 +171,152 @@ def _quality_bullet(numbers: dict):
     return text + "."
 
 
-def fact_bullets(numbers: dict) -> list:
-    """3 to 5 deterministic bullets from the numbers; every number is the named person's own or a team number."""
-    team, out = numbers["team"], [_score_bullet(numbers)]
-    out += _lowest_bullets(numbers)
+def _c(group: str, row, metric: str, shown, frag, col=None, **ctx) -> dict:
+    """One figure used in a fact bullet: where it sits (source group, row, column), how to re-compute it, and its text."""
+    return {"group": group, "row": row, "col": col or metric, "metric": metric, "shown": shown, "frag": str(frag), "ctx": ctx}
+
+
+def _score_cells(numbers: dict, viewer) -> list:
+    team = numbers["team"]
+    if team["score_pct"] is None:
+        return []
+    cells = [_c("team", viewer, "score_pct", team["score_pct"], f"{team['score_pct']}%")]
+    if team.get("score_days") is not None:
+        frag = f"{team['score_days_met']} of {team['score_days']}"
+        cells += [_c("team", viewer, "score_days_met", team["score_days_met"], frag),
+                  _c("team", viewer, "score_days", team["score_days"], frag)]
+    if team.get("score_trend") in ("up", "down", "flat"):
+        cells.append(_c("team", viewer, "score_trend_pts", team["score_trend_pts"], team["score_trend_abs"]))
+    return cells
+
+
+def _lowest_cells(numbers: dict) -> list:
+    """Cells of the 'lowest score' bullets, in the same order and under the same conditions as _lowest_bullets."""
+    out, reports, dsrs = [], numbers["reports"], numbers["dsrs"]
+    low_report, low_dsr = _lowest(reports), _lowest(dsrs)
+    if low_report and low_report[0] not in dsrs:
+        code, e = low_report
+        out.append([_c("reports", code, "score_pct", e["score_pct"], f"{e['score_pct']}%")])
+    if low_dsr:
+        code, e = low_dsr
+        cells = [_c("dsr_score", code, "score_pct", e["score_pct"], f"{e['score_pct']}%")]
+        if e.get("score_days"):
+            frag = f"{e['score_days_met']} of {e['score_days']}"
+            cells += [_c("dsr_score", code, "score_days_met", e["score_days_met"], frag),
+                      _c("dsr_score", code, "score_days", e["score_days"], frag)]
+        out.append(cells)
+    return out
+
+
+def _quality_cells(numbers: dict, viewer) -> list:
+    team, dsrs = numbers["team"], numbers["dsrs"]
+    cells = [_c("quality_team", viewer, "invalid_visits", team["invalid_visits"], team["invalid_visits"]),
+             _c("quality_team", viewer, "visits", team["visits"], team["visits"]),
+             _c("quality_team", viewer, "invalid_pct", team["invalid_pct"], f"{team['invalid_pct']}%"),
+             _c("quality_team", viewer, "mock_gps_visits", team["mock_gps_visits"], team["mock_gps_visits"])]
+    worst = sorted((c for c, d in dsrs.items() if d.get("invalid_visits")),
+                   key=lambda c: (-(dsrs[c]["invalid_pct"] or 0), -dsrs[c]["invalid_visits"], c))
+    if worst:
+        d = dsrs[worst[0]]
+        cells += [_c("quality_dsr", worst[0], "invalid_visits", d["invalid_visits"], f"{d['invalid_visits']} of {d['visits']}"),
+                  _c("quality_dsr", worst[0], "visits", d["visits"], f"{d['invalid_visits']} of {d['visits']}"),
+                  _c("quality_dsr", worst[0], "invalid_pct", d["invalid_pct"], f"{d['invalid_pct']}%")]
+    return cells
+
+
+def fact_items(numbers: dict, viewer=None) -> list:
+    """3 to 5 (bullet text, [cells]) pairs: the fact bullets with the figures each one uses. `viewer` is the row of team figures."""
+    team, items = numbers["team"], [(_score_bullet(numbers), _score_cells(numbers, viewer))]
+    lowest = _lowest_bullets(numbers)
+    items += list(zip(lowest, _lowest_cells(numbers)))
     quality = _quality_bullet(numbers)
     if quality:
-        out.append(quality)
-    out.append(f"Open items: plans pending approval {team['plans_pending']}, open escalations {team['open_escalations']}.")
+        items.append((quality, _quality_cells(numbers, viewer)))
+    items.append((f"Open items: plans pending approval {team['plans_pending']}, open escalations {team['open_escalations']}.",
+                  [_c("open", viewer, "pending_plans", team["plans_pending"], team["plans_pending"]),
+                   _c("open", viewer, "open_escalations", team["open_escalations"], team["open_escalations"])]))
     behind = sorted(c for c, d in numbers["dsrs"].items() if "visits_today" in d)
-    if behind and len(out) < 5:
+    if behind and len(items) < 5:
         d = numbers["dsrs"][behind[0]]
         more = f" ({team['dsrs_behind_pace']} DSRs in all)" if len(behind) > 1 else ""
-        out.append(f"{_who(behind[0], d)} is behind the usual pace today: {d['visits_today']} visits against about "
-                   f"{d['expected_visits_today']} expected{more}.")
-    return out[:5]
+        cells = [_c("pace", behind[0], "genuine_today", d["visits_today"], d["visits_today"]),
+                 _c("pace", behind[0], "expected_genuine", d["expected_visits_today"], d["expected_visits_today"])]
+        if more:
+            cells.append(_c("pace_team", viewer, "dsrs_behind_pace", team["dsrs_behind_pace"], f"{team['dsrs_behind_pace']} DSRs"))
+        items.append((f"{_who(behind[0], d)} is behind the usual pace today: {d['visits_today']} visits against about "
+                      f"{d['expected_visits_today']} expected{more}.", cells))
+    return items[:5]
+
+
+def fact_bullets(numbers: dict) -> list:
+    """3 to 5 deterministic bullets from the numbers; every number is the named person's own or a team number."""
+    return [text for text, _cells in fact_items(numbers)]
 
 
 fallback_bullets = fact_bullets      # the labelled template summary is the fact bullets alone
+
+
+# ---------------------------------------------------------------- provenance: sources and pointers (CONTRACT 3.10 A16)
+GROUPS = {   # group -> (view the figure comes from, one plain sentence)
+    "team": ("V_KPI_SUMMARY", "Your team's score: days at target on completed working days, an average of the scores directly under you; the trend is the change since the previous completed day."),
+    "reports": ("V_KPI_BY_REPORT", "Score of the person directly under you with the lowest score (same definition as the team score)."),
+    "dsr_score": ("V_KPI_SUMMARY", "Score of the DSR with the lowest score: completed working days with genuine visits of at least the daily target share of the plan."),
+    "quality_team": ("V_KPI_QUALITY", "Visits this month by the DSRs in your team, how many were invalid (outside 100 m, under 3 minutes or mock GPS) and how many used mock GPS."),
+    "quality_dsr": ("V_KPI_QUALITY", "Visits this month of the DSR with the highest share of invalid visits."),
+    "open": ("V_KPI_OPEN", "Plans waiting for approval and escalations still open, for your whole team now."),
+    "pace": ("V_DSR_DAY", "Genuine visits so far today against the number expected by now (target share of the day's plan, spread over the working window)."),
+    "pace_team": ("V_DSR_DAY", "DSRs in your team who are behind the usual pace now."),
+}
+SOURCE_ROWS = 6
+
+
+def _verified_label(result: dict) -> str:
+    return "not_verified" if result["status"] == "error" else result["kind"]
+
+
+def _build_source(number: int, group: str, entries: list) -> dict:
+    """One source dict from the (cell, result) pairs of a group. Tier certified only when every figure was re-computed."""
+    view, logic = GROUPS[group]
+    results = [r for _c, r in entries]
+    label = verify.reconciled_label(results)
+    rows = {}
+    for cell, _r in entries:
+        rows.setdefault(cell["row"], {"persona_code": cell["row"]})[cell["col"]] = cell["shown"]
+    columns = ["persona_code"] + list(dict.fromkeys(c["col"] for c, _r in entries))
+    return {"id": f"S{number}", "tier": "certified" if label in (verify.INDEPENDENT, verify.REDERIVED) else "rule",
+            "path": "rule", "view": view, "base_tables": verify.view_tables(view), "logic": logic, "sql": None,
+            "guide_file": None, "checked": True, "reconciled": label, "columns": columns, "row_key": "persona_code",
+            "rows": list(rows.values())[:SOURCE_ROWS]}
+
+
+def provenance(viewer: str, items: list) -> tuple:
+    """(sources, pointers) for the fact bullets. Every figure goes through engine/verify.py.
+
+    A figure the checker disagrees with is logged and its pointer withheld; a checker that itself fails shows the pointer as
+    'not_verified' and is logged. Never raises: the summary must not depend on the checker working.
+    """
+    try:
+        facts = verify.Facts()
+    except Exception as err:                       # the whole checker is down: every pointer says not verified
+        log.warning("AI summary for %s: the checker could not start: %s: %s", viewer, type(err).__name__, err)
+        facts = None
+    numbered, entries, pointers = {}, {}, []
+    for bullet, (_text, cells) in enumerate(items):
+        for (frag, _grp), group in groupby(cells, key=lambda c: (c["frag"], c["group"])):
+            checked = []
+            for cell in group:
+                res = (verify.check(facts, cell["row"], cell["metric"], cell["shown"], **cell["ctx"]) if facts else
+                       {"status": "error", "kind": verify.METRICS[cell["metric"]][0], "expected": None})
+                checked.append((cell, res))
+                entries.setdefault(cell["group"], []).append((cell, res))
+                numbered.setdefault(cell["group"], len(numbered) + 1)
+            if any(r["status"] == "mismatch" for _c2, r in checked):
+                log.warning("AI summary for %s: pointer '%s' on bullet %d withheld (mismatch)", viewer, frag, bullet)
+                continue
+            pointers.append({"bullet": bullet, "text": frag, "source_id": f"S{numbered[checked[0][0]['group']]}",
+                             "cells": [{"row": c["row"], "col": c["col"], "verified": _verified_label(r)} for c, r in checked]})
+    sources = [_build_source(numbered[g], g, entries[g]) for g in sorted(numbered, key=numbered.get)]
+    return sources, pointers
 
 
 # ---------------------------------------------------------------- action lines (model)
@@ -254,21 +383,28 @@ def _cached(viewer: str, day: str):
     if row is None:
         return None
     fallback = row["provider"] == TEMPLATE
-    return {"bullets": json.loads(row["bullets"]), "numbers": json.loads(row["numbers"]),
+    numbers = json.loads(row["numbers"])
+    sources, pointers = numbers.pop("_sources", []), numbers.pop("_pointers", [])      # old rows have neither
+    return {"bullets": json.loads(row["bullets"]), "numbers": numbers, "sources": sources, "pointers": pointers,
             "generated_at": row["generated_at"], "cached": True, "fallback": fallback,
             "notice": FALLBACK_NOTICE if fallback else None}
 
 
-def _store(viewer: str, day: str, bullets: list, numbers: dict, provider: str) -> dict:
-    """Replace the (viewer, day) AI_SUMMARY row (latest wins) and return the ai_summary result."""
+def _store(viewer: str, day: str, bullets: list, numbers: dict, provider: str, sources=None, pointers=None) -> dict:
+    """Replace the (viewer, day) AI_SUMMARY row (latest wins) and return the ai_summary result.
+
+    sources and pointers (CONTRACT 3.10 A16) are saved inside the numbers JSON under _sources / _pointers (no schema change).
+    """
     stamp, fallback = clock.now(), provider == TEMPLATE
+    sources, pointers = sources or [], pointers or []
+    saved = {**numbers, "_sources": sources, "_pointers": pointers}
     db.execute("DELETE FROM APP.AI_SUMMARY WHERE persona_code = ? AND summary_date = CAST(? AS DATE)", [viewer, day])
     insert_once("APP.AI_SUMMARY", {
         "summary_id": next_id("SM", "APP.AI_SUMMARY", "summary_id"), "persona_code": viewer, "summary_date": day,
-        "bullets": json.dumps(bullets), "numbers": json.dumps(numbers), "provider": provider,
+        "bullets": json.dumps(bullets), "numbers": json.dumps(saved), "provider": provider,
         "generated_at": stamp}, ["persona_code", "summary_date"])
-    return {"bullets": bullets, "numbers": numbers, "generated_at": stamp, "cached": False, "fallback": fallback,
-            "notice": FALLBACK_NOTICE if fallback else None}
+    return {"bullets": bullets, "numbers": numbers, "sources": sources, "pointers": pointers, "generated_at": stamp,
+            "cached": False, "fallback": fallback, "notice": FALLBACK_NOTICE if fallback else None}
 
 
 def _leader(viewer_code: str) -> None:
@@ -297,7 +433,8 @@ def ai_summary(viewer_code: str, refresh: bool = False) -> dict:
     if saved and not refresh:
         return saved
     numbers = compute_numbers(viewer_code)
-    facts = fact_bullets(numbers)
+    items = fact_items(numbers, viewer_code)
+    facts = [text for text, _cells in items]
     bad = guard.unknown_pairs(facts, numbers)
     if bad:                                           # our own text failed the guard: a bug, never shown
         raise AIError("The summary numbers did not pass the checks: " + "; ".join(bad))
@@ -307,5 +444,7 @@ def ai_summary(viewer_code: str, refresh: bool = False) -> dict:
         log.warning("AI summary for %s not used: %s", viewer_code, err)
         if saved and not saved["fallback"]:
             return {**saved, "notice": REFRESH_FAILED_NOTICE}
-        return _store(viewer_code, day, facts, numbers, TEMPLATE)
-    return _store(viewer_code, day, bullets, numbers, llm.provider_name())
+        sources, pointers = provenance(viewer_code, items)
+        return _store(viewer_code, day, facts, numbers, TEMPLATE, sources, pointers)
+    sources, pointers = provenance(viewer_code, items)
+    return _store(viewer_code, day, bullets, numbers, llm.provider_name(), sources, pointers)

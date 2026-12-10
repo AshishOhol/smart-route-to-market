@@ -532,6 +532,152 @@ def _cached(viewer: str, question: str):
     return {"answer": answer_from_rows(rows), "table": rows, "sql": shown_sql(scoped, viewer), "source": "sql"}
 
 
+# ---------------------------------------------------------------- provenance: sources and highlights (CONTRACT 3.10 A16)
+INTENT_VIEW = {      # fixed-rule intent -> the view its rows come from (read off the handlers in intents.py / intents_more.py)
+    **dict.fromkeys(("team_status", "headline", "my_score", "score_trend", "below_target", "worst", "best", "ranking",
+                     "at_target_count", "person", "completion", "compare"), "V_KPI_SUMMARY"),
+    **dict.fromkeys(("missed_target", "behind", "missed_outlets"), "V_DSR_DAY"),
+    **dict.fromkeys(("visits_today", "target_gap_today", "outlets_left", "present_today", "not_checked_in"), "V_KPI_TODAY"),
+    **dict.fromkeys(("absent", "leave", "late"), "V_KPI_ATTENDANCE_MTD"),
+    **dict.fromkeys(("leave_ranking", "person_fact"), "V_KPI_ATTENDANCE"),
+    **dict.fromkeys(("open_escalations", "escalations_resolved", "oldest_escalation"), "V_KPI_ESCALATION_COUNTS"),
+    **dict.fromkeys(("pending_plans", "open_tasks"), "V_KPI_OPEN"), "invalid_visits": "V_VISIT_QUALITY",
+    **dict.fromkeys(("invalid_by_reason", "invalid_ranking"), "V_KPI_QUALITY"), "market_day": "V_TSE_DAY",
+    "sales": "V_KPI_SALES", "team_size": "V_SCOPE", "outlet_counts": "V_KPI_OUTLETS", "area": "V_KPI_AREA"}
+NO_SOURCE = ("future_leave", "no_data")          # answers that state no figure of the data: no source is shown
+SOURCE_ROWS = 6
+
+
+def sql_views(sql: str) -> list:
+    """The allowed views a validated query names, in order of first use (read from its tokens, never guessed)."""
+    seen = []
+    try:
+        for kind, val in _tokens(sql):
+            if kind == "word" and val.upper() in VIEWS and val.upper() not in seen:
+                seen.append(val.upper())
+    except SqlRejected:
+        pass
+    return seen
+
+
+def _row_key(rows: list, keys=None) -> str:
+    """The column that names a row: the intent's own key, else persona_code, else the first column."""
+    if keys:
+        return "|".join(keys)
+    first = rows[0] if rows else {}
+    return "persona_code" if "persona_code" in first else (next(iter(first), None) if first else None)
+
+
+def _segment(answer: str, row_id: str, fallback: bool) -> str:
+    """The part of the answer sentence that names the row (between ';' / '. ' marks); the whole answer for a one-row table."""
+    for part in re.split(r"(?<=[.;]) ", answer or ""):
+        if re.search(rf"(?<!\w){re.escape(str(row_id))}(?!\w)", part):
+            return part.strip().rstrip(";")
+    return (answer or "").strip() if fallback else ""
+
+
+def _highlights(answer: str, rows: list, cells: list, source_id: str, keys) -> list:
+    """One highlight per table row that has checked cells and a part of the answer that names it. Cells that did not
+    match are left out."""
+    by_row = {}
+    for c in cells:
+        if c["status"] != "mismatch":
+            by_row.setdefault(c["row"], []).append({"row": c["row"], "col": c["col"],
+                                                     "verified": "not_verified" if c["status"] == "error" else c["kind"]})
+    out = []
+    for row in rows:
+        if len(out) >= SOURCE_ROWS:
+            break
+        row_id = "|".join(str(row.get(k)) for k in keys) if keys and keys != ("viewer",) else None
+        if row_id is None:
+            row_id = next(iter(by_row), None) if len(rows) == 1 else None
+        if row_id in by_row:
+            text = _segment(answer, str(row_id).split("|")[0], len(rows) == 1)
+            if text:
+                out.append({"text": text, "source_id": source_id, "cells": by_row[row_id]})
+    return out
+
+
+def _intent_source(viewer: str, question: str, result: dict):
+    """(source, highlights) of a fixed-rule intent answer; every figure of its table goes through engine/verify.py."""
+    from engine import verify
+    name, rows = result["source"].split(":", 1)[1], result.get("table") or []
+    base_name = name[: -len("_window")] if name.endswith("_window") else name
+    spec = verify.INTENT_FIGURES.get(name)
+    keys = None if spec is None else spec[0]
+    if name == "compare":
+        keys = ("measure",)
+    cells, note = [], ""
+    if rows and (spec is not None or name == "compare"):
+        try:
+            facts = verify.Facts()
+            window = None
+            if name == "missed_outlets":
+                _label, start, end = intents_more._missed_range(" ".join(question.lower().split()))
+                window = (start.isoformat(), end.isoformat())
+            cells = (verify.verify_compare(facts, rows) if name == "compare"
+                     else verify.verify_table(facts, name, rows, viewer, window))
+        except Exception as err:                    # the checker failing must not hide the answer
+            log.warning("ai_ask %s: the checker failed: %s: %s", name, type(err).__name__, err)
+            cells = [{"row": viewer, "col": "*", "status": "error", "kind": verify.REDERIVED, "shown": None}]
+    elif name in verify.UNVERIFIED:
+        note = f" Not re-computed: {verify.UNVERIFIED[name]}."
+    label = verify.reconciled_label(cells)
+    view = INTENT_VIEW.get(name) or INTENT_VIEW.get(base_name)
+    intent = next((i for i in intents.INTENTS if i.name == name), None)
+    logic = (f"Fixed rule '{name}': {intent.doc or 'a standard team question'}; same numbers as the dashboard." if intent else
+             f"Fixed rule '{name}': a standard team question answered from the team's data.") + note
+    cols = list(rows[0].keys()) if rows else []
+    source = {"id": "S1", "tier": "certified" if label in (verify.INDEPENDENT, verify.REDERIVED) else "rule", "path": "rule",
+              "view": view, "base_tables": verify.view_tables(view) if view else [], "logic": logic, "sql": None,
+              "guide_file": None, "checked": True, "reconciled": label, "columns": cols,
+              "row_key": _row_key(rows, keys), "rows": rows[:SOURCE_ROWS]}
+    marks = _highlights(result["answer"], rows, cells, "S1", keys)
+    used = {c["row"] for m in marks for c in m["cells"]}
+    picked = [r for r in rows if keys and "|".join(str(r.get(k)) for k in keys) in used][:SOURCE_ROWS]
+    if picked:
+        source["rows"] = picked
+    return source, marks
+
+
+def _sql_source(result: dict) -> dict:
+    """The source of a model-written query: scope-checked and number-checked, not re-computed (tier model)."""
+    from engine import verify
+    rows, shown = result.get("table") or [], result.get("sql") or ""
+    inner = unwrap_sql(shown) or shown
+    views = sql_views(inner)
+    tables = sorted({t for v in views for t in verify.view_tables(v)})
+    return {"id": "S1", "tier": "model", "path": "sql", "view": views[0] if views else None, "base_tables": tables,
+            "logic": "A query written by the AI model on the allowed views, limited to your team; the answer sentence is a template over its rows.",
+            "sql": inner, "guide_file": None, "checked": True, "reconciled": "none",
+            "columns": list(rows[0].keys()) if rows else [], "row_key": _row_key(rows), "rows": rows[:SOURCE_ROWS]}
+
+
+def _guide_source(result: dict) -> dict:
+    path = result["source"].split(":", 1)[1]
+    return {"id": "S1", "tier": "guide", "path": "guide", "view": None, "base_tables": [],
+            "logic": "Text of a company policy or app guide document; no figure is checked against data.", "sql": None,
+            "guide_file": path, "checked": True, "reconciled": "none", "columns": [], "row_key": None, "rows": []}
+
+
+def with_provenance(viewer: str, question: str, result: dict) -> dict:
+    """Add `sources` and `highlights` to an ai_ask result (empty lists when the answer states no figure). Never raises."""
+    result.setdefault("sources", [])
+    result.setdefault("highlights", [])
+    src = result.get("source") or ""
+    try:
+        if src.startswith("intent:") and src.split(":", 1)[1] not in NO_SOURCE:
+            source, marks = _intent_source(viewer, question, result)
+            result["sources"], result["highlights"] = [source], marks
+        elif src == "sql":
+            result["sources"] = [_sql_source(result)]
+        elif src.startswith("rag:"):
+            result["sources"] = [_guide_source(result)]
+    except Exception as err:            # provenance is extra information: log it, never lose the answer
+        log.warning("ai_ask provenance for '%s' failed: %s: %s", src, type(err).__name__, err)
+    return result
+
+
 # ---------------------------------------------------------------- public
 def _log(viewer, question, result, status, error=None) -> None:
     """Write one CHAT_LOG row (OK or Error)."""
@@ -574,7 +720,7 @@ def ai_ask(viewer_code: str, question: str) -> dict:
             err.suggestions = suggest.suggest(question, _role_of(viewer_code), viewer_code)
             raise
     _log(viewer_code, question, result, "OK")
-    return result
+    return with_provenance(viewer_code, question, result)
 
 
 def _answer(viewer: str, question: str) -> dict:
