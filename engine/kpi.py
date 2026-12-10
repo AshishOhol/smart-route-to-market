@@ -322,3 +322,38 @@ def area_rows(viewer_code: str) -> list:
         "SELECT x.persona_code, x.persona_name, x.tse_code, x.tse_name, x.beat_code, x.beat_name, x.locality, x.area, "
         "x.weekday_iso, x.weekday_name, x.planned_outlets FROM APP.V_KPI_AREA x JOIN APP.V_SCOPE s ON s.persona_code = x.persona_code "
         "WHERE s.viewer_code = ? ORDER BY x.persona_code, x.weekday_iso, x.beat_code", [viewer_code])
+
+
+# ---------------------------------------------------------------- hierarchy drill-down
+LEVEL_NAMES = {"GT": "Head of GT", "CH": "Cluster Head", "RSM": "Regional Sales Manager", "ASM": "Area Sales Manager",
+               "TSE": "Territory Sales Executive", "DSR": "DSR"}
+
+
+def _breadcrumb(viewer_code: str, person_code: str) -> list:
+    """People from the viewer down to `person_code` (both included), following reports_to upwards."""
+    path, code = [], person_code
+    while code is not None:
+        row = fetch_one("SELECT persona_code, persona_name, role, reports_to FROM CORE.HIERARCHY_MASTER WHERE persona_code = ?", [code])
+        path.append({"persona_code": row["persona_code"], "name": row["persona_name"], "role": row["role"],
+                     "level": LEVEL_NAMES[row["role"]]})
+        if code == viewer_code:
+            break
+        code = row["reports_to"]
+    return path[::-1]
+
+
+def kpi_children(viewer_code: str, person_code=None) -> list:
+    """Direct reports of `person_code` (default the viewer), one level down, worst score first (no score last).
+
+    Each row: persona_code, name, role, level, score_pct (a fraction or None), target_pct (KPI_SCORE_TARGET_PCT from
+    CONFIG_THRESHOLD), on_target, has_children, path (breadcrumb viewer -> person_code, each {persona_code, name, role, level}).
+    Score = the V_KPI_SUMMARY score_pct, the same number kpi_summary gives; a leaf DSR returns [].
+    """
+    person = _person(viewer_code, person_code)
+    path = _breadcrumb(viewer_code, person)
+    rows = kpi_by_report(viewer_code, person)
+    counts = {r["reports_to"]: r["n"] for r in fetch(
+        "SELECT reports_to, COUNT(*) AS n FROM CORE.HIERARCHY_MASTER WHERE reports_to IS NOT NULL GROUP BY reports_to")}
+    return [{"persona_code": r["persona_code"], "name": r["persona_name"], "role": r["role"], "level": LEVEL_NAMES[r["role"]],
+             "score_pct": r["score_pct"], "target_pct": r["score_target_pct"], "on_target": r["score_on_target"],
+             "has_children": counts.get(r["persona_code"], 0) > 0, "path": path} for r in rows]
