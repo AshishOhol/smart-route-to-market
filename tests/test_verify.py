@@ -114,14 +114,16 @@ def test_an_old_cached_row_without_sources_still_works(fresh_db, stub_llm):
     assert res["cached"] and res["sources"] == [] and res["pointers"] == [] and res["bullets"]
 
 
-def test_a_real_mismatch_withholds_only_that_pointer_and_logs_it(fresh_db, stub_llm, monkeypatch, caplog):
+def test_a_real_mismatch_keeps_that_pointer_with_status_mismatch_and_logs_it(fresh_db, stub_llm, monkeypatch, caplog):
+    """A18: the pointer is no longer withheld; it stays visible with status 'mismatch' (the other pointers stay 'ok')."""
     real = verify.Facts.m_score_pct
     monkeypatch.setattr(verify.Facts, "m_score_pct", lambda self, code, **kw: 0.1 if code == "GT001" else real(self, code, **kw))
     with caplog.at_level(logging.WARNING):
         res = summary.ai_summary("GT001")
-    assert not any(p["bullet"] == 0 and p["text"] == "81.5%" for p in res["pointers"])
-    assert any(p["bullet"] == 3 for p in res["pointers"]) and res["bullets"][0].startswith("Team score 81.5%")
-    assert "withheld (mismatch)" in caplog.text
+    score = [p for p in res["pointers"] if p["bullet"] == 0 and p["text"] == "81.5%"]
+    assert len(score) == 1 and score[0]["status"] == "mismatch"
+    assert any(p["bullet"] == 3 and p["status"] == "ok" for p in res["pointers"]) and res["bullets"][0].startswith("Team score 81.5%")
+    assert "kept with status mismatch" in caplog.text
     team = next(s for s in res["sources"] if s["view"] == "V_KPI_SUMMARY" and s["rows"][0]["persona_code"] == "GT001")
     assert team["reconciled"] == "mismatch" and team["tier"] == "rule"
 
