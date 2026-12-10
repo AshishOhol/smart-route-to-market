@@ -4,6 +4,8 @@ Rules decide the facts (engine/kpi.py and the app tables) and write the base tex
 only text: it is never sent. The optional AI polish is ai/polish.py. Scope: a performance draft is only for a person
 below the sender; a manager or a peer gets a neutral draft; a nudge or an escalation counterpart gets a reply draft.
 """
+from datetime import date
+
 from engine import accounts, clock, kpi
 from engine._util import config_value, fetch, fetch_one, parse_ts
 from engine.errors import BadInput, NotAllowed, NotFound
@@ -22,6 +24,12 @@ def _cfg(name: str) -> float:
 
 def _g(x) -> str:
     return f"{x:g}"
+
+
+def _day(value) -> str:
+    """A date as shown in a draft: '9 Dec' (no leading zero, no year, no ISO date)."""
+    d = date.fromisoformat(str(value)[:10])
+    return f"{d.day} {d:%b}"
 
 
 def _pc(x):
@@ -62,7 +70,7 @@ def _invalid_share(sender: str, person: str) -> dict:
 
 
 def _pending_plan(sender: str, person: str):
-    """The person's oldest Pending plan: {date, hours, approver}, or None."""
+    """The person's oldest Pending plan: {date ('9 Dec'), hours, approver}, or None."""
     row = fetch_one(
         "SELECT p.plan_date, p.created_at, p.needs_approval_from FROM CORE.PLAN_HEADER p "
         "JOIN APP.V_SCOPE s ON s.persona_code = p.persona_code AND s.viewer_code = ? "
@@ -70,15 +78,15 @@ def _pending_plan(sender: str, person: str):
     if row is None:
         return None
     hours = (clock.now_dt() - parse_ts(row["created_at"])).total_seconds() / 3600
-    return {"date": str(row["plan_date"])[:10], "hours": int(max(hours, 0)), "approver": row["needs_approval_from"]}
+    return {"date": _day(row["plan_date"]), "hours": int(max(hours, 0)), "approver": row["needs_approval_from"]}
 
 
 def _unchecked_last_day(person: str):
-    """Checklist items left unchecked (Missed) on the last completed day that had some: {date, n}, or None."""
+    """Checklist items left unchecked (Missed) on the last completed day that had some: {date ('9 Dec'), n}, or None."""
     row = fetch_one("SELECT checklist_date, COUNT(*) AS n FROM APP.DAILY_CHECKLIST WHERE persona_code = ? AND status = 'Missed' "
                     "AND checklist_date < CAST(? AS DATE) GROUP BY checklist_date ORDER BY checklist_date DESC LIMIT 1",
                     [person, clock.today()])
-    return None if row is None else {"date": str(row["checklist_date"])[:10], "n": int(row["n"])}
+    return None if row is None else {"date": _day(row["checklist_date"]), "n": int(row["n"])}
 
 
 def person_facts(sender: str, person: str) -> dict:
