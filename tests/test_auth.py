@@ -180,15 +180,20 @@ def lane_a_page(login_name: str, file: str) -> AppTest:
     return app.run()
 
 
+def page_text(app: AppTest) -> str:
+    """Markdown values plus st.html bodies: a summary with sources (A16) draws its bullets as HTML, not markdown."""
+    return " ".join([m.value for m in app.markdown] + [h.proto.body for h in app.get("html")])
+
+
 @pytest.mark.parametrize("login_name", ["gt001", "ch002", "rs003"])
 def test_ai_page_gets_the_logged_in_persona(login_name):
     app = lane_a_page(login_name, "6_AI.py")
     assert not app.exception and not app.error
     assert app.session_state["persona_code"] == login_name.upper()
-    assert not any("The team is active." in m.value for m in app.markdown)       # A10: nothing is written on page load
+    assert "The team is active." not in page_text(app)                         # A10: nothing is written on page load
     app.button(key="ai_generate").click().run()
     assert not app.exception and not app.error
-    assert any("The team is active." in m.value for m in app.markdown)
+    assert "The team is active." in page_text(app)
 
 
 @pytest.mark.parametrize("login_name,file", [("ds005", "6_AI.py"), ("ts003", "6_AI.py"),
