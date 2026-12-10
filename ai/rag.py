@@ -206,18 +206,19 @@ def _combine(question: str, close: list):
     return text, cited[0]
 
 
-def answer(question: str, backend: str = "auto", only=None, floor=None) -> dict:
+def answer(question: str, backend: str = "auto", only=None, floor=None, combine: bool = True) -> dict:
     """Answer a rule question. Returns {answer, source, files, method, confident, llm_used}.
 
     One clear best chunk: shown as it is, no LLM call. Two close chunks: one LLM call to combine them, and the
     chunk shown instead if the LLM is down, adds a number, or cites no given file. Nothing confident: NOT_FOUND
-    with source None. `source` is always the file of the text that is shown.
+    with source None. `source` is always the file of the text that is shown. combine=False: never call the LLM,
+    the best chunk is shown (the app guide: a how-to step is one section).
     """
     hits = search(question, backend=backend, only=only, floor=floor)
     if not hits or not hits[0]["confident"]:
         return {"answer": NOT_FOUND, "source": None, "files": [], "method": hits[0]["method"] if hits else None,
                 "confident": False, "llm_used": False}
-    close = _close(hits)
+    close = _close(hits) if combine else hits[:1]
     combined = _combine(question, close) if len(close) > 1 else None
     if combined is REFUSED:
         return {"answer": NOT_FOUND, "source": None, "files": [], "method": hits[0]["method"], "confident": False, "llm_used": True}

@@ -13,9 +13,14 @@ from typing import Callable
 from engine import clock, kpi
 from engine._util import fetch, fetch_one
 
+# A17: a definition question ("what is the cut-off for ...", "what counts as ...", "what does X mean") is answered from the
+# glossary, the rule book or the guide, never by a data intent.
+DEFINITION = (r"^what(?:'s| is| are) (?:the |a |an )?(?:cut-?offs?|thresholds?|definitions?|meaning|criteria|conditions?|rules?)\b|"
+              r"\bwhat(?: \w+)? (?:counts?|is counted|qualifies|is classed|is treated) as\b|\bwhat is meant by\b|"
+              r"\bwhat (?:does|do) .{1,60}\bmean\b|^define\b|\bdefinition of\b|\bmeaning of\b")
 RULE_LEAD = (r"^(why|when|how long|how does|what happens|what if|can i)\b", r"^how far\b(?!.*\btarget)", r"^what (is|are) an?\b",
              r"what (does|do) .* mean", r"what does the \w+ do", r"who (approves|gets|can approve)", r"difference between",
-             r"how many .* (make|makes|count as|counts as)\b", r"how many .* can (a|an|be|the)\b")
+             r"how many .* (make|makes|count as|counts as)\b", r"how many .* can (a|an|be|the)\b", DEFINITION)
 SPECIFIC_MONTH = r"\b(january|february|march|april|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)\b"
 PAST_WINDOW = r"\b(last|previous|past) (week|month|\d+)\b"       # a window the intents do not cover: SQL path
 OTHER_TOPIC = r"\b(beats?|distributors?|skus?|products?|routes?)\b"       # not about people: left to the SQL path
