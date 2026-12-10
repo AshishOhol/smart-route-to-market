@@ -1,13 +1,16 @@
 # Smart RTM POC: data model
 
 Three views of the same data: what the business talks about (section 1), what is in the database (section 2) and how it links (section 3).
-Sources read: `sql/02_app_tables.sql`, `sql/03_views.sql`, `sql/04_kpi_views.sql`, `CONTRACT.md`, `loader/build_duckdb.py`, the `data/*.csv` files (headers and a read-only data check; the database file was not opened), `ai/ask.py` lines 12-43 and 204-221, `core/auth.py`, `engine/accounts.py`.
+Sources read: `sql/02_app_tables.sql`, `sql/03_views.sql`, `sql/04_kpi_views.sql`, `CONTRACT.md`, `loader/build_duckdb.py`, the `data/*.csv` files (headers and a read-only data check; the database file was not opened), `ai/ask.py` lines 12-43 and 204-221, `ai/intents_more.py` lines 213 and 242-247, `core/auth.py`, `engine/accounts.py`, `tests/test_views.py` lines 51-61.
 
 Evidence labels used on every link:
 
 - **JOIN IN VIEW (file:line)**: a view in `sql/` joins the two tables on these columns.
 - **VERIFIED BY DATA**: no join in any view, but in the CSVs every child value exists in the parent (0 orphans).
 - **BY NAME ONLY**: the column name suggests the link; nothing joins it and no data check was run.
+
+Mapped to the two-tag rule: **JOIN IN VIEW** and **VERIFIED BY DATA** count as **VERIFIED**. **BY NAME ONLY** and every **PROPOSED** type tag count as **UNKNOWN**: nothing in the code or docs decides them.
+Revised on the ashish-docs branch: the AI view count was corrected (section 0 and 2.4), and sections 2.6 (foreign keys declared), 2.7 (joins that exist only inside views) and 2.8 (the hierarchy) were added.
 
 ---
 
@@ -18,7 +21,7 @@ Evidence labels used on every link:
 | No foreign keys declared anywhere | **Correct.** No `FOREIGN KEY` or `REFERENCES` in `sql/` or `loader/`. |
 | CORE tables have no constraints | **Correct by code.** `loader/build_duckdb.py:69` makes each table with `CREATE TABLE ... AS SELECT * FROM read_csv(...)`, which declares no key. (The `.duckdb` file itself was not opened.) |
 | The 10 APP tables have primary keys | **Correct.** All 10 in `sql/02_app_tables.sql` have `PRIMARY KEY`; 4 also have a `UNIQUE` (DAILY_CHECKLIST, PLAN_APPROVAL_LOG, ESCALATION_LOG, AI_SUMMARY). |
-| The AI may read 18 views | **Correct, but there are 19 views.** `ai/ask.py:12-14` lists 18. `V_KPI_ESCALATIONS` exists and is deliberately not allowed (CONTRACT.md line 608: it carries names of people outside the team). 6 views are in `03_views.sql`, 13 in `04_kpi_views.sql`. |
+| The AI may read 18 views | **Out of date: the code now allows 17 of the 19 views.** `ai/ask.py:12-14` lists 17. `V_KPI_OUTLETS` was taken off the SQL writer; the comment at `ai/ask.py:14` says the `outlet_counts` intent reads it (`ai/intents_more.py:213`). `V_KPI_ESCALATIONS` is deliberately not allowed (CONTRACT.md line 608: it carries names of people outside the team). CONTRACT.md line 608 still says 18 including V_KPI_OUTLETS. 6 views are in `03_views.sql`, 13 in `04_kpi_views.sql`. |
 | V_SCOPE is a recursive view over HIERARCHY_MASTER | **Correct.** `sql/03_views.sql:6-21`, `WITH RECURSIVE tree`, joined on `reports_to`. |
 
 Two documentation notes, not data problems:
@@ -148,7 +151,7 @@ Note: the SQL file says that on Snowflake `PRIMARY KEY` and `UNIQUE` are informa
 
 **Scope rule:** `V_SCOPE(viewer_code, persona_code, ...)` has one row for every person at or below the viewer, including the viewer (`is_self`). A view row belongs to the viewer if its `persona_code` is one of those people.
 
-**The 18 views the AI may read** (`ai/ask.py:12-14`): V_DSR_DAY, V_TSE_DAY, V_TEAM_CHECKLIST, V_SALES_MTD, V_VISIT_QUALITY, V_KPI_SUMMARY, V_KPI_BY_REPORT, V_KPI_OPEN, V_KPI_AREA, V_KPI_QUALITY, V_KPI_SALES, V_KPI_TODAY, V_KPI_DAILY, V_KPI_ATTENDANCE, V_KPI_ATTENDANCE_MTD, V_KPI_ESCALATION_COUNTS, V_KPI_OUTLETS, V_SCOPE. Not allowed: V_KPI_ESCALATIONS, and every table (CORE and APP).
+**The 17 views the AI's SQL writer may read** (`ai/ask.py:12-14`): V_DSR_DAY, V_TSE_DAY, V_TEAM_CHECKLIST, V_SALES_MTD, V_VISIT_QUALITY, V_KPI_SUMMARY, V_KPI_BY_REPORT, V_KPI_OPEN, V_KPI_AREA, V_KPI_QUALITY, V_KPI_SALES, V_KPI_TODAY, V_KPI_DAILY, V_KPI_ATTENDANCE, V_KPI_ATTENDANCE_MTD, V_KPI_ESCALATION_COUNTS, V_SCOPE. Not allowed: V_KPI_ESCALATIONS, V_KPI_OUTLETS (read only by the `outlet_counts` intent with its own V_SCOPE join, `ai/intents_more.py:213`), and every table (CORE and APP).
 
 **How the AI is held to the scope** (`ai/ask.py:204-221`): each allowed view named in the generated SQL is replaced by a CTE of the same name, `SELECT x.* FROM APP.<view> x JOIN APP.V_SCOPE s ON s.persona_code = x.persona_code WHERE s.viewer_code = ?`, with the viewer passed as a parameter; V_SCOPE itself is replaced by `SELECT * FROM APP.V_SCOPE WHERE viewer_code = ?`. A query that names no view is rejected, and the row limit is 200 (`ai/ask.py:15`).
 
@@ -160,6 +163,62 @@ Note: the SQL file says that on Snowflake `PRIMARY KEY` and `UNIQUE` are informa
 | DAILY_CHECKLIST | One row per item per day, with `status` changed in place (Open to Done / Missed). A Log (history) or a Fact (current state)? | Fact (state) |
 | TASKS | Rows are updated (status, snooze, escalation). Log or Fact? | Fact (state) |
 | ESCALATION_LOG | Named a log, but `status` and `resolved_at` are updated in place (`04_kpi_views.sql:423` says so). Log or Fact? | Log in name, Fact in behaviour |
+
+### 2.6 Foreign keys declared in the SQL
+
+**None.** There is no `FOREIGN KEY` or `REFERENCES` in `sql/` or `loader/` (VERIFIED: grep). The CORE tables are made with `CREATE TABLE CORE.<table> AS <read_csv>` and have no keys at all (VERIFIED `loader/build_duckdb.py:69`). The APP tables declare only primary keys and UNIQUE constraints (VERIFIED `sql/02_app_tables.sql:11-145`). Every link in this document is therefore a join in a view (2.7), a data check (section 4) or a name match. None of them is enforced by the database.
+
+### 2.7 Joins that exist only inside views
+
+These are the only places where the SQL itself joins two tables. Engine code also joins tables in its own queries; that is not listed here. All lines are VERIFIED at the line given.
+
+| View | Join | Line |
+|---|---|---|
+| V_SCOPE | HIERARCHY_MASTER child `reports_to` = parent `persona_code` (recursive) | `03_views.sql:12` |
+| V_SCOPE | tree `persona_code` = HIERARCHY_MASTER `persona_code` | `03_views.sql:21` |
+| V_DSR_DAY | day spine = PLAN_HEADER (`persona_code`, `plan_date`) UNION ATTENDANCE_LOG (`persona_code`, `att_date`), role DSR | `03_views.sql:25-29` |
+| V_DSR_DAY | spine to HIERARCHY_MASTER on `persona_code` | `03_views.sql:62` |
+| V_DSR_DAY | spine to PLAN_HEADER on `persona_code` + `plan_date` + role DSR | `03_views.sql:63` |
+| V_DSR_DAY | spine to ATTENDANCE_LOG on `persona_code` + `att_date = plan_date` | `03_views.sql:64` |
+| V_DSR_DAY | spine to JOURNEY_PLAN counts on `persona_code` + `plan_date` (**not** on `plan_header_id`) | `03_views.sql:30-35, 65` |
+| V_DSR_DAY | spine to VISIT_LOG counts on `persona_code` + `visit_date = plan_date` (**not** on `plan_id`) | `03_views.sql:36-45, 66` |
+| V_TSE_DAY | the same five joins for role TSE | `03_views.sql:92-124` |
+| V_TEAM_CHECKLIST | DAILY_CHECKLIST to HIERARCHY_MASTER on `persona_code` | `03_views.sql:151` |
+| V_SALES_MTD | ORDER_LINE `order_date` = CALENDAR `cal_date` | `03_views.sql:159` |
+| V_SALES_MTD | INVOICE_LINE `invoice_date` = CALENDAR `cal_date` | `03_views.sql:169` |
+| V_SALES_MTD | TARGETS `persona_code` + `target_month` = order and invoice totals by `dsr_code` + `month_start` | `03_views.sql:183-185` |
+| V_KPI_SUMMARY | V_DSR_DAY and V_TSE_DAY to the month window | `04_kpi_views.sql:29, 134` |
+| V_KPI_SUMMARY | V_SCOPE to per-DSR and per-TSE totals on `persona_code` (team roll-up) | `04_kpi_views.sql:63-64, 143-144` |
+| V_KPI_SUMMARY | HIERARCHY_MASTER parent to child on `reports_to` (score roll-up, five levels) | `04_kpi_views.sql:82, 91, 100, 109, 118` |
+| V_KPI_SUMMARY | HIERARCHY_MASTER to the roll-ups on `viewer_code = persona_code` | `04_kpi_views.sql:170-172` |
+| V_KPI_DAILY | V_SCOPE to V_DSR_DAY on `persona_code` | `04_kpi_views.sql:214-215` |
+| V_KPI_SALES | V_SCOPE to V_SALES_MTD on `persona_code`; HIERARCHY_MASTER on `viewer_code` | `04_kpi_views.sql:259-260, 274` |
+| V_KPI_QUALITY | V_VISIT_QUALITY to the window; V_SCOPE to the per-DSR totals; HIERARCHY_MASTER to the roll-up | `04_kpi_views.sql:290-291, 300-301, 313-315` |
+| V_KPI_OPEN | ESCALATION_LOG `subject_persona`, PLAN_HEADER `persona_code`, TASKS `assigned_to`, DAILY_CHECKLIST `persona_code` (today) to V_SCOPE `persona_code`; HIERARCHY_MASTER to V_SCOPE `viewer_code` | `04_kpi_views.sql:324-350` |
+| V_KPI_ATTENDANCE | ATTENDANCE_LOG to HIERARCHY_MASTER on `persona_code` | `04_kpi_views.sql:377` |
+| V_KPI_ATTENDANCE | ATTENDANCE_LOG to LEAVE_LOG (one row per person and date) on `persona_code` + `leave_date = att_date`, only when status is Leave | `04_kpi_views.sql:364-368, 380` |
+| V_KPI_ATTENDANCE_MTD | V_KPI_ATTENDANCE to the window; HIERARCHY_MASTER to the totals | `04_kpi_views.sql:401-402, 417-419` |
+| V_KPI_ESCALATIONS | ESCALATION_LOG to HIERARCHY_MASTER three times: `subject_persona`, `from_persona`, `to_persona` | `04_kpi_views.sql:438-440` |
+| V_KPI_ESCALATION_COUNTS | HIERARCHY_MASTER to counts by `to_persona` and by `from_persona` | `04_kpi_views.sql:467-468` |
+| V_KPI_TODAY | V_SCOPE to V_DSR_DAY and V_TSE_DAY on `persona_code` + today | `04_kpi_views.sql:492, 505` |
+| V_KPI_AREA | BEAT_MASTER `dsr_code` and `tse_code` to HIERARCHY_MASTER | `04_kpi_views.sql:550-551` |
+| V_KPI_OUTLETS | OUTLET_MASTER `dsr_code` to HIERARCHY_MASTER | `04_kpi_views.sql:562` |
+| (all) | CONFIG_THRESHOLD is read by `param_name` string (e.g. `DEMO_NOW`), never joined on a key | e.g. `04_kpi_views.sql:18` |
+
+**Links no view uses** (VERIFIED by reading both view files): JOURNEY_PLAN to PLAN_HEADER on `plan_header_id`, VISIT_LOG to JOURNEY_PLAN on `plan_id` / `visit_id`, ORDER_LINE to VISIT_LOG on `visit_id`, INVOICE_LINE to ORDER_LINE on `order_id`, anything to SKU_MASTER, DISTRIBUTOR_MASTER, OUTLET_UNIVERSE, USER_ACCOUNT, DISTRIBUTOR_CLAIM, CARRY_DROPPED or MOVE_DAY_SUGGESTION, and PLAN_APPROVAL_LOG, NOTIFICATIONS, MESSAGES, EMAIL_LOG, AI_SUMMARY, CHAT_LOG, ESCALATION_RULE. The views match plans and visits to a day by person and date, not by id.
+
+### 2.8 The hierarchy: reports_to, role and V_SCOPE
+
+| Item | Fact | Evidence |
+|---|---|---|
+| Roles | `HIERARCHY_MASTER.role` takes one of six values: GT 1, CH 2, RSM 4, ASM 4, TSE 4, DSR 8 (23 people) | VERIFIED (data/hierarchy_master.csv, read-only count) |
+| Reporting line | `reports_to` = the persona code of the manager; empty only for GT001 | VERIFIED (data/hierarchy_master.csv) |
+| Shape | GT001 has CH001 and CH002. Each CH has 2 RSMs. Each RSM has exactly 1 ASM (AS00n under RS00n). Each ASM has 1 TSE (TS00n). Each TSE has 2 DSRs (TS001: DS001, DS002; TS002: DS003, DS004; TS003: DS005, DS006; TS004: DS007, DS008) | VERIFIED (data/hierarchy_master.csv) |
+| Shortcut columns | `cluster_code` (CL001 or CL002, on every row), `rsm_code`, `asm_code`, `tse_code` repeat the chain above a person. A person's own role column holds their own code (for example TS001 has `tse_code` = TS001). `distributor_code` is filled for DSRs only | VERIFIED (data/hierarchy_master.csv) |
+| Which column the views use | Only `reports_to` drives scope and roll-ups. V_DSR_DAY copies `tse_code` and `asm_code` out, and V_TSE_DAY copies `asm_code` out, but neither joins on them. `cluster_code` is read only by an AI intent | VERIFIED (03_views.sql:12, 49-50, 114; 04_kpi_views.sql:82-118; ai/intents_more.py:242-247) |
+| V_SCOPE | One row per (viewer, person at or below the viewer), self included (`is_self`), with name, role and reports_to. Sizes: GT001 23, CH 11 each, RSM 5, ASM 4, TSE 3, DSR 1; 101 rows in all | VERIFIED (03_views.sql:6-21; tests/test_views.py:51-61) |
+| Role in the app | The logged-in role decides the pages (`core/auth.py:11-20`) and the Dashboard section (`pages/8_Dashboard.py:542-543`). The data a page shows is decided only by V_SCOPE on the viewer's `persona_code` | VERIFIED |
+| Score roll-up | A DSR's score is their own; every other role's score is the average of the scores of the people with `reports_to` = them | VERIFIED (04_kpi_views.sql:68-122) |
 
 ---
 
@@ -408,3 +467,5 @@ No key is declared in CORE, so every key above is "unique in today's CSV", not a
 6. Whether R1-R6 values and the TSE market-day rule are final (CONTRACT.md line 4: awaiting manager confirmation).
 7. Behaviour on Snowflake.
 8. Whether the TSE rows of TARGETS (16) are meant to be used (no view reads them).
+9. The type of each table (Fact, Dimension, Log, Config). The SQL decides only "View". The table types in 2.1 and 2.2 are proposals, and the four in 2.5 are open calls.
+10. Whether CONTRACT.md line 608 (18 AI views) or the code (17, `ai/ask.py:12-14`) is the intended state.
