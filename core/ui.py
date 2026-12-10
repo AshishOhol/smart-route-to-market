@@ -28,7 +28,8 @@ font-family:"Segoe UI",system-ui,sans-serif;color:var(--ink)}
 .kpi-a{color:var(--a);background:var(--a-s)}
 .kpi-r{color:var(--r);background:var(--r-s)}
 .kpi-wait{background:var(--sunk);border-style:dashed;color:var(--ink3)}
-.kpi-src{font-size:10px;color:var(--ink3);margin-top:4px}
+.kpi-src{font-size:10px;color:var(--ink3);margin-top:4px;overflow-wrap:anywhere}
+.kpi-src code{font-size:10px;background:#F1F4F7;color:var(--ink);padding:0 2px;border-radius:3px}
 </style>"""
 
 
@@ -37,10 +38,10 @@ def dashboard_css() -> None:
     st.html(DASHBOARD_CSS)
 
 
-def kpi_card(title: str, value: str, sub: str = "", status: tuple | None = None, view: str | None = None) -> None:
-    """One figure; status is (colour "g" | "a" | "r", label); view: the V_KPI_* view behind it, written as a small source line."""
+def kpi_card(title: str, value: str, sub: str = "", status: tuple | None = None, source=None, note_key=None) -> None:
+    """One figure; status is (colour "g" | "a" | "r", label); source: the view(s) or table(s) behind it, as a source line."""
     chip = f'<div class="kpi-status kpi-{status[0]}">{escape(status[1])}</div>' if status else ""
-    src = f'<div class="kpi-src">Source: {escape(view)} · {tier_words("certified")}</div>' if view else ""
+    src = dash_source_html(source, note_key, short=True) if source else ""
     st.html(f'<div class="kpi"><div class="kpi-title">{escape(title)}</div>'
             f'<div class="kpi-value">{escape(value)}</div><div class="kpi-sub">{escape(sub)}</div>{chip}{src}</div>')
 
@@ -63,40 +64,173 @@ def market_days_card(row: dict, min_visits) -> None:
     share = row["tse_market_days"] / row["tse_working_days"]
     kpi_card(title, f"{row['tse_market_days']} of {row['tse_working_days']}",
              f"working days with at least {min_visits} own genuine visits · {share:.0%} of working days",
-             view="V_KPI_SUMMARY")
+             source="V_KPI_SUMMARY")
 
 
-# ---------------------------------------------------------------- AI source panel (CONTRACT 3.10 addendum A16)
-# One colour per pointer / highlight, by order (4 colours, then they repeat); its number is always written too.
-POINTER_COLOURS = [("#1F6FB2", "#CFE2F3"), ("#B5560B", "#F8DCC4"), ("#2E7D4F", "#D3EBDC"), ("#7B4BA8", "#E4D7F0")]
+# ---------------------------------------------------------------- plain words about the data (the ONE place)
+# Views: what the name means, what it is built from (its direct inputs, read from sql/03_views.sql and sql/04_kpi_views.sql)
+# and how its figures are worked out (rules from those files, engine/kpi.py and CLAUDE.md). Tables: what they hold and the
+# file they were loaded from (loader/build_duckdb.py). A name missing here is shown with its name only, never invented text.
+DEMO_CSV = "synthetic demo data made by generator/run_all.py"
+APP_ROWS = "written by the app; the demo history (1-10 Dec) is pre-filled by generator/workflow_seed.py, synthetic demo data"
+SOURCE_TEXT = {
+    "V_SCOPE": {"what": "a view of who may see whom: one row per viewer and each person in the viewer's team",
+                "from": ["HIERARCHY_MASTER"],
+                "how": "A person's team is the person and everyone below them in the reporting line."},
+    "V_DSR_DAY": {"what": "a view of each DSR's day: one row per DSR and date (planned outlets, genuine visits, daily target)",
+                  "from": ["PLAN_HEADER", "JOURNEY_PLAN", "VISIT_LOG", "ATTENDANCE_LOG", "HIERARCHY_MASTER", "CONFIG_THRESHOLD"],
+                  "how": "Planned outlets are the day's journey plan without removed outlets. A visit is genuine when it is "
+                         "within 100 m of the outlet, lasts at least 3 minutes, uses no mock GPS and has an outcome. The "
+                         "daily target is 66% of the planned outlets rounded up (25 planned gives 17), on a Present day only."},
+    "V_TSE_DAY": {"what": "a view of each TSE's own day: one row per TSE and date (own visits, market day)",
+                  "from": ["PLAN_HEADER", "JOURNEY_PLAN", "VISIT_LOG", "ATTENDANCE_LOG", "HIERARCHY_MASTER", "CONFIG_THRESHOLD"],
+                  "how": "A market day is a Present day with at least 10 of the TSE's own genuine visits."},
+    "V_TEAM_CHECKLIST": {"what": "a view of checklist progress: one row per person and day (items done, items in total)",
+                         "from": ["DAILY_CHECKLIST", "HIERARCHY_MASTER"],
+                         "how": "Counts each person's checklist items for the day and how many are Done. The list is "
+                                "built by the 07:30 job; items still open at 19:00 become Missed."},
+    "V_SALES_MTD": {"what": "a view of sales this month: one row per DSR and month (target, ordered and invoiced value)",
+                    "from": ["TARGETS", "INVOICE_LINE", "ORDER_LINE", "CALENDAR"],
+                    "how": "Starts from each DSR's monthly target and adds the invoiced and ordered value of the same month."},
+    "V_VISIT_QUALITY": {"what": "a view of visit checks: one row per visit with the reasons it was invalid",
+                        "from": ["VISIT_LOG"],
+                        "how": "A visit is invalid when it failed a check; the reason says outside the geo-fence, too "
+                               "short or mock GPS. One visit can fail on more than one reason."},
+    "V_KPI_SUMMARY": {"what": "a view of KPI figures: one row per person (score, completion, target)",
+                      "from": ["V_DSR_DAY", "V_TSE_DAY", "V_SCOPE", "HIERARCHY_MASTER", "CONFIG_THRESHOLD"],
+                      "how": "A DSR's score is the share of completed working days this month on which genuine visits "
+                             "reached 66% of the planned outlets. Completed days only: today counts after 19:00. A "
+                             "manager's score is the simple average of the scores of the people directly under them."},
+    "V_KPI_BY_REPORT": {"what": "a view of the KPI figures of each person directly under a manager",
+                        "from": ["V_KPI_SUMMARY"],
+                        "how": "The same score as the person's own KPI row, listed under their manager."},
+    "V_KPI_DAILY": {"what": "a view of daily completion: one row per person's team and date",
+                    "from": ["V_DSR_DAY", "V_SCOPE", "CONFIG_THRESHOLD"],
+                    "how": "For each date: genuine visits divided by planned outlets over the working DSRs in the "
+                           "team. The charts show completed days only."},
+    "V_KPI_SALES": {"what": "a view of sales against target this month: one row per person's team",
+                    "from": ["V_SALES_MTD", "V_SCOPE", "HIERARCHY_MASTER", "CONFIG_THRESHOLD"],
+                    "how": "Invoiced value so far this month divided by the whole month's target. A DSR sees their "
+                           "own; a manager sees the total of the DSRs in the team."},
+    "V_KPI_QUALITY": {"what": "a view of invalid visits this month: one row per person's team",
+                      "from": ["V_VISIT_QUALITY", "V_SCOPE", "HIERARCHY_MASTER", "CONFIG_THRESHOLD"],
+                      "how": "Counts the DSR visits this month, today included, and the invalid ones; the share is "
+                             "invalid divided by visits. Reasons: outside 100 m, under 3 minutes, mock GPS."},
+    "V_KPI_OPEN": {"what": "a view of open work right now: one row per person's team",
+                   "from": ["PLAN_HEADER", "ESCALATION_LOG", "DAILY_CHECKLIST", "TASKS", "V_SCOPE", "HIERARCHY_MASTER",
+                            "CONFIG_THRESHOLD"],
+                   "how": "Plans pending counts every plan still waiting for approval in the team, any date. Open "
+                          "escalations counts open escalations about people in the team."},
+    "V_KPI_ATTENDANCE": {"what": "a view of attendance: one row per DSR or TSE and day",
+                         "from": ["ATTENDANCE_LOG", "LEAVE_LOG", "HIERARCHY_MASTER", "CONFIG_THRESHOLD"],
+                         "how": "The day's status is Present, Absent or Leave. A late start is a Present day that "
+                                "started after 10:30."},
+    "V_KPI_ATTENDANCE_MTD": {"what": "a view of attendance this month: one row per DSR or TSE, with today's status",
+                             "from": ["V_KPI_ATTENDANCE", "HIERARCHY_MASTER", "CONFIG_THRESHOLD"],
+                             "how": "Counts Absent, Leave and late days from the 1st of the month to today, and carries "
+                                    "today's status (absent, on leave, late) from today's row."},
+    "V_KPI_ESCALATIONS": {"what": "a view of escalations: one row per escalation (about whom, who holds it, open or resolved)",
+                          "from": ["ESCALATION_LOG", "HIERARCHY_MASTER", "CONFIG_THRESHOLD"],
+                          "how": "The holder is the person it was escalated to. Age is the hours since it was raised, "
+                                 "up to now if open or up to when it was resolved."},
+    "V_KPI_ESCALATION_COUNTS": {"what": "a view of escalations per holder: open and resolved while held",
+                                "from": ["V_KPI_ESCALATIONS", "HIERARCHY_MASTER"],
+                                "how": "For each holder, all escalations they received: still open, and resolved while "
+                                       "they held them. Resolved means the cause was cleared, not who cleared it."},
+    "V_KPI_TODAY": {"what": "a view of today so far: one row per person's team",
+                    "from": ["V_DSR_DAY", "V_TSE_DAY", "V_SCOPE", "BEAT_MASTER", "HIERARCHY_MASTER", "CONFIG_THRESHOLD"],
+                    "how": "Today's genuine visits against today's target (66% of planned outlets, rounded up), DSRs "
+                           "working and DSRs already at target; for a TSE, own genuine visits toward the 10 of a market day."},
+    "V_KPI_AREA": {"what": "a view of beats: one row per beat with its DSR and planned outlets",
+                   "from": ["BEAT_MASTER", "HIERARCHY_MASTER"]},
+    "V_KPI_OUTLETS": {"what": "a view of outlets: one row per outlet with its DSR", "from": ["OUTLET_MASTER", "HIERARCHY_MASTER"]},
+    "CALENDAR": {"what": "calendar days", "file": "calendar.csv"},
+    "HIERARCHY_MASTER": {"what": "people and who reports to whom", "file": "hierarchy_master.csv"},
+    "BEAT_MASTER": {"what": "beats (sales routes)", "file": "beat_master.csv"},
+    "OUTLET_MASTER": {"what": "outlets", "file": "outlet_master.csv"},
+    "PLAN_HEADER": {"what": "one plan per person and day, with its approval status", "file": "plan_header.csv"},
+    "JOURNEY_PLAN": {"what": "the outlets planned per day", "file": "journey_plan.csv"},
+    "VISIT_LOG": {"what": "check-ins with distance, minutes, mock-GPS flag and outcome", "file": "visit.csv"},
+    "ATTENDANCE_LOG": {"what": "attendance per person and day", "file": "attendance.csv"},
+    "LEAVE_LOG": {"what": "leave records", "file": "leave.csv"},
+    "ORDER_LINE": {"what": "order lines", "file": "order_line.csv"},
+    "INVOICE_LINE": {"what": "invoice lines", "file": "invoice_line.csv"},
+    "TARGETS": {"what": "monthly sales targets", "file": "targets.csv"},
+    "CONFIG_THRESHOLD": {"what": "rule settings (66% target, 100 m, 3 minutes, 19:00 close, demo clock)",
+                         "file": "config_threshold.csv, plus settings added by sql/02_app_tables.sql"},
+    "DAILY_CHECKLIST": {"what": "each person's checklist items per day", "app": True},
+    "TASKS": {"what": "tasks assigned by one person to another", "app": True},
+    "ESCALATION_LOG": {"what": "escalations raised by the rules", "app": True},
+}
 TIER_WORDS = {"certified": "Certified rule", "rule": "Fixed rule, not recomputed",
               "model": "Model-written query, not certified", "guide": "Guide"}
 RECONCILED_WORDS = {"independent": "recomputed independently", "re-derivation": "recomputed with the same logic",
                     "none": "not recomputed", "not_verified": "the check could not run",
                     "mismatch": "a figure did not match the check and is withheld"}
+LABELS_EXPLAINED = [
+    ("view", "A name starting with V_ is a view: a saved question in the database. It holds no data of its own; it "
+             "reads other tables each time."),
+    ("checked", "The app's checks passed: the answer is limited to your team and its numbers match the rows."),
+    ("recomputed independently", "The app worked the number out a second time from the raw tables with its own "
+                                 "rules, and it agrees."),
+    ("recomputed with the same logic", "The app worked the number out a second time with the same definition, and it agrees."),
+    ("Certified rule", "A fixed rule written in the app, and its numbers were recomputed."),
+    ("Fixed rule, not recomputed", "A fixed rule written in the app; no second calculation exists for it yet."),
+    ("Model-written query, not certified", "The AI wrote the database query. It is limited to your team and its "
+                                           "numbers are checked against the rows, but not recomputed."),
+    ("Guide", "Text from a policy or app guide document; no numbers are checked."),
+]
+# Dashboard elements with something extra to say about what they count.
+DASH_NOTES = {
+    "escalations_with_me": "Counts escalations held by you (sent to you), whoever they are about.",
+    "escalations_by_holder": "Counts, per holder, every escalation they received: still open, and resolved while held.",
+    "pace": "Behind the usual pace = genuine visits more than 30% below what is usual by now (target spread over 09:40-15:30), "
+            "worked out in the app.",
+    "plans_pending_today": "Today's DSR plans still Pending, from the plan status in V_DSR_DAY.",
+    "absent_today": "Uses this view's today columns, taken from today's row of V_KPI_ATTENDANCE.",
+    "team_checklist": "Counts the checklist items of everyone below you (every role), not only DSRs.",
+}
+
+
+# ---------------------------------------------------------------- AI source panel (CONTRACT 3.10 addendum A16)
+# One colour per figure, by order (4 colours, then they repeat); its number is always written next to the figure in the text.
+POINTER_COLOURS = [("#1F6FB2", "#CFE2F3"), ("#B5560B", "#F8DCC4"), ("#2E7D4F", "#D3EBDC"), ("#7B4BA8", "#E4D7F0")]
 TABLE_ROWS, TABLE_COLUMNS, SQL_LINES = 6, 5, 12
+LEGEND = "Same colour = same number in the table below."
+NO_SOURCES_NOTE = "Saved before sources were added. Press Refresh summary to see where each number comes from."
 SOURCE_CSS = """<style>
-.src{font-family:"Segoe UI",system-ui,sans-serif;font-size:12px;color:#43506A;margin:2px 0}
+.src{font-family:"Segoe UI",system-ui,sans-serif;font-size:12px;color:#43506A;margin:2px 0;overflow-wrap:anywhere}
 .src b{color:#111A3A}.src-badge{font-size:11px;border-radius:10px;padding:0 7px;margin-left:6px;color:#1E7B47;background:#E4F3EA}
+.src code,.how code,.kpi-src code{font-size:11px;background:#F1F4F7;color:#111A3A;padding:0 3px;border-radius:3px;white-space:nowrap}
+.src-wrap{overflow-x:auto;max-width:100%}
 .src-tab{border-collapse:collapse;font-size:11.5px;font-family:"Segoe UI",system-ui,sans-serif;color:#111A3A;margin:2px 0 8px}
-.src-tab th,.src-tab td{border:1px solid #D9E2EA;padding:2px 7px;text-align:left;font-variant-numeric:tabular-nums}
+.src-tab th,.src-tab td{border:1px solid #D9E2EA;padding:2px 7px;text-align:left;font-variant-numeric:tabular-nums;white-space:nowrap}
 .src-tab th{background:#F5F8FA;font-weight:600}.src-tab th.used{background:#EAF1F7}.src-tab tr.used td{background:#F7FAFC}
 .dot{display:inline-block;min-width:15px;height:15px;border-radius:8px;color:#fff;font-size:10px;line-height:15px;
-text-align:center;font-weight:600;margin:0 2px;font-family:"Segoe UI",system-ui,sans-serif;vertical-align:1px}
+text-align:center;font-weight:600;margin:0 2px 0 1px;font-family:"Segoe UI",system-ui,sans-serif;vertical-align:1px}
+.fig{border-radius:4px;padding:0 3px;font-weight:600}
 .note{font-size:11px;color:#6F7D93;font-style:italic}
-.ai-text{font-size:15px;margin:3px 0;line-height:1.6}
+.legend{font-size:11px;color:#6F7D93;margin:2px 0 4px}
+.ai-text{font-size:15px;margin:3px 0;line-height:1.6;overflow-wrap:anywhere}
+.how{font-family:"Segoe UI",system-ui,sans-serif;font-size:12.5px;color:#111A3A;line-height:1.5;overflow-wrap:anywhere}
+.how h4{font-size:13px;margin:10px 0 2px}.how p{margin:1px 0}.how .k{color:#43506A;font-weight:600}
 </style>"""
 DIGIT = re.compile(r"\d")
 
 
 def colour(index: int) -> tuple:
-    """(strong, light) colour of the pointer / highlight at this position (0-based); repeats after 4."""
+    """(strong, light) colour of the figure at this position (0-based); repeats after 4."""
     return POINTER_COLOURS[index % len(POINTER_COLOURS)]
 
 
 def pointer_dot(index: int) -> str:
-    """HTML of a numbered colour dot for the pointer / highlight at this position (0-based)."""
+    """HTML of a numbered colour dot for the figure at this position (0-based)."""
     return f'<span class="dot" style="background:{colour(index)[0]}">{index + 1}</span>'
+
+
+def code(name) -> str:
+    """A view, table or file name drawn as code, so its underscores always show."""
+    return f"<code>{escape(str(name))}</code>"
 
 
 def tier_words(tier) -> str:
@@ -114,14 +248,54 @@ def not_verified(cells) -> bool:
     return any(c.get("verified") == "not_verified" for c in cells or [])
 
 
+def _bare(name) -> str:
+    """'CORE.VISIT_LOG' -> 'VISIT_LOG'."""
+    return str(name).split(".")[-1]
+
+
+def lineage(name, base_tables=None) -> list:
+    """Levels of the chain: [name], the views it is built on (level by level), then the base tables.
+
+    Uses SOURCE_TEXT; a view missing there gets only the base tables given by the backend (never guessed).
+    """
+    name = _bare(name)
+    if name not in SOURCE_TEXT or "from" not in SOURCE_TEXT[name]:
+        return [[name]] + ([sorted({_bare(t) for t in base_tables})] if base_tables else [])
+    levels, tables, current = [[name]], set(), [name]
+    while current:
+        inputs = [i for v in current for i in SOURCE_TEXT.get(v, {}).get("from", [])]
+        views = list(dict.fromkeys(i for i in inputs if i.startswith("V_")))
+        tables |= {i for i in inputs if not i.startswith("V_")}
+        if views:
+            levels.append(views)
+        current = views
+    return levels + [sorted(tables)]
+
+
+def files_of(tables) -> list:
+    """Where each base table's rows come from: its CSV file, or 'written by the app'."""
+    out = []
+    for t in tables:
+        info = SOURCE_TEXT.get(_bare(t), {})
+        out.append(info.get("file") or ("app" if info.get("app") else None))
+    return out
+
+
+def chain_html(levels: list) -> str:
+    """'V_X ← V_A, V_B ← tables T1, T2' with every name as code."""
+    parts = []
+    for n, level in enumerate(levels):
+        names = ", ".join(code(x) for x in level)
+        parts.append(("tables " if n == len(levels) - 1 and n > 0 and not level[0].startswith("V_") else "") + names)
+    return " ← ".join(parts)
+
+
 def source_line_html(source: dict) -> str:
-    """'Source: <view> · built from <tables> · <tier> · <reconciled> [checked]'; a guide names its file only."""
+    """'Source: <view ← views ← tables> · <tier> · <reconciled> [checked]'; a guide names its file only."""
     badge = '<span class="src-badge">checked</span>' if source.get("checked") is True else ""
     if source.get("tier") == "guide":
-        return f'<div class="src">Source: <b>{escape(str(source.get("guide_file") or ""))}</b> · Guide{badge}</div>'
-    parts = [f'Source: <b>{escape(str(source["view"]))}</b>'] if source.get("view") else ["Source"]
-    if source.get("base_tables"):
-        parts.append("built from " + escape(", ".join(map(str, source["base_tables"]))))
+        return f'<div class="src">Source: {code(source.get("guide_file") or "")} · Guide{badge}</div>'
+    parts = [("Source: " + chain_html(lineage(source["view"], source.get("base_tables")))) if source.get("view") else "Source"]
     parts.append(escape(tier_words(source.get("tier"))))
     if reconciled_words(source.get("reconciled")):
         parts.append(escape(reconciled_words(source.get("reconciled"))))
@@ -152,9 +326,9 @@ def _table_columns(source: dict, used_cols: list) -> list:
 
 
 def used_table_html(source: dict, marks: dict) -> str:
-    """The source rows (only the rows used, max 6); marks = {(row id, column): index} colour the exact cells.
+    """The source rows (only the rows used, max 6); marks = {(row id, column): index} tint the exact cells (colour only).
 
-    In a source whose `reconciled` is mismatch, a figure not tied to a shown pointer is written as '–' (it may be withheld).
+    In a source whose `reconciled` is mismatch, a figure not tied to a shown figure is written as '–' (it may be withheld).
     """
     used_cols = list(dict.fromkeys(c for _, c in marks))
     columns, keys = _table_columns(source, used_cols), str(source.get("row_key") or "").split("|")
@@ -166,14 +340,10 @@ def used_table_html(source: dict, marks: dict) -> str:
         for c in columns:
             at = marks.get((rid, c))
             text = "–" if hide and at is None and c not in keys else _cell_text(row.get(c))
-            if at is None:
-                cells.append(f"<td>{escape(text)}</td>")
-            else:
-                strong, light = colour(at)
-                cells.append(f'<td style="background:{light};box-shadow:inset 3px 0 {strong}">{escape(text)}{pointer_dot(at)}</td>')
-        used = any(r == rid for r, _ in marks)
-        body.append(f'<tr class="{"used" if used else ""}">{"".join(cells)}</tr>')
-    return f'<table class="src-tab"><tr>{head}</tr>{"".join(body)}</table>'
+            style = f' style="background:{colour(at)[1]};box-shadow:inset 3px 0 {colour(at)[0]}"' if at is not None else ""
+            cells.append(f"<td{style}>{escape(text)}</td>")
+        body.append(f'<tr class="{"used" if any(r == rid for r, _ in marks) else ""}">{"".join(cells)}</tr>')
+    return f'<div class="src-wrap"><table class="src-tab"><tr>{head}</tr>{"".join(body)}</table></div>'
 
 
 def cell_marks(refs: list, source_id: str) -> dict:
@@ -192,33 +362,81 @@ def _trimmed(sql: str) -> str:
     return "\n".join(lines[:SQL_LINES] + (["..."] if len(lines) > SQL_LINES else []))
 
 
+def how_html(source: dict, figures: list) -> str:
+    """The plain-words block of one source: what it is, where the data comes from, how it is worked out, technical."""
+    view = _bare(source.get("view") or "")
+    info = SOURCE_TEXT.get(view, {})
+    levels = lineage(view, source.get("base_tables")) if view else []
+    rows = [f"<h4>{code(view) if view else 'Source'}</h4>"]
+    if info.get("what"):
+        rows.append(f'<p><span class="k">What it is:</span> {code(view)} is {escape(info["what"])}.</p>')
+    if levels:
+        files = [f for f in files_of(levels[-1]) if f]
+        origin = []
+        if any(f != "app" for f in files):
+            origin.append("files " + ", ".join(code(f) for f in dict.fromkeys(f for f in files if f != "app")) + f" ({DEMO_CSV})")
+        if "app" in files:
+            origin.append(f"app tables {APP_ROWS}")
+        tail = (" ← " + "; ".join(origin)) if origin else ""
+        rows.append(f'<p><span class="k">Where the data comes from:</span> {chain_html(levels)}{tail}.</p>')
+    if info.get("how"):
+        rows.append(f'<p><span class="k">How it is worked out:</span> {escape(info["how"])}</p>')
+    tech = f"view {code(view)}" if view else "no view"
+    if figures:
+        tech += " · feeds " + ", ".join(code(f) for f in figures)
+    rows.append(f'<p><span class="k">Technical:</span> {tech} · {escape(tier_words(source.get("tier")))}</p>')
+    return "".join(rows)
+
+
+def labels_html() -> str:
+    """What the small labels mean, written once."""
+    return "<h4>What the labels mean</h4>" + "".join(f'<p><span class="k">{escape(k)}:</span> {escape(v)}</p>'
+                                                     for k, v in LABELS_EXPLAINED)
+
+
+def render_how(sources: list, refs: list) -> None:
+    """ONE collapsed 'How this was calculated': a plain-words block per source (guides excluded), then the labels."""
+    explained = [s for s in sources if s.get("tier") != "guide"]
+    if not explained:
+        return
+    with st.expander("How this was calculated"):
+        for source in explained:
+            figures = list(dict.fromkeys(c.get("col") for r in refs if r.get("source_id") == source.get("id")
+                                         for c in r.get("cells") or []))
+            st.html(SOURCE_CSS + f'<div class="how">{how_html(source, figures)}</div>')
+            if source.get("sql"):
+                st.code(_trimmed(source["sql"]), language="sql")
+        st.html(SOURCE_CSS + f'<div class="how">{labels_html()}</div>')
+
+
 def render_source_panel(sources: list, refs: list, also: tuple = ()) -> None:
-    """One source line per distinct source used (refs, plus ids in `also`), its used-rows table, then ONE collapsed
-    'How this was calculated' with each source's logic and trimmed SQL. A guide shows its file name only."""
+    """Legend, one source line per distinct source used (refs, plus ids in `also`) with its used-rows table, then ONE
+    collapsed 'How this was calculated'. A guide shows its file name only."""
     by_id = {s.get("id"): s for s in sources or []}
     ids = list(dict.fromkeys([r.get("source_id") for r in refs] + list(also)))
     used = [by_id[i] for i in ids if i in by_id]
     if not used:
         return
-    st.html(SOURCE_CSS)
+    with_table = [s for s in used if s.get("tier") != "guide" and s.get("rows")]
+    legend = f'<div class="legend">{LEGEND}</div>' if refs and with_table else ""
+    st.html(SOURCE_CSS + legend)
     for source in used:
-        st.html(source_line_html(source))
-        if source.get("tier") != "guide" and source.get("rows"):
-            st.html(used_table_html(source, cell_marks(refs, source.get("id"))))
-    explained = [s for s in used if s.get("tier") != "guide" and (s.get("logic") or s.get("sql"))]
-    if explained:
-        with st.expander("How this was calculated"):
-            for source in explained:
-                st.caption(f"{source.get('view') or 'Source'}: {source.get('logic') or ''}")
-                if source.get("sql"):
-                    st.code(_trimmed(source["sql"]), language="sql")
+        st.html(SOURCE_CSS + source_line_html(source))
+        if source in with_table:
+            st.html(SOURCE_CSS + used_table_html(source, cell_marks(refs, source.get("id"))))
+    render_how(used, refs)
+
+
+def _chip(text: str, index: int) -> str:
+    strong, light = colour(index)
+    return f'<span class="fig" style="background:{light};box-shadow:inset 0 -2px {strong}">{escape(text)}</span>'
 
 
 def mark_text(text: str, items: list) -> str:
-    """HTML of `text` with each item's first free match tinted and followed by its numbered dot (and a note if given).
+    """HTML of `text` with each item's first free match as a small coloured chip followed by its numbered dot.
 
-    items: [(needle, index, note)]; the same needle twice gets one tint and both dots. A needle is only matched where it
-    is not part of a longer number or word (so '3' never matches inside '1153' or 'DS003').
+    items: [(needle, index, note)]. A needle is only matched where it is not part of a longer number or word (so '3'
+    never matches inside '1153' or 'DS003'). Only the figure is tinted, never the sentence around it.
     """
     text, spans = text or "", {}
     for needle, index, note in items:
@@ -230,11 +448,9 @@ def mark_text(text: str, items: list) -> str:
             spans.setdefault(hit.span(), []).append((index, note))
     out, pos = [], 0
     for (start, end), marks in sorted(spans.items()):
-        strong, light = colour(marks[0][0])
-        dots = "".join(pointer_dot(i) for i, _ in marks)
-        notes = "".join(f' <span class="note">({escape(n)})</span>' for _, n in marks if n)
-        out += [escape(text[pos:start]), f'<span style="background:{light};border-bottom:2px solid {strong};padding:0 2px">'
-                f'{escape(text[start:end])}</span>{dots}{notes}']
+        dots = "".join(dict.fromkeys(pointer_dot(i) for i, _ in marks))
+        notes = "".join(dict.fromkeys(f' <span class="note">({escape(n)})</span>' for _, n in marks if n))
+        out += [escape(text[pos:start]), _chip(text[start:end], marks[0][0]), dots, notes]
         pos = end
     return "".join(out + [escape(text[pos:])])
 
@@ -270,7 +486,8 @@ def withheld_bullets(bullets: list, pointers: list, sources: list) -> set:
 
 
 def render_summary(bullets: list, pointers: list, sources: list) -> None:
-    """Bullets with their figures tinted and numbered; withheld bullets say so with no number; then the source panel."""
+    """Bullets with each figure as a coloured chip and its numbered dot; withheld bullets say so with no number; then
+    the legend, source lines, used-rows tables and ONE collapsed 'How this was calculated'."""
     hidden = withheld_bullets(bullets, pointers, sources)
     shown = [p for p in pointers or [] if p.get("bullet") not in hidden]
     lines = []
@@ -287,16 +504,98 @@ def render_summary(bullets: list, pointers: list, sources: list) -> None:
 
 
 # ---------------------------------------------------------------- assistant answers
+def _shown_texts(value) -> list:
+    """The ways a table value may be written in an answer (71, 1,153, 63.1, 100 for 100.0, 2,126,337)."""
+    if value is None or isinstance(value, bool):
+        return []
+    if isinstance(value, (int, float)):
+        out = [f"{value:,}", str(value), f"{value:g}"]
+        if float(value).is_integer():
+            out = [f"{value:,.0f}", f"{value:.0f}"] + out
+        else:
+            out += [f"{value:,.1f}", f"{value:.1f}", f"{value:,.0f}"]
+        return list(dict.fromkeys(out))
+    return [str(value)]
+
+
+def _free(span, taken) -> bool:
+    return all(span[1] <= s or span[0] >= e for s, e in taken)
+
+
+def answer_marks(answer: str, sources: list, highlights: list) -> list:
+    """[(needle, index, note)] for mark_text-like rendering of an answer: inside each highlight's sentence part, the cell
+    values found there (matched by row key + column from the source rows), else the row's name (e.g. 'DS008')."""
+    by_id = {s.get("id"): s for s in sources or []}
+    spans = []
+    for index, h in enumerate(highlights or []):
+        seg = (answer or "").find(h.get("text") or "\0")
+        if seg < 0:
+            continue
+        part, source = h["text"], by_id.get(h.get("source_id"), {})
+        rows = {row_id(source, r): r for r in source.get("rows") or []}
+        note = "not verified" if not_verified(h.get("cells")) else None
+        found = []
+        for cell in h.get("cells") or []:
+            value = rows.get(str(cell.get("row")), {}).get(cell.get("col"))
+            for shown in _shown_texts(value):
+                hit = next((m.span() for m in re.finditer(rf"(?<![\w.,]){re.escape(shown)}(?![\w]|[.,]\d)", part)
+                            if _free((seg + m.start(), seg + m.end()), [(s, e) for s, e, _i, _n in spans + found])), None)
+                if hit:
+                    found.append((seg + hit[0], seg + hit[1], index, note))
+                    break
+        if not found:                                  # no value is written in the sentence: mark the row's name
+            name = str((h.get("cells") or [{}])[0].get("row", "")).split("|")[0]
+            at = part.find(name) if name else -1
+            if at >= 0 and _free((seg + at, seg + at + len(name)), [(s, e) for s, e, _i, _n in spans]):
+                found.append((seg + at, seg + at + len(name), index, note))
+        spans += found
+    return spans
+
+
+def render_spans(text: str, spans: list) -> str:
+    """HTML of text with the given (start, end, index, note) spans as chips, each followed by its dot (and note once)."""
+    out, pos, noted = [], 0, set()
+    for start, end, index, note in sorted(spans):
+        tail = f' <span class="note">({escape(note)})</span>' if note and index not in noted else ""
+        noted.add(index)
+        out += [escape(text[pos:start]), _chip(text[start:end], index), pointer_dot(index), tail]
+        pos = end
+    return "".join(out + [escape(text[pos:])])
+
+
 def render_answer(answer: str, sources: list, highlights: list) -> None:
-    """The answer with each highlight tinted and numbered (a note when its check could not run), then the source panel."""
-    items = [(h.get("text"), n, "not verified" if not_verified(h.get("cells")) else None)
-             for n, h in enumerate(highlights or [])]
-    html = "<br>".join(mark_text(line, items) for line in (answer or "").split("\n"))
+    """The answer with only its figures as coloured chips (numbered dot next to each), then the source panel."""
+    html = render_spans(answer or "", answer_marks(answer, sources, highlights)).replace("\n", "<br>")
     st.html(SOURCE_CSS + f'<div class="ai-text">{html}</div>')
     if any(s.get("reconciled") == "mismatch" for s in sources or []):
         st.caption("A figure in this answer did not match the check, so it is not highlighted or shown in the table.")
     refs = [{"index": n, "source_id": h.get("source_id"), "cells": h.get("cells")} for n, h in enumerate(highlights or [])]
     render_source_panel(sources, refs, also=[s.get("id") for s in sources or []])
+
+
+# ---------------------------------------------------------------- dashboard: a source on every card, table and chart
+def _kind(name: str) -> str:
+    """'view', 'app table' or 'table' for a source name."""
+    if name.startswith("V_"):
+        return "view"
+    return "app table" if SOURCE_TEXT.get(name, {}).get("app") else "table"
+
+
+def dash_source_html(names, note_key: str | None = None, short: bool = False) -> str:
+    """'Source: view V_KPI_X · Certified rule' when every name is a V_KPI_* view; anything else says it is read directly
+    and is not a certified KPI. Long form adds the chain of each view; a note from DASH_NOTES can follow."""
+    names = [names] if isinstance(names, str) else list(names)
+    certified = all(n.startswith("V_KPI_") for n in names)
+    shown = [f"{_kind(n)} {chain_html(lineage(n)) if (n.startswith('V_') and not short) else code(n)}" for n in names]
+    tier = "Certified rule" if certified else "read directly, not a certified KPI"
+    note = f" {escape(DASH_NOTES[note_key])}" if note_key else ""
+    title = escape(" | ".join(" <- ".join(", ".join(x) for x in lineage(n)) for n in names))
+    return f'<div class="kpi-src" title="{title}">Source: {" + ".join(shown)} · {tier}.{note}</div>'
+
+
+def dash_caption(names, note_key: str | None = None) -> None:
+    """The source line under a dashboard table or chart."""
+    st.html(SOURCE_CSS + DASHBOARD_CSS + dash_source_html(names, note_key))
 
 
 def show_email_note(status: str | None) -> None:

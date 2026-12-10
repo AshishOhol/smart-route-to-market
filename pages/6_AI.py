@@ -32,9 +32,10 @@ def draw_summary(res: dict, where: str) -> None:
         st.warning(res["notice"])
     if res.get("sources"):               # CONTRACT A16: figures tinted and numbered, source lines, used rows, logic
         ui.render_summary(res["bullets"], res.get("pointers") or [], res["sources"])
-    else:                                # a summary without sources (e.g. an older saved one) draws as before
+    else:                                # a summary saved before sources existed draws as before, with one grey line
         for bullet in res["bullets"]:
             st.markdown(f"- {bullet}")
+        st.caption(ui.NO_SOURCES_NOTE)
     st.caption(f"Generated {res['generated_at']}" + (" (saved)" if res["cached"] else ""))
     with st.expander("Numbers used", expanded=bool(res.get("fallback"))):
         st.dataframe(numbers_table(res["numbers"]), hide_index=True)
@@ -70,7 +71,7 @@ def draw_level_list(level, path: list, tag: str) -> None:
     for row in level.itertuples():
         name, role, score, status, action = st.columns([4, 1.4, 1.6, 2, 1.6], vertical_alignment="center")
         name.write(row.name)
-        role.caption(row.role)
+        role.caption(row.level)
         score.write(row.label)
         status.write(row.status)
         if row.has_team:

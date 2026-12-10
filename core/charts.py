@@ -93,9 +93,8 @@ def _person_name(row: dict) -> str:
     return f"{row['persona_name']} ({row['persona_code']})"
 
 
-# Source line of every Score level: kpi_children reads V_KPI_SUMMARY; its direct inputs per sql/04_kpi_views.sql.
-SCORE_SOURCE = {"id": "score", "tier": "certified", "view": "V_KPI_SUMMARY",
-                "base_tables": ["V_DSR_DAY", "V_TSE_DAY", "HIERARCHY_MASTER", "CONFIG_THRESHOLD"]}
+# Source line of every Score level: kpi_children reads V_KPI_SUMMARY (its chain comes from core/ui.py SOURCE_TEXT).
+SCORE_SOURCE = {"id": "score", "tier": "certified", "view": "V_KPI_SUMMARY"}
 
 
 TARGET_WORDS = {True: "On target", False: "Below target", None: "No score yet"}

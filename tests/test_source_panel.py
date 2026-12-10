@@ -91,7 +91,8 @@ def test_the_five_reconciled_values_in_words(value, words):
 
 def test_source_line_view_tables_and_checked_badge_only_when_true():
     line = ui.source_line_html(SOURCES[0])
-    assert "V_KPI_SUMMARY" in line and "built from CORE.ATTENDANCE_LOG" in line and 'class="src-badge"' in line
+    assert line.startswith('<div class="src">Source: <code>V_KPI_SUMMARY</code> ← <code>V_DSR_DAY</code>')
+    assert "tables <code>ATTENDANCE_LOG</code>" in line and 'class="src-badge"' in line   # same chain as the Score tab
     assert 'class="src-badge"' not in ui.source_line_html({**SOURCES[0], "checked": False})
 
 
@@ -120,7 +121,7 @@ def test_composite_row_key_matches_person_and_day():
     heads = re.findall(r"<th[^>]*>(.*?)</th>", html)
     assert heads[:2] == ["persona_code", "plan_date"] and {"genuine_visits", "target"} <= set(heads)
     coloured = [plain(c) for c in tds(html)[0] if "background" in c]
-    assert coloured == ["131", "171"]                                     # 13 and 17, each followed by dot 1
+    assert coloured == ["13", "17"]                                       # colour only: no dot number inside a cell
 
 
 def test_at_most_six_rows_and_five_columns_with_the_key_and_used_columns_kept():
@@ -146,7 +147,7 @@ def test_figures_are_tinted_in_their_bullet_and_never_inside_a_longer_number():
 def test_the_same_highlight_text_twice_gets_one_tint_and_both_dots():
     text = "Leave days this month: TS002 (1), DS007 (1)."
     html = ui.mark_text(text, [(text, 0, None), (text, 1, None)])
-    assert html.count("border-bottom") == 1 and html.count('class="dot"') == 2
+    assert html.count('class="fig"') == 1 and html.count('class="dot"') == 2
 
 
 def test_nothing_is_withheld_when_every_pointer_is_there():
@@ -220,6 +221,7 @@ def test_a_saved_summary_without_sources_draws_as_before(page):
     assert not at.exception and not at.error
     assert [m.value for m in at.markdown if m.value.startswith("- ")] == [f"- {b}" for b in BULLETS]
     assert not logic(at) and not tables(htmls(at))
+    assert [c.value for c in at.caption if c.value == ui.NO_SOURCES_NOTE] == [ui.NO_SOURCES_NOTE]
 
 
 @pytest.mark.parametrize("persona", ["GT001", "CH001", "CH002"])
@@ -227,12 +229,14 @@ def test_verified_pointers_are_tinted_numbered_and_traced(page, persona):
     at = page(persona, summary=saved(sources=SOURCES, pointers=POINTERS))
     assert not at.exception and not at.error
     html = htmls(at)
-    assert html.count('class="dot"') >= 2 * len(POINTERS)              # in the bullets and again in the table cells
+    assert html.count('class="dot"') == len(POINTERS)                  # one dot per figure, in the text only
+    assert html.count('class="fig"') == len(POINTERS)                  # only the figure is tinted
     assert "Coach the lowest scoring DSRs first." in html and "not verified" not in html
     assert html.count('class="src"') >= 3 and "recomputed independently" in html and "Certified rule" in html
-    assert len(tables(html)) == 3
+    assert len(tables(html)) == 3 and all('class="dot"' not in t for t in tables(html))
+    assert ui.LEGEND in html
     assert len(logic(at)) == 1 and not logic(at)[0].proto.expanded
-    assert any("V_KPI_OPEN" in c.value for c in logic(at)[0].caption)
+    assert "<code>V_KPI_OPEN</code> is a view of open work right now" in html
 
 
 def test_a_not_verified_pointer_keeps_its_figure_with_a_note(page):
@@ -277,8 +281,10 @@ def test_an_intent_answer_is_highlighted_and_its_cells_tinted_by_key(page):
     assert "V_DSR_DAY" in html and "Certified rule" in html and "recomputed independently" in html
     (table,) = tables(html)
     cells = tds(table)[0]
-    tinted = [plain(c)[:-1] for c in cells if "background" in c]         # value without its dot number
+    tinted = [plain(c) for c in cells if "background" in c]              # colour only, no dot number in a cell
     assert tinted == ["25", "13", "17", "52"] and '<tr class="used">' in table
+    answer_html = next(h for h in re.findall(r'<div class="ai-text">.*?</div>', html) if "DSR missed" in h)
+    assert answer_html.count('class="fig"') == 1 and '>DS008</span><span class="dot"' in answer_html   # the sentence is not tinted
     assert all(ui.colour(0)[1] in c for c in cells if "background" in c)
     assert len(logic(at)) == 1 and not logic(at)[0].proto.expanded
 
@@ -295,8 +301,10 @@ def test_tier_rule_answer_says_fixed_rule_and_has_no_table(page):
               "highlights": []}
     at = page("CH001", summary=saved(), answer=answer)
     html = htmls(at)
-    assert not at.exception and "Fixed rule, not recomputed" in html
-    assert "Certified rule" not in plain(html.split("Every DSR under you")[1])
+    lines = re.findall(r'<div class="src">.*?</div>', html)
+    assert not at.exception and any("Fixed rule, not recomputed" in line for line in lines)
+    (own,) = [line for line in lines if line.startswith('<div class="src">Source: <code>V_DSR_DAY</code>')]
+    assert "Fixed rule, not recomputed" in own and "Certified rule" not in own
     assert not tables(html) and len(logic(at)) == 1
 
 
@@ -309,7 +317,7 @@ def test_a_mismatched_answer_figure_is_not_highlighted_and_says_so(page):
     answer = {**missed(reconciled="mismatch"), "highlights": []}
     at = page("GT001", summary=saved(), answer=answer)
     assert not at.exception and any("did not match the check" in c.value for c in at.caption)
-    assert "border-bottom" not in htmls(at)
+    assert 'class="fig"' not in htmls(at)
 
 
 def test_a_guide_answer_shows_only_the_file_name(page):
@@ -353,5 +361,63 @@ def test_the_real_summary_shape_draws_every_bullet_with_its_figures(page, person
     at = page(persona, summary=saved(bullets=bullets, sources=sources, pointers=pointers))
     html = htmls(at)
     assert not at.exception and not at.error and "Could not verify" not in html
-    assert html.count("border-bottom") == len({(p["bullet"], p["text"]) for p in pointers})    # every figure tinted
+    assert html.count('class="fig"') == len({(p["bullet"], p["text"]) for p in pointers})     # every figure tinted
     assert len(logic(at)) == 1 and len(tables(html)) == len(sources)
+
+
+# ---------------------------------------------------------------- figure chips, plain words, names, roles
+def test_only_the_figure_is_tinted_and_its_dot_sits_next_to_it():
+    html = ui.mark_text("Lowest DSR: DS008 (Basava Raj) at 16.7%, 1 of 6 days at target.", [("16.7%", 0, None), ("1 of 6", 1, None)])
+    assert re.findall(r'<span class="fig"[^>]*>(.*?)</span><span class="dot"[^>]*>(\d)</span>', html) == [("16.7%", "1"), ("1 of 6", "2")]
+    assert html.startswith("Lowest DSR: DS008 (Basava Raj) at ")      # the sentence itself carries no tint
+
+
+def test_answer_figures_are_found_by_key_inside_their_sentence_part():
+    rows = [{"persona_code": "DS005", "planned": 187, "genuine": 148, "missed": 39},
+            {"persona_code": "DS006", "planned": 108, "genuine": 80, "missed": 39}]
+    src = source("S1", "V_DSR_DAY", list(rows[0]), rows)
+    answer = "By person: DS005 (Mahesh Rao) 39 of 187; DS006 (Ganesh Nayak) 39 of 108."
+    hl = [{"text": "By person: DS005 (Mahesh Rao) 39 of 187", "source_id": "S1",
+           "cells": [{"row": "DS005", "col": c, "verified": "independent"} for c in ("planned", "genuine", "missed")]},
+          {"text": "DS006 (Ganesh Nayak) 39 of 108.", "source_id": "S1",
+           "cells": [{"row": "DS006", "col": c, "verified": "independent"} for c in ("planned", "genuine", "missed")]}]
+    spans = sorted(ui.answer_marks(answer, [src], hl))
+    assert [(answer[s:e], i) for s, e, i, _n in spans] == [("39", 0), ("187", 0), ("39", 1), ("108", 1)]
+
+
+def test_names_are_drawn_as_code_so_underscores_show():
+    assert ui.code("V_KPI_SUMMARY") == "<code>V_KPI_SUMMARY</code>"
+    assert "<code>V_KPI_SUMMARY</code>" in ui.dash_source_html("V_KPI_SUMMARY")
+    assert "_" in plain(ui.source_line_html(SOURCES[0])) and "V KPI" not in plain(ui.source_line_html(SOURCES[0]))
+
+
+def test_plain_words_block_has_the_four_parts_in_order():
+    html = ui.how_html(SOURCES[0], ["score_pct"])
+    parts = [html.index(k) for k in ("What it is:", "Where the data comes from:", "How it is worked out:", "Technical:")]
+    assert parts == sorted(parts)
+    assert "<code>visit.csv</code>" in html and "synthetic demo data" in html and "simple average" in html
+    assert "feeds <code>score_pct</code>" in html
+
+
+def test_a_view_missing_from_the_dict_shows_only_name_tables_and_tier():
+    html = ui.how_html(source("S1", "V_NEW_THING", [], [], tier="model"), [])
+    assert "What it is:" not in html and "How it is worked out:" not in html
+    assert "<code>ATTENDANCE_LOG</code>" in html and "Model-written query, not certified" in html
+
+
+def test_every_view_in_the_dict_reaches_only_known_names():
+    for name, info in ui.SOURCE_TEXT.items():
+        for item in info.get("from", []):
+            assert item in ui.SOURCE_TEXT, f"{name} is built from {item}, which has no plain-words entry"
+
+
+def test_the_labels_are_explained_once_in_the_logic(page):
+    at = page("GT001", summary=saved(sources=SOURCES, pointers=POINTERS))
+    html = htmls(at)
+    assert html.count("What the labels mean") == 1 and "worked the number out a second time" in html
+
+
+def test_the_score_list_shows_plain_role_names(page):
+    at = page("GT001", summary=saved())
+    captions = [c.value for c in at.caption]
+    assert "Cluster Head" in captions and "CH" not in captions

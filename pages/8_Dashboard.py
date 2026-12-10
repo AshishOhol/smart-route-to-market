@@ -30,10 +30,12 @@ def short_date(text) -> str:
     return pd.to_datetime(text).strftime("%d %b")
 
 
-def chart(title: str, drawing) -> None:
-    """A titled chart."""
+def chart(title: str, drawing, source=None, note_key=None) -> None:
+    """A titled chart with its source line."""
     st.markdown(f"**{title}**")
     st.altair_chart(drawing, width="stretch")
+    if source:
+        ui.dash_caption(source, note_key)
 
 
 # ---------------------------------------------------------------- DSR today
@@ -41,7 +43,7 @@ def progress_card(day: dict) -> None:
     """Genuine visits against today's target."""
     progress = day["progress"]
     if progress is None:
-        ui.kpi_card("Today's target", "No plan", "No plan for today")
+        ui.kpi_card("Today's target", "No plan", "No plan for today", source="V_DSR_DAY")
         return
     short = progress["target"] - progress["genuine"]
     if progress["target_met"]:
@@ -51,7 +53,8 @@ def progress_card(day: dict) -> None:
     else:
         status = ("a", f"{short} more needed")
     ui.kpi_card("Today's target", f"{progress['genuine']} of {progress['target']}",
-                f"genuine visits needed ({progress['target_pct']:.0%} of {progress['planned']} planned)", status)
+                f"genuine visits needed ({progress['target_pct']:.0%} of {progress['planned']} planned)", status,
+                source="V_DSR_DAY")
 
 
 def outlets_card(day: dict, visit_items: list) -> None:
@@ -61,23 +64,23 @@ def outlets_card(day: dict, visit_items: list) -> None:
         return
     open_outlets = [i for i in visit_items if i["status"] == "Open"]
     carried = sum(bool(i["is_carry_over"]) for i in open_outlets)
-    ui.kpi_card("Pending outlets", str(len(open_outlets)), f"{carried} carry-overs among them")
+    ui.kpi_card("Pending outlets", str(len(open_outlets)), f"{carried} carry-overs among them", source="DAILY_CHECKLIST")
 
 
 def plan_card(day: dict) -> None:
     """Approval status of today's plan."""
     plan = day["plan"]
     if plan is None:
-        ui.kpi_card("Plan", "No plan")
+        ui.kpi_card("Plan", "No plan", source="PLAN_HEADER")
         return
     note = plan["lock_message"] or "Check-in is not blocked by approval"
-    ui.kpi_card("Plan", plan["status"], note, (PLAN_STATUS.get(plan["status"], "g"), plan["status"]))
+    ui.kpi_card("Plan", plan["status"], note, (PLAN_STATUS.get(plan["status"], "g"), plan["status"]), source="PLAN_HEADER")
 
 
 def tasks_card(title: str, open_tasks: list, sub: str) -> None:
     """Open tasks and how many are overdue."""
     overdue = sum(bool(t["is_overdue"]) for t in open_tasks)
-    ui.kpi_card(title, str(len(open_tasks)), sub, ("r", f"{overdue} overdue") if overdue else None)
+    ui.kpi_card(title, str(len(open_tasks)), sub, ("r", f"{overdue} overdue") if overdue else None, source="TASKS")
 
 
 def checklist_card(day: dict) -> None:
@@ -86,7 +89,7 @@ def checklist_card(day: dict) -> None:
         ui.waiting_card("Checklist", "The checklist is built by the 07:30 job")
         return
     done = sum(i["status"] == "Done" for i in day["items"])
-    ui.kpi_card("Checklist", f"{done} of {len(day['items'])}", "items done today")
+    ui.kpi_card("Checklist", f"{done} of {len(day['items'])}", "items done today", source="DAILY_CHECKLIST")
 
 
 def pending_lists(visit_items: list, open_tasks: list) -> None:
@@ -101,6 +104,7 @@ def pending_lists(visit_items: list, open_tasks: list) -> None:
             st.dataframe(rows, hide_index=True)
         else:
             st.caption("None open.")
+        ui.dash_caption(["DAILY_CHECKLIST", "OUTLET_MASTER"])
         st.page_link("pages/1_My_Day.py", label="Open My Day to check in")
     with todo:
         st.markdown("**My open tasks**")
@@ -108,6 +112,7 @@ def pending_lists(visit_items: list, open_tasks: list) -> None:
             st.text(f"{task['title']} · due {task['due_at']}")
         if not open_tasks:
             st.caption("None open.")
+        ui.dash_caption("TASKS")
         st.page_link("pages/3_Tasks.py", label="Open Tasks")
 
 
@@ -141,7 +146,7 @@ def score_card(title: str, row: dict) -> None:
     if row["score_through"]:
         notes.append(f"through {short_date(row['score_through'])}")
     band = charts.band(score, target)
-    ui.kpi_card(title, percent(score), " · ".join(notes), (BAND_COLOUR[band], band), view="V_KPI_SUMMARY")
+    ui.kpi_card(title, percent(score), " · ".join(notes), (BAND_COLOUR[band], band), source="V_KPI_SUMMARY")
 
 
 def visits_card(row: dict) -> None:
@@ -150,7 +155,7 @@ def visits_card(row: dict) -> None:
         ui.waiting_card("Genuine of planned visits", "No completed working day yet")
         return
     ui.kpi_card("Genuine of planned visits", percent(row["completion_done_pct"]),
-                f"{row['genuine_done']} of {row['planned_done']} on completed days", view="V_KPI_SUMMARY")
+                f"{row['genuine_done']} of {row['planned_done']} on completed days", source="V_KPI_SUMMARY")
 
 
 def invalid_card(me: str) -> None:
@@ -164,7 +169,7 @@ def invalid_card(me: str) -> None:
     reasons = (f"outside geo-fence {row['invalid_geofence']} · mock GPS {row['invalid_mock']} · "
                f"too short {row['invalid_too_short']}")
     ui.kpi_card("Invalid visits", f"{row['invalid']} of {row['visits']}",
-                f"{row['invalid_pct']:.0%} of visits · reasons (a visit can fail on two): {reasons}", view="V_KPI_QUALITY")
+                f"{row['invalid_pct']:.0%} of visits · reasons (a visit can fail on two): {reasons}", source="V_KPI_QUALITY")
 
 
 def sales_card(me: str) -> None:
@@ -175,7 +180,7 @@ def sales_card(me: str) -> None:
         return
     ui.kpi_card("Sales vs target", percent(row["achievement_pct"]),
                 f"{row['invoiced_value']:,.0f} invoiced of a {row['target_value']:,.0f} target for the whole month",
-                view="V_KPI_SALES")
+                source="V_KPI_SALES")
 
 
 def completed_days(viewer: str, persona: str) -> pd.DataFrame:
@@ -187,11 +192,11 @@ def completed_days(viewer: str, persona: str) -> pd.DataFrame:
 def pace_card(today: dict) -> None:
     """Whether I am behind the usual pace right now."""
     if today["behind_pace"] is None:
-        ui.kpi_card("Pace today", "-", "Not a working day")
+        ui.kpi_card("Pace today", "-", "Not a working day", source="V_KPI_TODAY")
         return
     status = ("a", "behind the usual pace") if today["behind_pace"] else ("g", "not behind")
     ui.kpi_card("Pace today", f"{today['genuine_today']} genuine",
-                f"about {today['expected_genuine']:g} are usual by now", status, view="V_KPI_TODAY")
+                f"about {today['expected_genuine']:g} are usual by now", status, source="V_KPI_TODAY", note_key="pace")
 
 
 def dsr_month(me: str) -> None:
@@ -201,7 +206,7 @@ def dsr_month(me: str) -> None:
            lambda: sales_card(me), lambda: pace_card(kpi.today_progress(me))])
     days = completed_days(me, me)
     if not days.empty:
-        chart("Daily completion, finished days", charts.trend(days, row["score_target_pct"]))
+        chart("Daily completion, finished days", charts.trend(days, row["score_target_pct"]), "V_KPI_DAILY")
 
 
 # ---------------------------------------------------------------- TSE today
@@ -209,16 +214,16 @@ def market_card(today: dict) -> None:
     """My own visits toward a market day."""
     done, need = today["tse_genuine_today"], today["tse_min_visits"]
     if done is None:
-        ui.kpi_card("My market day today", "-", "No visits planned")
+        ui.kpi_card("My market day today", "-", "No visits planned", source="V_KPI_TODAY")
         return
     status = ("g", "Market day") if done >= need else ("a", f"{need - done} more needed")
-    ui.kpi_card("My market day today", f"{done} of {need}", "my own genuine visits", status, view="V_KPI_TODAY")
+    ui.kpi_card("My market day today", f"{done} of {need}", "my own genuine visits", status, source="V_KPI_TODAY")
 
 
 def pace_list_card(behind: list) -> None:
     """DSRs behind the usual pace."""
     names = ", ".join(f"{r['persona_name']} ({r['genuine_visits']} of {r['target']})" for r in behind)
-    ui.kpi_card("Behind the usual pace", str(len(behind)), names or "Nobody")
+    ui.kpi_card("Behind the usual pace", str(len(behind)), names or "Nobody", source="V_DSR_DAY", note_key="pace")
 
 
 def absent_today_card(people: list) -> None:
@@ -227,17 +232,19 @@ def absent_today_card(people: list) -> None:
     late = [p["persona_name"] for p in people if p["is_late_today"]]
     note = ", ".join(away) or "Nobody"
     ui.kpi_card("Absent or on leave today", str(len(away)),
-                note + (f" · late today: {', '.join(late)}" if late else ""), view="V_KPI_ATTENDANCE_MTD")
+                note + (f" · late today: {', '.join(late)}" if late else ""), source="V_KPI_ATTENDANCE_MTD",
+                note_key="absent_today")
 
 
 def checklist_card_team(me: str) -> None:
-    """Checklist completion of my DSRs."""
+    """Checklist completion of everyone below me (every role, not only DSRs)."""
     done = checklist.team_completion(me)
     if not done["items_total"]:
-        ui.waiting_card("Team checklist", "The checklist is built by the 07:30 job")
+        ui.waiting_card("Checklist of everyone below me", "The checklist is built by the 07:30 job")
         return
-    ui.kpi_card("Team checklist", f"{done['completion_pct']:.0%}",
-                f"{done['items_done']} of {done['items_total']} items done")
+    ui.kpi_card("Checklist of everyone below me", f"{done['completion_pct']:.0%}",
+                f"{done['items_done']} of {done['items_total']} items done today", source="V_TEAM_CHECKLIST",
+                note_key="team_checklist")
 
 
 def dsr_today_table(rows: list) -> None:
@@ -248,6 +255,7 @@ def dsr_today_table(rows: list) -> None:
               ("behind the usual pace" if r["behind_pace"] else "not behind")}
              for r in rows if r["role"] == "DSR"]
     st.dataframe(table, hide_index=True)
+    ui.dash_caption("V_KPI_TODAY", "pace")
 
 
 def tse_today(me: str) -> None:
@@ -257,7 +265,8 @@ def tse_today(me: str) -> None:
     assigned = [t for t in tasks.list_tasks(me, "assigned_by_me") if t["status"] != "Done"]
     cards([lambda: market_card(kpi.today_progress(me)), lambda: pace_list_card(kpi.behind_pace(me)),
            lambda: absent_today_card(people),
-           lambda: ui.kpi_card("Plans waiting", str(len(waiting)), "for my approval"),
+           lambda: ui.kpi_card("Plans waiting", str(len(waiting)), "for my approval",
+                               source=["PLAN_HEADER", "ESCALATION_LOG"]),
            lambda: tasks_card("Tasks I assigned", assigned, "not done yet"), lambda: checklist_card_team(me)])
     dsr_today_table(kpi.today_by_report(me))
     if waiting:
@@ -270,14 +279,14 @@ def absent_month_card(people: list) -> None:
     away = [f"{p['persona_name']}: {p['absent_days']} (last {short_date(p['last_absent_date'])})"
             for p in people if p["absent_days"]]
     total = sum(p["absent_days"] or 0 for p in people)
-    ui.kpi_card("Absent this month", f"{total} days", "; ".join(away) or "Nobody", view="V_KPI_ATTENDANCE_MTD")
+    ui.kpi_card("Absent this month", f"{total} days", "; ".join(away) or "Nobody", source="V_KPI_ATTENDANCE_MTD")
 
 
 def late_card(people: list) -> None:
     """Late starts this month."""
     late = [f"{p['persona_name']}: {p['late_days']}" for p in people if p["late_days"]]
     total = sum(p["late_days"] or 0 for p in people)
-    ui.kpi_card("Late starts this month", str(total), "; ".join(late) or "Nobody", view="V_KPI_ATTENDANCE_MTD")
+    ui.kpi_card("Late starts this month", str(total), "; ".join(late) or "Nobody", source="V_KPI_ATTENDANCE_MTD")
 
 
 def side_by_side(me: str, reports: list) -> None:
@@ -286,7 +295,7 @@ def side_by_side(me: str, reports: list) -> None:
     chart("My DSRs: score", charts.score_bars(pd.DataFrame(
         [{"name": r["persona_name"], "score": r["score_pct"],
           "label": f"{percent(r['score_pct'])} · {r['score_days_met']} of {r['score_days']} days"}
-         for r in reports]), target))
+         for r in reports]), target), "V_KPI_SUMMARY")
     frames = []
     for column, report in zip(st.columns(len(reports)), reports):
         days = completed_days(me, report["persona_code"])
@@ -294,9 +303,9 @@ def side_by_side(me: str, reports: list) -> None:
             continue
         frames.append(days.assign(persona_code=report["persona_code"], persona_name=report["persona_name"]))
         with column:
-            chart(f"{report['persona_name']}: daily completion", charts.trend(days, target))
+            chart(f"{report['persona_name']}: daily completion", charts.trend(days, target), "V_KPI_DAILY")
     if frames:
-        chart("Completion by DSR and day", charts.heat_map(pd.concat(frames, ignore_index=True), target))
+        chart("Completion by DSR and day", charts.heat_map(pd.concat(frames, ignore_index=True), target), "V_KPI_DAILY")
 
 
 def tse_month(me: str) -> None:
@@ -315,28 +324,31 @@ def tse_month(me: str) -> None:
 def on_target_card(today: dict) -> None:
     """DSRs already at their daily target."""
     ui.kpi_card("DSRs at target so far", f"{today['dsrs_on_target']} of {today['dsrs_working']}",
-                f"{today['genuine_today']} of {today['target_today']} genuine visits needed", view="V_KPI_TODAY")
+                f"{today['genuine_today']} of {today['target_today']} genuine visits needed", source="V_KPI_TODAY")
 
 
 def pending_card(people: list) -> None:
     """DSR plans of today that are still waiting for approval."""
     waiting = [p["persona_name"] for p in people if p["plan_status"] == "Pending"]
-    ui.kpi_card("DSR plans pending today", str(len(waiting)), ", ".join(waiting) or "None")
+    ui.kpi_card("DSR plans pending today", str(len(waiting)), ", ".join(waiting) or "None", source="V_DSR_DAY",
+                note_key="plans_pending_today")
 
 
 def top_escalations_card(received: list) -> None:
     """Open escalations that have reached me."""
     still_open = [e for e in received if e["status"] == "Open"]
     ui.kpi_card("Open escalations with me", str(len(still_open)), f"{len(received)} received in total",
-                view="V_KPI_ESCALATIONS")
+                source="V_KPI_ESCALATIONS", note_key="escalations_with_me")
 
 
 def units_today_table(rows: list, heading: str) -> None:
     """Each direct report's team today."""
+    st.markdown(f"**Today by {heading.lower()}**")
     st.dataframe([{heading: f"{r['persona_name']} ({r['persona_code']})", "DSRs working": r["dsrs_working"],
                    "Genuine": r["genuine_today"], "Target": r["target_today"], "Planned": r["planned_today"],
                    "Invalid": r["invalid_today"], "DSRs at target": r["dsrs_on_target"]} for r in rows],
                  hide_index=True)
+    ui.dash_caption("V_KPI_TODAY")
 
 
 def escalation_table(title: str, rows: list, empty: str) -> None:
@@ -348,13 +360,15 @@ def escalation_table(title: str, rows: list, empty: str) -> None:
     st.dataframe([{"About": e["subject_name"], "Reason": e["reason"], "From": e["from_name"], "Holder": e["to_name"],
                    "State": "Open" if e["status"] == "Open" else f"resolved while held by {e['to_name']}",
                    "Age (hours)": e["age_hours"]} for e in rows], hide_index=True)
+    ui.dash_caption("V_KPI_ESCALATIONS")
 
 
 def escalations_section(me: str, with_reports: bool = False) -> None:
     """Who holds escalations, the ones that reached me and, if asked, those held by my direct reports."""
     counts = [c for c in kpi.escalation_counts(me) if c["received_total"]]
     if counts:
-        chart("Escalations by holder", charts.escalation_bars(pd.DataFrame(counts)))
+        chart("Escalations by holder", charts.escalation_bars(pd.DataFrame(counts)), "V_KPI_ESCALATION_COUNTS",
+              "escalations_by_holder")
     escalation_table("Latest escalations to me", kpi.escalation_list(me, "received", limit=10),
                      "None have reached you.")
     if with_reports:
@@ -397,7 +411,8 @@ def rsm_today(me: str) -> None:
 def queue_card(waiting: list) -> None:
     """Plans escalated to me because the TSE did not approve them in time."""
     names = ", ".join(p["dsr_name"] for p in waiting)
-    ui.kpi_card("Approval queue", str(len(waiting)), names or "Nothing escalated to me")
+    ui.kpi_card("Approval queue", str(len(waiting)), names or "Nothing escalated to me",
+                source=["PLAN_HEADER", "ESCALATION_LOG"])
 
 
 def asm_today(me: str) -> None:
@@ -435,7 +450,7 @@ def score_chart(title: str, rows: list) -> None:
     """Score bars for a list of score cards, in the order given."""
     data = pd.DataFrame([{"name": f"{r['persona_name']} ({r['persona_code']})", "score": r["score_pct"],
                           "label": unit_label(r)} for r in rows])
-    chart(title, charts.score_bars(data, rows[0]["score_target_pct"]))
+    chart(title, charts.score_bars(data, rows[0]["score_target_pct"]), "V_KPI_SUMMARY")
 
 
 def unit_trends(me: str, units: list) -> None:
@@ -444,7 +459,8 @@ def unit_trends(me: str, units: list) -> None:
         days = completed_days(me, unit["persona_code"])
         if not days.empty:
             with column:
-                chart(f"{unit['persona_name']}: daily completion", charts.trend(days, unit["score_target_pct"]))
+                chart(f"{unit['persona_name']}: daily completion", charts.trend(days, unit["score_target_pct"]),
+                      "V_KPI_DAILY")
 
 
 def dsr_heat_map(me: str, dsrs: list) -> None:
@@ -456,7 +472,7 @@ def dsr_heat_map(me: str, dsrs: list) -> None:
             frames.append(days.assign(persona_code=row["persona_code"], persona_name=row["persona_name"]))
     if frames:
         chart("Completion by DSR and day", charts.heat_map(pd.concat(frames, ignore_index=True),
-                                                           dsrs[0]["score_target_pct"]))
+                                                           dsrs[0]["score_target_pct"]), "V_KPI_DAILY")
 
 
 # ---------------------------------------------------------------- RSM, CH, ASM and GT month
@@ -472,7 +488,7 @@ def own_trend(me: str, row: dict, title: str) -> None:
     """Daily completion of my whole team."""
     days = completed_days(me, me)
     if not days.empty:
-        chart(title, charts.trend(days, row["score_target_pct"]))
+        chart(title, charts.trend(days, row["score_target_pct"]), "V_KPI_DAILY")
 
 
 def ranking_and_heat_map(me: str) -> None:
@@ -507,6 +523,7 @@ def breakdown_table(rows: list) -> None:
                    "Based on": f"{r['score_days_met']} of {r['score_days']} days" if r["score_days"] is not None
                    else f"average of {r['score_from']}",
                    "Trend": ARROWS.get(r["score_trend"], "-")} for r in rows], hide_index=True)
+    ui.dash_caption("V_KPI_SUMMARY")
 
 
 def gt_month(me: str) -> None:

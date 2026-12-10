@@ -325,20 +325,67 @@ def test_the_two_cards_are_no_longer_waiting_on_any_dashboard():
         assert shown.get("My market days", ("x",))[0] != "Waiting for data"
 
 
-# ---------------------------------------------------------------- source line on cards backed by a V_KPI_* view
-CARD_VIEWS = {"ch002": {"Cluster score": "V_KPI_SUMMARY", "Invalid visits": "V_KPI_QUALITY", "Sales vs target": "V_KPI_SALES",
-                        "Absent this month": "V_KPI_ATTENDANCE_MTD", "Late starts this month": "V_KPI_ATTENDANCE_MTD",
-                        "DSRs at target so far": "V_KPI_TODAY", "Open escalations with me": "V_KPI_ESCALATIONS",
-                        "Absent or on leave today": "V_KPI_ATTENDANCE_MTD"},
-              "ts003": {"My market day today": "V_KPI_TODAY", "My market days": "V_KPI_SUMMARY"},
-              "ds005": {"Pace today": "V_KPI_TODAY", "Genuine of planned visits": "V_KPI_SUMMARY"}}
+# ---------------------------------------------------------------- a source on every card, table and chart
+def source_names(text: str) -> list:
+    """The names written in a card's source line (between 'Source:' and the tier)."""
+    line = text.split("Source:", 1)[1].split("·")[0]
+    return [w for w in line.split() if w.isupper() and len(w) > 2]
 
 
-@pytest.mark.parametrize("login_name", list(CARD_VIEWS))
-def test_view_backed_cards_show_their_source_line_and_others_do_not(login_name):
-    shown = cards(dashboard(login_name))
-    for title, view in CARD_VIEWS[login_name].items():
-        assert f"Source: {view} · Certified rule" in shown[title][1], title
-    for title in ("Behind the usual pace", "Team checklist", "Plans waiting", "DSR plans pending today", "Tasks I assigned"):
-        if title in shown:
-            assert "Source:" not in shown[title][1], title
+def captions(app: AppTest) -> list:
+    """Source lines drawn under tables and charts (not inside a card)."""
+    return [unescape(re.sub(r"<[^>]+>", " ", h.proto.body)) for h in app.get("html")
+            if 'class="kpi-src"' in h.proto.body and 'class="kpi"' not in h.proto.body]
+
+
+@pytest.mark.parametrize("login_name", ["gt001", "ch001", "ch002", "rs003", "as003", "ts003", "ds005"])
+def test_every_card_table_and_chart_has_a_source_and_only_kpi_views_say_certified(login_name):
+    jobs.run_job("0730", "GT001")
+    app = dashboard(login_name)
+    assert not app.exception and not app.error
+    for title, (value, text) in cards(app).items():
+        if value in ("Waiting for data", "Not applicable"):
+            continue                                                    # no figure, so nothing to source
+        assert "Source:" in text, title
+        names = source_names(text)
+        if all(n.startswith("V_KPI_") for n in names):
+            assert "Certified rule" in text, title
+        else:
+            assert "read directly, not a certified KPI" in text and "Certified" not in text, title
+    lines = captions(app)
+    assert len(lines) >= charts_on(app) + len(app.dataframe)           # one source line per chart and per table
+    assert all("Source:" in line for line in lines)
+
+
+EXPECTED = {"DSRs at target so far": "view V_KPI_TODAY", "Behind the usual pace": "view V_DSR_DAY",
+            "Absent or on leave today": "view V_KPI_ATTENDANCE_MTD", "DSR plans pending today": "view V_DSR_DAY",
+            "Open escalations with me": "view V_KPI_ESCALATIONS", "Checklist of everyone below me": "view V_TEAM_CHECKLIST",
+            "Tasks I assigned": "app table TASKS", "Cluster score": "view V_KPI_SUMMARY", "Invalid visits": "view V_KPI_QUALITY",
+            "Sales vs target": "view V_KPI_SALES", "Absent this month": "view V_KPI_ATTENDANCE_MTD"}
+
+
+def test_ch002_cards_name_their_real_source():
+    jobs.run_job("0730", "GT001")
+    shown = cards(dashboard("ch002"))
+    for title, source in EXPECTED.items():
+        assert source in " ".join(shown[title][1].split()), title
+    assert "held by you" in shown["Open escalations with me"][1]
+    assert "today columns" in shown["Absent or on leave today"][1]
+    assert "everyone below you" in shown["Checklist of everyone below me"][1] and "Team checklist" not in shown
+    assert "30% below" in shown["Behind the usual pace"][1] and "Certified" not in shown["Behind the usual pace"][1]
+
+
+def test_escalation_chart_and_tables_say_what_they_count():
+    jobs.run_job("0730", "GT001")
+    lines = captions(dashboard("gt001"))
+    assert any("V_KPI_ESCALATION_COUNTS" in x and "every escalation they received" in x for x in lines)
+    assert any("V_KPI_ESCALATIONS" in x for x in lines) and any("V_KPI_TODAY" in x for x in lines)
+
+
+def test_dsr_today_cards_are_not_called_certified():
+    jobs.run_job("0730", "GT001")
+    shown = cards(dashboard("ds005"))
+    for title, source in (("Pending outlets", "app table DAILY_CHECKLIST"), ("Plan", "table PLAN_HEADER"),
+                          ("Open tasks", "app table TASKS"), ("Today's target", "view V_DSR_DAY")):
+        text = " ".join(shown[title][1].split())
+        assert source in text and "not a certified KPI" in text, title

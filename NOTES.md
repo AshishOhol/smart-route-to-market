@@ -487,31 +487,28 @@ Tests: `tests/test_a15.py` (26). Changed existing tests: `tests/test_a10b.py` (a
 Run: `.venv/Scripts/python.exe -m pytest -q`.
 Left: items 4, 6 (rest), 7. Gap: "can I add a note about a visit" (broad shape) is not routed to the guide when a rule-book chunk ties; "where can I type a note for a visit" is.
 
-## Lane B: AI source panel on the A16 shape, Score drill-down, dashboard source lines (10 Dec)
-- Source panel (core/ui.py) reads CONTRACT 3.10 addendum A16 exactly: summary `sources` + `pointers` ({bullet, text, source_id,
-  cells [{row, col, verified}]}), answer `sources` + `highlights` ({text, source_id, cells}). Each figure / highlight is tinted
-  in its bullet or answer and followed by a numbered colour dot (4 colours by order, then they repeat; the number is always
-  written). One source line per distinct source: view, "built from <base_tables>", tier in words (certified "Certified rule",
-  rule "Fixed rule, not recomputed", model "Model-written query, not certified", guide "Guide"; an unknown tier is written as
-  it is), `reconciled` in words (independent / re-derivation / none / not_verified / mismatch), "checked" badge only when
-  checked is true. Table of the source rows (max 6 rows, key + used columns, then up to 5): exact cells by row key (composite
-  keys joined with "|") + column, in their dot's colour. ONE collapsed "How this was calculated" per summary / answer with
-  each source's logic and SQL cut to 12 lines. Guide: file name only.
-- Cell `verified` = not_verified -> "(not verified)" after the figure. Withheld (A16 leaves the pointer out, the bullet text
-  keeps the figure): a bullet is replaced by "Could not verify this point, so it is not shown." when it has a pointer from a
-  `mismatch` source, or states a digit with no pointer left, or lies where a mismatched source with no pointer left must sit
-  (by source order; conservative). In a mismatch source, table cells no shown pointer carries are written "–". A mismatched
-  answer figure: caption "did not match the check", not highlighted.
-- A summary or answer without sources draws exactly as before. pages/6_AI.py: `ui.render_summary` / `ui.render_answer`.
-- Score tab: one level at a time from `kpi.kpi_children`; display-only chart; list worst first (name, role, score, "On target" /
-  "Below target", "Open team" only with has_children); breadcrumb buttons from the engine path; Back; NotFound / NotAllowed ->
-  error and back to the first level; V_KPI_SUMMARY source line on each level. Other tabs unchanged (DSR level).
-- Dashboard: cards backed by a V_KPI_* view show "Source: <view> · Certified rule"; checklist, tasks, plans, pace list and
-  pending plans do not.
-- Tests: tests/test_source_panel.py (41), tests/test_b_ai_charts.py (31), tests/test_ai_page.py (10), tests/test_dashboard.py
-  (81). Run `pytest -q tests/test_source_panel.py tests/test_b_ai_charts.py tests/test_ai_page.py tests/test_dashboard.py`.
-- Left: browser check as GT001, CH001, CH002. Ask Lane A whether a withheld pointer can stay in `pointers` with a flag, so the
-  page can hide exactly that figure instead of the whole bullet.
+## Lane B: AI source panel on the A16 shape, plain-words sources, Score drill-down, dashboard sources (10 Dec)
+- Source panel (core/ui.py) reads CONTRACT 3.10 addendum A16: summary `sources` + `pointers`, answer `sources` + `highlights`.
+  Only the figure is tinted (a small chip) with its numbered dot right after it; the sentence is never tinted. In answers the
+  figures are found inside each highlight's sentence part by row key + column (value from the source row); when no value is
+  written there, the row's name (e.g. DS008) gets the chip. Legend: "Same colour = same number in the table below." Table cells
+  are tinted by colour only (no dot numbers). One source line per distinct source with the same chain everywhere:
+  view <- views it is built on <- tables (Score tab, answers and dashboard alike), tier and reconciled in words, "checked".
+- ONE collapsed "How this was calculated" per summary / answer: for every source What it is, Where the data comes from
+  (chain <- CSV files, synthetic demo data; app tables written by the app / generator/workflow_seed.py), How it is worked out,
+  Technical (view, figures it feeds, SQL cut to 12 lines); then "What the labels mean" once. All plain-words text lives in
+  core/ui.py SOURCE_TEXT (+ TIER_WORDS, RECONCILED_WORDS, LABELS_EXPLAINED, DASH_NOTES); a view not in it shows name, base
+  tables and tier only. A summary saved before sources shows its bullets plus one grey line (ui.NO_SOURCES_NOTE).
+- Withheld (A16 leaves the pointer out): bullet replaced by "Could not verify this point" (rules in ui.withheld_bullets).
+- Score tab: kpi_children levels; list shows the role name from the engine `level` (Cluster Head, ...); names drawn as code.
+- Dashboard: every card with a figure, every table and every chart has a source line. Only V_KPI_* views say "Certified rule";
+  anything else says "read directly, not a certified KPI" (V_DSR_DAY, V_TEAM_CHECKLIST, PLAN_HEADER, DAILY_CHECKLIST, TASKS,
+  ESCALATION_LOG). Notes: escalations held by you vs per holder, pace rule, today columns of V_KPI_ATTENDANCE_MTD, checklist of
+  everyone below (card renamed "Checklist of everyone below me"). Leader today tables got a title ("Today by cluster" etc.).
+- Tests: tests/test_source_panel.py (49), tests/test_b_ai_charts.py (31), tests/test_ai_page.py (10), tests/test_dashboard.py
+  (88): `pytest -q tests/test_source_panel.py tests/test_b_ai_charts.py tests/test_ai_page.py tests/test_dashboard.py`.
+- Left: browser check (GT001, CH001, CH002) and narrow-width check by eye; ask Lane A whether a withheld pointer can stay in
+  `pointers` with a flag.
 
 ## A16 - provenance, tiers and reconciliation (Lane A, Stream 1)
 **What:** every number in the AI summary and the AI assistant now says where it came from and how far it can be trusted (CONTRACT 3.10 addendum A16). Nothing in the data, the views, the scope or the existing return keys changed; only keys were added.
