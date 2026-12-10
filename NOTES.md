@@ -486,3 +486,27 @@ Built (items 2, 1, 5, 3 plus one guide line):
 Tests: `tests/test_a15.py` (26). Changed existing tests: `tests/test_a10b.py` (allowed outlet-words set: the V_KPI_OUTLETS columns are gone from SCHEMA), `tests/test_a12.py` (V_KPI_OUTLETS dropped from NEW_VIEWS: no longer allowed in text-to-SQL), `tests/test_a8b.py` (ask.VIEWS equality list, same reason).
 Run: `.venv/Scripts/python.exe -m pytest -q`.
 Left: items 4, 6 (rest), 7. Gap: "can I add a note about a visit" (broad shape) is not routed to the guide when a rule-book chunk ties; "where can I type a note for a visit" is.
+
+## Lane B: AI source panel, Score drill-down, dashboard source lines (10 Dec)
+- Source panel (core/ui.py): numbered colour dots per pointer / answer figure (4 colours by order, number always written), one
+  source line per distinct source (view, "built from <base tables>", tier in words, "checked" badge only when checked is true),
+  a small HTML table of only the used rows (max 6 rows, 5 columns; used rows tinted, used column headers lighter, exact cells in
+  their dot's colour, matched by row key + column), and one collapsed "How this was calculated" (logic + trimmed SQL).
+  Withheld pointer: "Could not verify" and no number. Not-verified pointer: figure + small note. Guide: file name only.
+  A summary or answer without sources draws exactly as before.
+- pages/6_AI.py: summary uses `pointers` + `sources` when present; an answer with `sources` shows highlighted figures and the
+  panel instead of the plain "Source:" line, full table and "Show SQL".
+- MOCK (core/charts.py, one block marked "REMOVE BEFORE PUSH"): off unless SRTM_MOCK_SOURCES=1. Summary pointers on real DSR rows;
+  "Who missed their target this week?" -> certified V_DSR_DAY source, 66% -> target, DS008 -> genuine_visits, 1 day -> completion_pct.
+  The page writes "Sources below are sample data" while it is on. Remove the block and the two `mock_` calls in the page when the
+  CONTRACT shape lands.
+- Score tab: one level at a time from engine `kpi.kpi_children` (faf54fa). Chart is display-only; under it a list, worst score first:
+  name, role, score, "On target" / "Below target" in words, and "Open team" only for people with a team. Breadcrumb buttons (from the
+  engine path) jump to any level; Back goes up one. NotFound / NotAllowed -> error and back to the first level. Each level shows the
+  V_KPI_SUMMARY source line. Other tabs unchanged (DSR level).
+- Dashboard: cards backed by a V_KPI_* view show "Source: <view> · Certified rule" (ui.kpi_card view=); checklist, tasks, plans,
+  pace list and pending plans do not.
+- Tests: tests/test_source_panel.py (20), tests/test_b_ai_charts.py (31), tests/test_ai_page.py (10), tests/test_dashboard.py (81):
+  `pytest -q tests/test_source_panel.py tests/test_b_ai_charts.py tests/test_ai_page.py tests/test_dashboard.py` -> 142 passed.
+- Left: browser check as GT001, CH001, CH002 (not run by Claude: no browser here and the running app holds data/srtm.duckdb);
+  switch the mock to the real CONTRACT shape when it lands.

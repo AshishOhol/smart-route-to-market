@@ -141,7 +141,7 @@ def score_card(title: str, row: dict) -> None:
     if row["score_through"]:
         notes.append(f"through {short_date(row['score_through'])}")
     band = charts.band(score, target)
-    ui.kpi_card(title, percent(score), " · ".join(notes), (BAND_COLOUR[band], band))
+    ui.kpi_card(title, percent(score), " · ".join(notes), (BAND_COLOUR[band], band), view="V_KPI_SUMMARY")
 
 
 def visits_card(row: dict) -> None:
@@ -150,7 +150,7 @@ def visits_card(row: dict) -> None:
         ui.waiting_card("Genuine of planned visits", "No completed working day yet")
         return
     ui.kpi_card("Genuine of planned visits", percent(row["completion_done_pct"]),
-                f"{row['genuine_done']} of {row['planned_done']} on completed days")
+                f"{row['genuine_done']} of {row['planned_done']} on completed days", view="V_KPI_SUMMARY")
 
 
 def invalid_card(me: str) -> None:
@@ -164,7 +164,7 @@ def invalid_card(me: str) -> None:
     reasons = (f"outside geo-fence {row['invalid_geofence']} · mock GPS {row['invalid_mock']} · "
                f"too short {row['invalid_too_short']}")
     ui.kpi_card("Invalid visits", f"{row['invalid']} of {row['visits']}",
-                f"{row['invalid_pct']:.0%} of visits · reasons (a visit can fail on two): {reasons}")
+                f"{row['invalid_pct']:.0%} of visits · reasons (a visit can fail on two): {reasons}", view="V_KPI_QUALITY")
 
 
 def sales_card(me: str) -> None:
@@ -174,7 +174,8 @@ def sales_card(me: str) -> None:
         ui.waiting_card("Sales vs target", "No sales target this month")
         return
     ui.kpi_card("Sales vs target", percent(row["achievement_pct"]),
-                f"{row['invoiced_value']:,.0f} invoiced of a {row['target_value']:,.0f} target for the whole month")
+                f"{row['invoiced_value']:,.0f} invoiced of a {row['target_value']:,.0f} target for the whole month",
+                view="V_KPI_SALES")
 
 
 def completed_days(viewer: str, persona: str) -> pd.DataFrame:
@@ -190,7 +191,7 @@ def pace_card(today: dict) -> None:
         return
     status = ("a", "behind the usual pace") if today["behind_pace"] else ("g", "not behind")
     ui.kpi_card("Pace today", f"{today['genuine_today']} genuine",
-                f"about {today['expected_genuine']:g} are usual by now", status)
+                f"about {today['expected_genuine']:g} are usual by now", status, view="V_KPI_TODAY")
 
 
 def dsr_month(me: str) -> None:
@@ -211,7 +212,7 @@ def market_card(today: dict) -> None:
         ui.kpi_card("My market day today", "-", "No visits planned")
         return
     status = ("g", "Market day") if done >= need else ("a", f"{need - done} more needed")
-    ui.kpi_card("My market day today", f"{done} of {need}", "my own genuine visits", status)
+    ui.kpi_card("My market day today", f"{done} of {need}", "my own genuine visits", status, view="V_KPI_TODAY")
 
 
 def pace_list_card(behind: list) -> None:
@@ -226,7 +227,7 @@ def absent_today_card(people: list) -> None:
     late = [p["persona_name"] for p in people if p["is_late_today"]]
     note = ", ".join(away) or "Nobody"
     ui.kpi_card("Absent or on leave today", str(len(away)),
-                note + (f" · late today: {', '.join(late)}" if late else ""))
+                note + (f" · late today: {', '.join(late)}" if late else ""), view="V_KPI_ATTENDANCE_MTD")
 
 
 def checklist_card_team(me: str) -> None:
@@ -269,14 +270,14 @@ def absent_month_card(people: list) -> None:
     away = [f"{p['persona_name']}: {p['absent_days']} (last {short_date(p['last_absent_date'])})"
             for p in people if p["absent_days"]]
     total = sum(p["absent_days"] or 0 for p in people)
-    ui.kpi_card("Absent this month", f"{total} days", "; ".join(away) or "Nobody")
+    ui.kpi_card("Absent this month", f"{total} days", "; ".join(away) or "Nobody", view="V_KPI_ATTENDANCE_MTD")
 
 
 def late_card(people: list) -> None:
     """Late starts this month."""
     late = [f"{p['persona_name']}: {p['late_days']}" for p in people if p["late_days"]]
     total = sum(p["late_days"] or 0 for p in people)
-    ui.kpi_card("Late starts this month", str(total), "; ".join(late) or "Nobody")
+    ui.kpi_card("Late starts this month", str(total), "; ".join(late) or "Nobody", view="V_KPI_ATTENDANCE_MTD")
 
 
 def side_by_side(me: str, reports: list) -> None:
@@ -314,7 +315,7 @@ def tse_month(me: str) -> None:
 def on_target_card(today: dict) -> None:
     """DSRs already at their daily target."""
     ui.kpi_card("DSRs at target so far", f"{today['dsrs_on_target']} of {today['dsrs_working']}",
-                f"{today['genuine_today']} of {today['target_today']} genuine visits needed")
+                f"{today['genuine_today']} of {today['target_today']} genuine visits needed", view="V_KPI_TODAY")
 
 
 def pending_card(people: list) -> None:
@@ -326,7 +327,8 @@ def pending_card(people: list) -> None:
 def top_escalations_card(received: list) -> None:
     """Open escalations that have reached me."""
     still_open = [e for e in received if e["status"] == "Open"]
-    ui.kpi_card("Open escalations with me", str(len(still_open)), f"{len(received)} received in total")
+    ui.kpi_card("Open escalations with me", str(len(still_open)), f"{len(received)} received in total",
+                view="V_KPI_ESCALATIONS")
 
 
 def units_today_table(rows: list, heading: str) -> None:

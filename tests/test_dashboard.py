@@ -323,3 +323,22 @@ def test_the_two_cards_are_no_longer_waiting_on_any_dashboard():
         shown = cards(dashboard(code))
         assert shown["Invalid visits"][0] != "Waiting for data"
         assert shown.get("My market days", ("x",))[0] != "Waiting for data"
+
+
+# ---------------------------------------------------------------- source line on cards backed by a V_KPI_* view
+CARD_VIEWS = {"ch002": {"Cluster score": "V_KPI_SUMMARY", "Invalid visits": "V_KPI_QUALITY", "Sales vs target": "V_KPI_SALES",
+                        "Absent this month": "V_KPI_ATTENDANCE_MTD", "Late starts this month": "V_KPI_ATTENDANCE_MTD",
+                        "DSRs at target so far": "V_KPI_TODAY", "Open escalations with me": "V_KPI_ESCALATIONS",
+                        "Absent or on leave today": "V_KPI_ATTENDANCE_MTD"},
+              "ts003": {"My market day today": "V_KPI_TODAY", "My market days": "V_KPI_SUMMARY"},
+              "ds005": {"Pace today": "V_KPI_TODAY", "Genuine of planned visits": "V_KPI_SUMMARY"}}
+
+
+@pytest.mark.parametrize("login_name", list(CARD_VIEWS))
+def test_view_backed_cards_show_their_source_line_and_others_do_not(login_name):
+    shown = cards(dashboard(login_name))
+    for title, view in CARD_VIEWS[login_name].items():
+        assert f"Source: {view} · Certified rule" in shown[title][1], title
+    for title in ("Behind the usual pace", "Team checklist", "Plans waiting", "DSR plans pending today", "Tasks I assigned"):
+        if title in shown:
+            assert "Source:" not in shown[title][1], title
