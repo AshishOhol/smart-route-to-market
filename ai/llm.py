@@ -3,9 +3,11 @@
 The configured LLM_MODE is tried first, then the other providers that are configured. Each provider is
 retried once on an error, then the next one is tried. Keys and prompts are never logged.
 """
+import contextvars
 import logging
 import re
 import time
+from contextlib import contextmanager
 
 import requests
 
@@ -32,6 +34,7 @@ DEFAULT_MODELS = {"groq": "llama-3.3-70b-versatile", "gemini": "gemini-3.5-flash
 DEFAULT_THINKING = "minimal"
 
 LAST_PROVIDER = {"name": None}
+_SLICES = contextvars.ContextVar("llm_time_slices", default=None)   # {provider: seconds}, set only by time_slices()
 
 
 class ProviderError(Exception):
@@ -128,9 +131,24 @@ def _seed(provider: str) -> int:
         raise ProviderError(f"{provider}: [{provider}] seed must be a number") from None
 
 
+@contextmanager
+def time_slices(seconds: dict):
+    """Inside this block (this thread only), cap the request timeout of the named providers; other calls are unchanged."""
+    token = _SLICES.set(dict(seconds))
+    try:
+        yield
+    finally:
+        _SLICES.reset(token)
+
+
 def _timeout(provider: str):
-    """Request timeout in seconds: [<provider>] timeout, else the provider default (ollama 300, others 60)."""
-    return _number(provider, "timeout", DEFAULT_TIMEOUTS.get(provider, DEFAULT_TIMEOUT_S))
+    """Request timeout in seconds: [<provider>] timeout, else the provider default (ollama 300, others 60).
+
+    Inside time_slices() the named provider gets the smaller of that and its slice.
+    """
+    base = _number(provider, "timeout", DEFAULT_TIMEOUTS.get(provider, DEFAULT_TIMEOUT_S))
+    cap = (_SLICES.get() or {}).get(provider)
+    return min(base, cap) if cap else base
 
 
 def _post(provider: str, url: str, headers: dict, body: dict) -> dict:

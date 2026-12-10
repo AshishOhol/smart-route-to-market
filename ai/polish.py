@@ -10,7 +10,9 @@ from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 from ai import guard, llm
 from engine._util import fetch, fetch_one
 
-POLISH_BUDGET_S = 60             # a local model (ollama, qwen2.5:7b) needs about 35 s for a 230-character draft
+POLISH_BUDGET_S = 60             # outer safety cap for the whole call (a quota wait can still be long)
+POLISH_SLICES = {"ollama": 10, "gemini": 5}   # Polish only: per-request timeouts, so a slow local model falls to
+                                               # Gemini (about 3 s) and Polish stays under about 15 s
 MAX_GROWTH = 2.0                 # the polished text may be at most this many times as long as the original (plus 80 characters)
 log = logging.getLogger("ai.polish")
 
@@ -36,11 +38,17 @@ def _fallback(text: str, why: str) -> dict:
     return {"text": text, "polished": False, "provider": None}
 
 
+def _complete(text: str) -> str:
+    """The model call with the Polish time slices (summary and questions keep the normal timeouts)."""
+    with llm.time_slices(POLISH_SLICES):
+        return llm.complete(PROMPT.format(text=text), SYSTEM)
+
+
 def _call(text: str) -> str:
     """One model call in a worker thread, abandoned after the budget."""
     pool = ThreadPoolExecutor(max_workers=1)
     try:
-        return pool.submit(llm.complete, PROMPT.format(text=text), SYSTEM).result(timeout=POLISH_BUDGET_S)
+        return pool.submit(_complete, text).result(timeout=POLISH_BUDGET_S)
     finally:
         pool.shutdown(wait=False, cancel_futures=True)
 
