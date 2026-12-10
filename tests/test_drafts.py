@@ -3,12 +3,13 @@
 Real cases from our data: DS008 (score 16.7%, 41 of 144 visits invalid) gets a shortfall draft from TS004, DS007 (100%)
 an acknowledgement, TS004 and DS008 talk in DM:DS008|TS004, TS003 may not draft for DS008.
 """
+import re
 import time
 
 import pytest
 
 from ai import guard, llm, polish
-from engine import accounts, drafts, emailer, escalation, kpi, messages
+from engine import accounts, clock, drafts, emailer, escalation, jobs, kpi, messages
 from engine._util import fetch, fetch_one
 from engine.errors import AIError, BadInput, NotAllowed, NotFound
 
@@ -103,7 +104,29 @@ def test_a_draft_is_never_empty_and_writes_nothing(test_db):
 def test_a_pending_plan_draft_says_whose_approval(test_db):
     d = drafts.suggest_draft("TS003", "DS005", "chat")                          # PH000800 pending since 9 Dec 19:05
     assert "D5_PLAN_PENDING" in d["facts"]["alerts"] and d["facts"]["plan_pending_hours"] == 16
-    assert "your plan for 2026-12-10 has been waiting 16 hours for my approval" in d["text"]
+    assert "your plan for 10 Dec has been waiting 16 hours for my approval" in d["text"]
+
+
+ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
+def test_the_plan_rule_writes_the_date_as_10_dec_and_stores_the_same_string(test_db):
+    d = drafts.suggest_draft("TS003", "DS005", "chat")                          # PH000800, plan date 2026-12-10
+    assert d["facts"]["plan_date"] == "10 Dec"
+    assert f"your plan for {d['facts']['plan_date']} has been" in d["text"]
+    assert not ISO_DATE.search(d["text"]) and not ISO_DATE.search(str(d["facts"]))
+
+
+def test_the_unchecked_rule_writes_the_date_as_9_dec_and_stores_the_same_string(fresh_db):
+    clock.set_now("2026-12-09 07:00")                                           # build and close 9 Dec: DS008 gets 4 Missed items
+    jobs.run_job("0730", "GT001")
+    clock.set_now("2026-12-09 18:00")
+    jobs.run_job("1900", "GT001")
+    clock.set_now("2026-12-10 12:00")
+    d = drafts.suggest_draft("TS004", "DS008", "chat")
+    assert "D6_UNCHECKED" in d["facts"]["alerts"] and d["facts"]["unchecked_date"] == "9 Dec"
+    assert f"4 checklist items were left unchecked on {d['facts']['unchecked_date']}" in d["text"]
+    assert not ISO_DATE.search(d["text"]) and not ISO_DATE.search(str(d["facts"]))
 
 
 # ---------------------------------------------------------------- replies in the same thread
