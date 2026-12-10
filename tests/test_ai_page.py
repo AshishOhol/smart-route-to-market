@@ -1,6 +1,8 @@
 """pages/6_AI.py is visible only to GT, CH and RSM (PROJECT_BRIEF section 5). core.auth is Lane B's, so a stub is used."""
+import re
 import sys
 import types
+from html import unescape
 from pathlib import Path
 
 import pytest
@@ -31,8 +33,23 @@ def page(fresh_db, monkeypatch):
     return run
 
 
+def summary_lines(at) -> list:
+    """Summary bullets as '- text': markdown bullets (no sources) or the source-panel bullets (dots and notes removed)."""
+    lines = [m.value for m in at.markdown if m.value.startswith("- ")]
+    for h in at.get("html"):
+        for body in re.findall(r'<div class="ai-text">• (.*?)</div>', h.proto.body):
+            body = re.sub(r'<span class="(?:dot|note)"[^>]*>.*?</span>', "", body)
+            lines.append("- " + unescape(re.sub(r"<[^>]+>", "", body)).replace(" (not verified)", "").strip())
+    return lines
+
+
+def page_text(at) -> str:
+    """All markdown and HTML text on the page, tags removed."""
+    return " ".join([m.value for m in at.markdown] + [unescape(re.sub(r"<[^>]+>", "", h.proto.body)) for h in at.get("html")])
+
+
 def bullets(at):
-    return [m.value for m in at.markdown if m.value.startswith("- ")]
+    return summary_lines(at)
 
 
 @pytest.mark.parametrize("persona,role", [("GT001", "GT"), ("CH001", "CH"), ("RS003", "RSM")])
@@ -64,7 +81,7 @@ def test_a_suggested_question_is_asked_with_one_click(page):
     first.click().run()
     assert not at.exception and not at.error
     assert at.text_input[0].value == first.label
-    assert any("Score" in m.value or "score" in m.value for m in at.markdown)
+    assert "Score" in page_text(at) or "score" in page_text(at)
 
 
 @pytest.mark.parametrize("persona,role", [("AS003", "ASM"), ("TS003", "TSE"), ("DS005", "DSR")])
@@ -72,7 +89,7 @@ def test_asm_tse_and_dsr_are_blocked(page, persona, role):
     at = page(persona, role)
     assert not at.exception
     assert [e.value for e in at.error] == ["The AI page is for the Head of GT, Cluster Heads and RSMs."]
-    assert not at.text_input and not any(m.value.startswith("- ") for m in at.markdown)
+    assert not at.text_input and not bullets(at)
 
 
 def test_fallback_summary_is_labelled_and_still_shows_the_numbers_table(page, monkeypatch):
@@ -85,7 +102,7 @@ def test_fallback_summary_is_labelled_and_still_shows_the_numbers_table(page, mo
     at.button(key="ai_generate").click().run()
     assert not at.exception and not at.error
     assert [w.value for w in at.warning] == ["Auto-generated from data, AI summary unavailable."]
-    assert sum(1 for m in at.markdown if m.value.startswith("- ")) >= 3
+    assert len(bullets(at)) >= 3
     assert len(at.dataframe) == 1 and "DS008" in at.dataframe[0].value["DSR"].tolist()     # numbers table visible
 
 

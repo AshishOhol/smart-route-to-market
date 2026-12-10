@@ -30,11 +30,8 @@ def draw_summary(res: dict, where: str) -> None:
     """Bullets, notice, time stamp and the numbers behind them."""
     if res.get("notice"):
         st.warning(res["notice"])
-    if charts.mock_sources_on():
-        res = charts.mock_summary(viewer, res)
-        st.caption("Sources below are sample data (SRTM_MOCK_SOURCES=1).")
-    if res.get("pointers"):              # pointers with sources: dots, source line, used rows, collapsed logic
-        ui.render_source_panel(res.get("sources"), ui.render_pointers(res["pointers"]))
+    if res.get("sources"):               # CONTRACT A16: figures tinted and numbered, source lines, used rows, logic
+        ui.render_summary(res["bullets"], res.get("pointers") or [], res["sources"])
     else:                                # a summary without sources (e.g. an older saved one) draws as before
         for bullet in res["bullets"]:
             st.markdown(f"- {bullet}")
@@ -152,10 +149,8 @@ def draw_answer() -> None:
         st.error(res["error"])
         draw_suggestions(res.get("suggestions") or SUGGESTED[:4], "err")
         return
-    if charts.mock_sources_on():
-        res = charts.mock_answer(res)
-    if res.get("sources"):               # highlighted numbers, then source line, used rows and collapsed logic
-        ui.render_answer_sources(res["answer"], res["sources"], res.get("highlights"))
+    if res.get("sources"):               # CONTRACT A16: highlighted figures, then source line, used rows and logic
+        ui.render_answer(res["answer"], res["sources"], res.get("highlights") or [])
         if res.get("suggestions"):
             draw_suggestions(res["suggestions"], "none")
         return

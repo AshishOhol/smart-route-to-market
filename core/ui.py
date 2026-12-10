@@ -1,4 +1,5 @@
 """Shared screen pieces: header, notification bell, nudge dialog, dashboard cards."""
+import re
 from html import escape
 
 import streamlit as st
@@ -39,7 +40,7 @@ def dashboard_css() -> None:
 def kpi_card(title: str, value: str, sub: str = "", status: tuple | None = None, view: str | None = None) -> None:
     """One figure; status is (colour "g" | "a" | "r", label); view: the V_KPI_* view behind it, written as a small source line."""
     chip = f'<div class="kpi-status kpi-{status[0]}">{escape(status[1])}</div>' if status else ""
-    src = f'<div class="kpi-src">Source: {escape(view)} · {TIER_WORDS["certified"]}</div>' if view else ""
+    src = f'<div class="kpi-src">Source: {escape(view)} · {tier_words("certified")}</div>' if view else ""
     st.html(f'<div class="kpi"><div class="kpi-title">{escape(title)}</div>'
             f'<div class="kpi-value">{escape(value)}</div><div class="kpi-sub">{escape(sub)}</div>{chip}{src}</div>')
 
@@ -65,149 +66,237 @@ def market_days_card(row: dict, min_visits) -> None:
              view="V_KPI_SUMMARY")
 
 
-# ---------------------------------------------------------------- AI source panel: where a pointer or answer came from
-# One colour per pointer, by pointer order (max 4): dot / exact-cell colour (strong) and the number is always written too.
+# ---------------------------------------------------------------- AI source panel (CONTRACT 3.10 addendum A16)
+# One colour per pointer / highlight, by order (4 colours, then they repeat); its number is always written too.
 POINTER_COLOURS = [("#1F6FB2", "#CFE2F3"), ("#B5560B", "#F8DCC4"), ("#2E7D4F", "#D3EBDC"), ("#7B4BA8", "#E4D7F0")]
-TIER_WORDS = {"certified": "Certified rule", "model": "Model-written query, not certified", "guide": "Guide"}
-TABLE_ROWS, TABLE_COLUMNS = 6, 5
+TIER_WORDS = {"certified": "Certified rule", "rule": "Fixed rule, not recomputed",
+              "model": "Model-written query, not certified", "guide": "Guide"}
+RECONCILED_WORDS = {"independent": "recomputed independently", "re-derivation": "recomputed with the same logic",
+                    "none": "not recomputed", "not_verified": "the check could not run",
+                    "mismatch": "a figure did not match the check and is withheld"}
+TABLE_ROWS, TABLE_COLUMNS, SQL_LINES = 6, 5, 12
 SOURCE_CSS = """<style>
 .src{font-family:"Segoe UI",system-ui,sans-serif;font-size:12px;color:#43506A;margin:2px 0}
 .src b{color:#111A3A}.src-badge{font-size:11px;border-radius:10px;padding:0 7px;margin-left:6px;color:#1E7B47;background:#E4F3EA}
-.src-tab{border-collapse:collapse;font-size:11.5px;font-family:"Segoe UI",system-ui,sans-serif;color:#111A3A;margin:4px 0}
+.src-tab{border-collapse:collapse;font-size:11.5px;font-family:"Segoe UI",system-ui,sans-serif;color:#111A3A;margin:2px 0 8px}
 .src-tab th,.src-tab td{border:1px solid #D9E2EA;padding:2px 7px;text-align:left;font-variant-numeric:tabular-nums}
 .src-tab th{background:#F5F8FA;font-weight:600}.src-tab th.used{background:#EAF1F7}.src-tab tr.used td{background:#F7FAFC}
 .dot{display:inline-block;min-width:15px;height:15px;border-radius:8px;color:#fff;font-size:10px;line-height:15px;
-text-align:center;font-weight:600;margin-right:4px;font-family:"Segoe UI",system-ui,sans-serif}
+text-align:center;font-weight:600;margin:0 2px;font-family:"Segoe UI",system-ui,sans-serif;vertical-align:1px}
 .note{font-size:11px;color:#6F7D93;font-style:italic}
+.ai-text{font-size:15px;margin:3px 0;line-height:1.6}
 </style>"""
+DIGIT = re.compile(r"\d")
 
 
 def colour(index: int) -> tuple:
-    """(strong, light) colour of the pointer at this position (0-based); wraps after 4."""
+    """(strong, light) colour of the pointer / highlight at this position (0-based); repeats after 4."""
     return POINTER_COLOURS[index % len(POINTER_COLOURS)]
 
 
 def pointer_dot(index: int) -> str:
-    """HTML of a numbered colour dot for the pointer at this position (0-based)."""
+    """HTML of a numbered colour dot for the pointer / highlight at this position (0-based)."""
     return f'<span class="dot" style="background:{colour(index)[0]}">{index + 1}</span>'
 
 
+def tier_words(tier) -> str:
+    """The tier in plain words; an unknown value is written as it is."""
+    return TIER_WORDS.get(tier, str(tier or "Unknown tier"))
+
+
+def reconciled_words(value) -> str:
+    """The five-value `reconciled` text in plain words; an unknown value is written as it is."""
+    return RECONCILED_WORDS.get(value, str(value)) if value else ""
+
+
+def not_verified(cells) -> bool:
+    """True when any cell says its check could not run (cell `verified` is not_verified)."""
+    return any(c.get("verified") == "not_verified" for c in cells or [])
+
+
 def source_line_html(source: dict) -> str:
-    """'<view> · built from <tables> · <tier in words> [checked]'; a guide shows its file name only."""
-    tier = TIER_WORDS.get(source.get("tier"), "Source")
-    if source.get("tier") == "guide":
-        return f'<div class="src">Source: <b>{escape(str(source.get("guide_file") or ""))}</b> · {tier}</div>'
-    parts = [f'Source: <b>{escape(str(source.get("view") or ""))}</b>']
-    if source.get("base_tables"):
-        parts.append("built from " + escape(", ".join(source["base_tables"])))
+    """'Source: <view> · built from <tables> · <tier> · <reconciled> [checked]'; a guide names its file only."""
     badge = '<span class="src-badge">checked</span>' if source.get("checked") is True else ""
-    return f'<div class="src">{" · ".join(parts + [tier])}{badge}</div>'
+    if source.get("tier") == "guide":
+        return f'<div class="src">Source: <b>{escape(str(source.get("guide_file") or ""))}</b> · Guide{badge}</div>'
+    parts = [f'Source: <b>{escape(str(source["view"]))}</b>'] if source.get("view") else ["Source"]
+    if source.get("base_tables"):
+        parts.append("built from " + escape(", ".join(map(str, source["base_tables"]))))
+    parts.append(escape(tier_words(source.get("tier"))))
+    if reconciled_words(source.get("reconciled")):
+        parts.append(escape(reconciled_words(source.get("reconciled"))))
+    return f'<div class="src">{" · ".join(parts)}{badge}</div>'
+
+
+def row_id(source: dict, row: dict) -> str:
+    """The value that names a row: its row_key value, or the key columns joined with '|' (e.g. 'DS008|2026-12-09')."""
+    return "|".join(str(row.get(k)) for k in str(source.get("row_key") or "").split("|"))
 
 
 def _cell_text(value) -> str:
-    """A table value as short text (floats to 4 significant figures)."""
+    """A table value as short text."""
     if value is None:
         return "-"
+    if isinstance(value, bool):
+        return "Yes" if value else "No"
     return f"{value:,.4g}" if isinstance(value, float) else str(value)
 
 
-def used_table_html(source: dict, marks: dict) -> str:
-    """Only the rows used (max 6) and at most 5 columns; marks = {(row key, column): pointer index} colour the exact cells."""
-    key = source.get("row_key")
-    used_keys = list(dict.fromkeys(r for r, _ in marks))
-    used_cols = list(dict.fromkeys(c for _, c in marks))
-    order = list(dict.fromkeys([key] + list(source.get("columns") or []) + used_cols))
-    keep = list(dict.fromkeys([key] + used_cols))                         # the key and used columns always stay
+def _table_columns(source: dict, used_cols: list) -> list:
+    """Key columns and used columns always; other columns fill up to 5; in the source's own order."""
+    keys = [k for k in str(source.get("row_key") or "").split("|") if k]
+    order = list(dict.fromkeys(keys + list(source.get("columns") or []) + used_cols))
+    keep = list(dict.fromkeys(keys + used_cols))
     keep += [c for c in order if c not in keep][:max(0, TABLE_COLUMNS - len(keep))]
-    columns = [c for c in order if c in keep]                             # in the source's own column order
-    rows = [r for k in used_keys for r in (source.get("rows") or []) if str(r.get(key)) == str(k)][:TABLE_ROWS]
+    return [c for c in order if c in keep]
+
+
+def used_table_html(source: dict, marks: dict) -> str:
+    """The source rows (only the rows used, max 6); marks = {(row id, column): index} colour the exact cells.
+
+    In a source whose `reconciled` is mismatch, a figure not tied to a shown pointer is written as '–' (it may be withheld).
+    """
+    used_cols = list(dict.fromkeys(c for _, c in marks))
+    columns, keys = _table_columns(source, used_cols), str(source.get("row_key") or "").split("|")
+    hide = source.get("reconciled") == "mismatch"
     head = "".join(f'<th class="{"used" if c in used_cols else ""}">{escape(str(c))}</th>' for c in columns)
     body = []
-    for row in rows:
-        cells = []
+    for row in (source.get("rows") or [])[:TABLE_ROWS]:
+        rid, cells = row_id(source, row), []
         for c in columns:
-            at = marks.get((str(row.get(key)), c))
-            style = f' style="background:{colour(at)[1]};box-shadow:inset 3px 0 {colour(at)[0]}"' if at is not None else ""
-            tag = f'<sup>{at + 1}</sup>' if at is not None else ""
-            cells.append(f"<td{style}>{escape(_cell_text(row.get(c)))}{tag}</td>")
-        body.append(f'<tr class="used">{"".join(cells)}</tr>')
+            at = marks.get((rid, c))
+            text = "–" if hide and at is None and c not in keys else _cell_text(row.get(c))
+            if at is None:
+                cells.append(f"<td>{escape(text)}</td>")
+            else:
+                strong, light = colour(at)
+                cells.append(f'<td style="background:{light};box-shadow:inset 3px 0 {strong}">{escape(text)}{pointer_dot(at)}</td>')
+        used = any(r == rid for r, _ in marks)
+        body.append(f'<tr class="{"used" if used else ""}">{"".join(cells)}</tr>')
     return f'<table class="src-tab"><tr>{head}</tr>{"".join(body)}</table>'
 
 
 def cell_marks(refs: list, source_id: str) -> dict:
-    """{(row key, column): pointer index} for one source, from refs [{index, source_id, cells: [{row, col}]}]; first wins."""
+    """{(row id, column): index} for one source from refs [{index, source_id, cells: [{row, col, verified}]}]; first wins."""
     marks = {}
     for ref in refs:
         if ref.get("source_id") == source_id:
             for cell in ref.get("cells") or []:
-                marks.setdefault((str(cell["row"]), cell["col"]), ref["index"])
+                marks.setdefault((str(cell.get("row")), cell.get("col")), ref["index"])
     return marks
 
 
-def render_source_panel(sources: list, refs: list) -> None:
-    """Per distinct source the refs use: one source line, the used-rows table, and 'How this was calculated' (collapsed)."""
-    by_id = {s["id"]: s for s in sources or []}
-    used = [by_id[i] for i in dict.fromkeys(r.get("source_id") for r in refs) if i in by_id]
+def _trimmed(sql: str) -> str:
+    """At most 12 lines of SQL, never the whole of a long query."""
+    lines = str(sql).strip().splitlines()
+    return "\n".join(lines[:SQL_LINES] + (["..."] if len(lines) > SQL_LINES else []))
+
+
+def render_source_panel(sources: list, refs: list, also: tuple = ()) -> None:
+    """One source line per distinct source used (refs, plus ids in `also`), its used-rows table, then ONE collapsed
+    'How this was calculated' with each source's logic and trimmed SQL. A guide shows its file name only."""
+    by_id = {s.get("id"): s for s in sources or []}
+    ids = list(dict.fromkeys([r.get("source_id") for r in refs] + list(also)))
+    used = [by_id[i] for i in ids if i in by_id]
     if not used:
         return
     st.html(SOURCE_CSS)
     for source in used:
         st.html(source_line_html(source))
-        if source.get("tier") == "guide":
-            continue
-        marks = cell_marks(refs, source["id"])
-        if marks and source.get("rows"):
-            st.html(used_table_html(source, marks))
-        if source.get("logic") or source.get("sql"):
-            with st.expander("How this was calculated"):
-                if source.get("logic"):
-                    st.caption(source["logic"])
+        if source.get("tier") != "guide" and source.get("rows"):
+            st.html(used_table_html(source, cell_marks(refs, source.get("id"))))
+    explained = [s for s in used if s.get("tier") != "guide" and (s.get("logic") or s.get("sql"))]
+    if explained:
+        with st.expander("How this was calculated"):
+            for source in explained:
+                st.caption(f"{source.get('view') or 'Source'}: {source.get('logic') or ''}")
                 if source.get("sql"):
-                    st.code(source["sql"], language="sql")
+                    st.code(_trimmed(source["sql"]), language="sql")
 
 
-def pointer_html(index: int, pointer: dict) -> str:
-    """One summary pointer with its dot; withheld shows only a note (never a number); not_verified keeps a small note."""
-    if pointer.get("status") == "withheld":
-        return f'{pointer_dot(index)}<span class="note">Could not verify this point, so it is not shown.</span>'
-    note = ' <span class="note">(not verified)</span>' if pointer.get("status") == "not_verified" else ""
-    return f'{pointer_dot(index)}{escape(pointer.get("text") or "")}{note}'
+def mark_text(text: str, items: list) -> str:
+    """HTML of `text` with each item's first free match tinted and followed by its numbered dot (and a note if given).
 
-
-def render_pointers(pointers: list) -> list:
-    """Draw the pointers with dots; returns their refs for render_source_panel (withheld ones are left out)."""
-    st.html(SOURCE_CSS + "".join(f'<div style="margin:3px 0;font-size:15px">{pointer_html(i, p)}</div>'
-                                 for i, p in enumerate(pointers)))
-    return [{"index": i, "source_id": p.get("source_id"), "cells": p.get("cells")}
-            for i, p in enumerate(pointers) if p.get("status") != "withheld" and p.get("source_id")]
-
-
-def highlight_html(text: str, highlights: list) -> str:
-    """The answer text with each highlight's first match tinted in its pointer colour and numbered (matched by text in the answer only)."""
-    text, spans = text or "", []
-    for index, item in enumerate(highlights or []):         # first free match of each highlight in the plain text
-        needle, start = item.get("text") or "", 0
-        while needle and (at := text.find(needle, start)) >= 0:
-            if all(at >= e or at + len(needle) <= s for s, e, _ in spans):
-                spans.append((at, at + len(needle), index))
-                break
-            start = at + 1
+    items: [(needle, index, note)]; the same needle twice gets one tint and both dots. A needle is only matched where it
+    is not part of a longer number or word (so '3' never matches inside '1153' or 'DS003').
+    """
+    text, spans = text or "", {}
+    for needle, index, note in items:
+        if not needle:
+            continue
+        hit = next((m for m in re.finditer(rf"(?<![\w.]){re.escape(needle)}(?!\w)", text)
+                    if m.span() in spans or all(m.end() <= s or m.start() >= e for s, e in spans)), None)
+        if hit:
+            spans.setdefault(hit.span(), []).append((index, note))
     out, pos = [], 0
-    for start, end, index in sorted(spans):
-        strong, light = colour(index)
+    for (start, end), marks in sorted(spans.items()):
+        strong, light = colour(marks[0][0])
+        dots = "".join(pointer_dot(i) for i, _ in marks)
+        notes = "".join(f' <span class="note">({escape(n)})</span>' for _, n in marks if n)
         out += [escape(text[pos:start]), f'<span style="background:{light};border-bottom:2px solid {strong};padding:0 2px">'
-                f'{escape(text[start:end])}<sup>{index + 1}</sup></span>']
+                f'{escape(text[start:end])}</span>{dots}{notes}']
         pos = end
-    return f'<div style="font-size:15px">{"".join(out + [escape(text[pos:])])}</div>'
+    return "".join(out + [escape(text[pos:])])
 
 
-def render_answer_sources(answer: str, sources: list, highlights: list) -> None:
-    """An assistant answer with highlighted numbers, then the source panel for the sources it cites."""
-    st.html(SOURCE_CSS + highlight_html(answer, highlights))
-    refs = [{"index": i, "source_id": h.get("source_id"), "cells": h.get("cells")} for i, h in enumerate(highlights or [])]
-    cited = {r["source_id"] for r in refs}
-    refs += [{"index": len(refs), "source_id": s["id"], "cells": []} for s in sources or [] if s["id"] not in cited]
-    render_source_panel(sources, refs)
+# ---------------------------------------------------------------- summary pointers
+def _source_order(sources: list) -> dict:
+    """{source id: position}; sources are numbered in bullet order (S1, S2, ...)."""
+    return {s.get("id"): n for n, s in enumerate(sources or [])}
+
+
+def withheld_bullets(bullets: list, pointers: list, sources: list) -> set:
+    """Bullets that may carry a figure the checker disagreed with (CONTRACT A16: its pointer is simply left out).
+
+    A bullet is withheld when it has a pointer from a source whose `reconciled` is mismatch, or it states a figure (a digit)
+    but no pointer survived, or it lies where a mismatched source with no pointer left must sit (by source order). Only a
+    summary that has sources is checked; action lines never carry digits.
+    """
+    if not sources:
+        return set()
+    order, bad = _source_order(sources), {s.get("id") for s in sources if s.get("reconciled") == "mismatch"}
+    where = {}
+    for p in pointers or []:
+        where.setdefault(p.get("source_id"), []).append(p.get("bullet"))
+    hidden = {b for sid in bad for b in where.get(sid, [])}
+    hidden |= {i for i, text in enumerate(bullets) if DIGIT.search(text or "") and i not in
+               {p.get("bullet") for p in pointers or []}}
+    for sid in bad - set(where):                     # lost every pointer: hide the bullets it may sit between
+        before = [b for s, bs in where.items() if order.get(s, -1) < order[sid] for b in bs]
+        after = [b for s, bs in where.items() if order.get(s, len(order)) > order[sid] for b in bs]
+        low, high = (max(before) if before else 0), (min(after) if after else len(bullets) - 1)
+        hidden |= set(range(low, high + 1))
+    return hidden
+
+
+def render_summary(bullets: list, pointers: list, sources: list) -> None:
+    """Bullets with their figures tinted and numbered; withheld bullets say so with no number; then the source panel."""
+    hidden = withheld_bullets(bullets, pointers, sources)
+    shown = [p for p in pointers or [] if p.get("bullet") not in hidden]
+    lines = []
+    for i, text in enumerate(bullets):
+        if i in hidden:
+            lines.append('<span class="note">Could not verify this point, so it is not shown.</span>')
+            continue
+        mine = [(p.get("text"), n, "not verified" if not_verified(p.get("cells")) else None)
+                for n, p in enumerate(shown) if p.get("bullet") == i]
+        lines.append(mark_text(text, mine))
+    st.html(SOURCE_CSS + "".join(f'<div class="ai-text">• {line}</div>' for line in lines))
+    refs = [{"index": n, "source_id": p.get("source_id"), "cells": p.get("cells")} for n, p in enumerate(shown)]
+    render_source_panel(sources, refs, also=[s.get("id") for s in sources or [] if s.get("reconciled") == "mismatch"])
+
+
+# ---------------------------------------------------------------- assistant answers
+def render_answer(answer: str, sources: list, highlights: list) -> None:
+    """The answer with each highlight tinted and numbered (a note when its check could not run), then the source panel."""
+    items = [(h.get("text"), n, "not verified" if not_verified(h.get("cells")) else None)
+             for n, h in enumerate(highlights or [])]
+    html = "<br>".join(mark_text(line, items) for line in (answer or "").split("\n"))
+    st.html(SOURCE_CSS + f'<div class="ai-text">{html}</div>')
+    if any(s.get("reconciled") == "mismatch" for s in sources or []):
+        st.caption("A figure in this answer did not match the check, so it is not highlighted or shown in the table.")
+    refs = [{"index": n, "source_id": h.get("source_id"), "cells": h.get("cells")} for n, h in enumerate(highlights or [])]
+    render_source_panel(sources, refs, also=[s.get("id") for s in sources or []])
 
 
 def show_email_note(status: str | None) -> None:

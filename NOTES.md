@@ -487,29 +487,32 @@ Tests: `tests/test_a15.py` (26). Changed existing tests: `tests/test_a10b.py` (a
 Run: `.venv/Scripts/python.exe -m pytest -q`.
 Left: items 4, 6 (rest), 7. Gap: "can I add a note about a visit" (broad shape) is not routed to the guide when a rule-book chunk ties; "where can I type a note for a visit" is.
 
-## Lane B: AI source panel, Score drill-down, dashboard source lines (10 Dec)
-- Source panel (core/ui.py): numbered colour dots per pointer / answer figure (4 colours by order, number always written), one
-  source line per distinct source (view, "built from <base tables>", tier in words, "checked" badge only when checked is true),
-  a small HTML table of only the used rows (max 6 rows, 5 columns; used rows tinted, used column headers lighter, exact cells in
-  their dot's colour, matched by row key + column), and one collapsed "How this was calculated" (logic + trimmed SQL).
-  Withheld pointer: "Could not verify" and no number. Not-verified pointer: figure + small note. Guide: file name only.
-  A summary or answer without sources draws exactly as before.
-- pages/6_AI.py: summary uses `pointers` + `sources` when present; an answer with `sources` shows highlighted figures and the
-  panel instead of the plain "Source:" line, full table and "Show SQL".
-- MOCK (core/charts.py, one block marked "REMOVE BEFORE PUSH"): off unless SRTM_MOCK_SOURCES=1. Summary pointers on real DSR rows;
-  "Who missed their target this week?" -> certified V_DSR_DAY source, 66% -> target, DS008 -> genuine_visits, 1 day -> completion_pct.
-  The page writes "Sources below are sample data" while it is on. Remove the block and the two `mock_` calls in the page when the
-  CONTRACT shape lands.
-- Score tab: one level at a time from engine `kpi.kpi_children` (faf54fa). Chart is display-only; under it a list, worst score first:
-  name, role, score, "On target" / "Below target" in words, and "Open team" only for people with a team. Breadcrumb buttons (from the
-  engine path) jump to any level; Back goes up one. NotFound / NotAllowed -> error and back to the first level. Each level shows the
-  V_KPI_SUMMARY source line. Other tabs unchanged (DSR level).
-- Dashboard: cards backed by a V_KPI_* view show "Source: <view> · Certified rule" (ui.kpi_card view=); checklist, tasks, plans,
-  pace list and pending plans do not.
-- Tests: tests/test_source_panel.py (20), tests/test_b_ai_charts.py (31), tests/test_ai_page.py (10), tests/test_dashboard.py (81):
-  `pytest -q tests/test_source_panel.py tests/test_b_ai_charts.py tests/test_ai_page.py tests/test_dashboard.py` -> 142 passed.
-- Left: browser check as GT001, CH001, CH002 (not run by Claude: no browser here and the running app holds data/srtm.duckdb);
-  switch the mock to the real CONTRACT shape when it lands.
+## Lane B: AI source panel on the A16 shape, Score drill-down, dashboard source lines (10 Dec)
+- Source panel (core/ui.py) reads CONTRACT 3.10 addendum A16 exactly: summary `sources` + `pointers` ({bullet, text, source_id,
+  cells [{row, col, verified}]}), answer `sources` + `highlights` ({text, source_id, cells}). Each figure / highlight is tinted
+  in its bullet or answer and followed by a numbered colour dot (4 colours by order, then they repeat; the number is always
+  written). One source line per distinct source: view, "built from <base_tables>", tier in words (certified "Certified rule",
+  rule "Fixed rule, not recomputed", model "Model-written query, not certified", guide "Guide"; an unknown tier is written as
+  it is), `reconciled` in words (independent / re-derivation / none / not_verified / mismatch), "checked" badge only when
+  checked is true. Table of the source rows (max 6 rows, key + used columns, then up to 5): exact cells by row key (composite
+  keys joined with "|") + column, in their dot's colour. ONE collapsed "How this was calculated" per summary / answer with
+  each source's logic and SQL cut to 12 lines. Guide: file name only.
+- Cell `verified` = not_verified -> "(not verified)" after the figure. Withheld (A16 leaves the pointer out, the bullet text
+  keeps the figure): a bullet is replaced by "Could not verify this point, so it is not shown." when it has a pointer from a
+  `mismatch` source, or states a digit with no pointer left, or lies where a mismatched source with no pointer left must sit
+  (by source order; conservative). In a mismatch source, table cells no shown pointer carries are written "–". A mismatched
+  answer figure: caption "did not match the check", not highlighted.
+- A summary or answer without sources draws exactly as before. pages/6_AI.py: `ui.render_summary` / `ui.render_answer`.
+- Score tab: one level at a time from `kpi.kpi_children`; display-only chart; list worst first (name, role, score, "On target" /
+  "Below target", "Open team" only with has_children); breadcrumb buttons from the engine path; Back; NotFound / NotAllowed ->
+  error and back to the first level; V_KPI_SUMMARY source line on each level. Other tabs unchanged (DSR level).
+- Dashboard: cards backed by a V_KPI_* view show "Source: <view> · Certified rule"; checklist, tasks, plans, pace list and
+  pending plans do not.
+- Tests: tests/test_source_panel.py (41), tests/test_b_ai_charts.py (31), tests/test_ai_page.py (10), tests/test_dashboard.py
+  (81). Run `pytest -q tests/test_source_panel.py tests/test_b_ai_charts.py tests/test_ai_page.py tests/test_dashboard.py`.
+- Left: browser check as GT001, CH001, CH002. Ask Lane A whether a withheld pointer can stay in `pointers` with a flag, so the
+  page can hide exactly that figure instead of the whole bullet.
+
 ## A16 - provenance, tiers and reconciliation (Lane A, Stream 1)
 **What:** every number in the AI summary and the AI assistant now says where it came from and how far it can be trusted (CONTRACT 3.10 addendum A16). Nothing in the data, the views, the scope or the existing return keys changed; only keys were added.
 - **`engine/verify.py` (new):** `Facts()` reads the raw tables once (VISIT_LOG, ATTENDANCE_LOG, JOURNEY_PLAN, INVOICE_LINE, ORDER_LINE, TARGETS, HIERARCHY_MASTER, CONFIG_THRESHOLD, PLAN_HEADER, OUTLET_MASTER, APP.ESCALATION_LOG, APP.TASKS) and recomputes every figure with its own code from the rules (genuine = 100 m, 3 min, no mock, outcome; daily target = 66% rounded up; market day; late start; score) - never from the V_* view SQL. `check()` compares a shown figure: `ok | mismatch | error`, kind `independent | re-derivation`. `INTENT_FIGURES` maps each fixed-rule intent's table columns to metrics; `UNVERIFIED` lists the ones that are not recomputed, with the reason. `view_tables(view)` reads which tables a view sits on from `sql/*.sql`.

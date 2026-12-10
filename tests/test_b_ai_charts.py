@@ -116,7 +116,8 @@ def test_charts_stay_under_an_ai_summary(page):
     at = page("GT001")
     next(b for b in at.button if b.key == "ai_generate").click().run()
     assert not at.exception and not at.error
-    assert [m.value for m in at.markdown if m.value.startswith("- ")]
+    assert [m.value for m in at.markdown if m.value.startswith("- ")] or 'class="ai-text">•' in " ".join(
+        h.proto.body for h in at.get("html"))                       # plain bullets, or bullets with their sources
     assert charts_on(at) == expected_charts("GT001")
 
 
