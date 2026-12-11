@@ -79,7 +79,7 @@ def draw_level_list(level, path: list, tag: str) -> None:
 
 
 def draw_score_tab(where: str) -> None:
-    """The Score tab, one hierarchy level at a time: breadcrumb, source line, display-only bars, and the people list."""
+    """The Score tab, one hierarchy level at a time: breadcrumb, source line (when ui.SHOW_SOURCE_LINES), display-only bars, and the people list."""
     path = drill_path()
     try:
         level = charts.score_level(viewer, path[-1] if path else None)
@@ -89,7 +89,8 @@ def draw_score_tab(where: str) -> None:
         path, level = [], charts.score_level(viewer)
     tag = f"{where}_{st.session_state.get(DRILL_GEN, 0)}"
     draw_breadcrumb(level.attrs["path"] or [viewer] + path, path, tag)
-    st.html(ui.SOURCE_CSS + ui.source_line_html(charts.SCORE_SOURCE))
+    if ui.SHOW_SOURCE_LINES:
+        st.html(ui.SOURCE_CSS + ui.source_line_html(charts.SCORE_SOURCE))
     if level.empty:
         st.caption("Nobody reports to this person.")
         return

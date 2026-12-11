@@ -216,6 +216,20 @@ def logic(at) -> list:
     return [e for e in at.expander if e.label == "How this was calculated"]
 
 
+def sources_box(at) -> list:
+    return [e for e in at.expander if e.label == "Sources"]
+
+
+def inside(block) -> str:
+    """The st.html bodies drawn inside one expander."""
+    return " ".join(h.proto.body for h in block.get("html"))
+
+
+def bullet_html(at) -> str:
+    """The st.html block that holds the summary bullets."""
+    return next(h.proto.body for h in at.get("html") if 'class="ai-text">•' in h.proto.body)
+
+
 def test_a_saved_summary_without_sources_draws_as_before(page):
     at = page("GT001", summary=saved())
     assert not at.exception and not at.error
@@ -225,18 +239,44 @@ def test_a_saved_summary_without_sources_draws_as_before(page):
 
 
 @pytest.mark.parametrize("persona", ["GT001", "CH001", "CH002"])
-def test_verified_pointers_are_tinted_numbered_and_traced(page, persona):
+def test_summary_figures_are_plain_and_the_sources_sit_in_one_collapsed_expander(page, persona):
     at = page(persona, summary=saved(sources=SOURCES, pointers=POINTERS))
     assert not at.exception and not at.error
     html = htmls(at)
-    assert html.count('class="dot"') == len(POINTERS)                  # one dot per figure, in the text only
-    assert html.count('class="fig"') == len(POINTERS)                  # only the figure is tinted
-    assert "Coach the lowest scoring DSRs first." in html and "not verified" not in html
-    assert html.count('class="src"') >= 3 and "recomputed independently" in html and "Certified rule" in html
-    assert len(tables(html)) == 3 and all('class="dot"' not in t for t in tables(html))
-    assert ui.LEGEND in html
+    assert 'class="dot"' not in html and 'class="fig"' not in html      # no chip, no numbered dot
+    assert 'style="background' not in html and 'class="used"' not in html     # no tinted cell, row or header
+    assert ui.LEGEND not in html
+    text = plain(bullet_html(at))
+    assert all(p["text"] in text for p in POINTERS) and "Coach the lowest scoring DSRs first." in text
+    assert 'class="src"' not in bullet_html(at) and "not verified" not in html
+    labels = [e.label for e in at.expander]
+    assert labels.index("How this was calculated") == labels.index("Sources") + 1      # side by side, Sources first
+    box = sources_box(at)
+    assert len(box) == 1 and not box[0].proto.expanded
+    lines = inside(box[0])
+    assert lines.count('class="src"') == 3 and "recomputed independently" in lines and "Certified rule" in lines
+    assert len(tables(lines)) == 3
+    from core import charts
+    outside = [h.proto.body for h in at.get("html") if h.proto.body not in {b.proto.body for b in box[0].get("html")}]
+    assert not [b for b in outside if 'class="src"' in b or 'class="kpi-src"' in b]   # no source line outside it (charts included)
+    assert ui.SOURCE_CSS + ui.source_line_html(charts.SCORE_SOURCE) not in outside
     assert len(logic(at)) == 1 and not logic(at)[0].proto.expanded
     assert "<code>V_KPI_OPEN</code> is a view of open work right now" in html
+
+
+def test_a_fixed_rule_source_keeps_its_tier_words_inside_sources(page):
+    sources = [SOURCES[0], {**SOURCES[1], "tier": "rule", "reconciled": "none"}, SOURCES[2]]
+    lines = inside(sources_box(page("GT001", summary=saved(sources=sources, pointers=POINTERS)))[0])
+    assert "Fixed rule, not recomputed" in lines and "Certified rule" in lines
+
+
+def test_the_untinted_table_keeps_every_number_and_row():
+    for src in SOURCES:
+        marks = ui.cell_marks([{"index": n, "source_id": p["source_id"], "cells": p["cells"]} for n, p in enumerate(POINTERS)],
+                              src["id"])
+        tinted, flat = ui.used_table_html(src, marks), ui.used_table_html(src, marks, tint=False)
+        assert [[plain(c) for c in r] for r in tds(flat)] == [[plain(c) for c in r] for r in tds(tinted)]
+        assert "background" not in flat and 'class="used"' not in flat
 
 
 def test_a_not_verified_pointer_keeps_its_figure_with_a_note(page):
@@ -253,7 +293,7 @@ def test_a_withheld_pointer_says_could_not_verify_and_shows_no_number(page):
     text = plain(htmls(at))
     assert not at.exception and "Could not verify this point" in text
     assert "16.7" not in text and "1 of 6" not in text and "Basava Raj" not in text
-    assert "a figure did not match the check and is withheld" in text
+    assert "a figure did not match the check and is withheld" in plain(inside(sources_box(at)[0]))
 
 
 MISSED_ROW = {"persona_code": "DS008", "persona_name": "Basava Raj", "plan_date": "2026-12-09", "planned": 25,
@@ -344,7 +384,17 @@ def test_a_model_query_shows_trimmed_sql_only(page):
     assert "Show SQL" not in [e.label for e in at.expander]
 
 
-def test_every_score_level_shows_the_source_line(page):
+def test_no_chart_under_the_summary_shows_a_source_line_while_the_switch_is_off(page):
+    assert ui.SHOW_SOURCE_LINES is False
+    at = page("GT001", summary=saved())
+    assert not at.exception and (at.get("arrow_vega_lite_chart") or at.get("vega_lite_chart"))   # the charts are still drawn
+    assert 'class="src"' not in htmls(at) and 'class="kpi-src"' not in htmls(at)
+    next(b for b in at.button if b.key == "drill_open_saved_0_CH002").click().run()
+    assert not at.exception and 'class="src"' not in htmls(at)
+
+
+def test_every_score_level_shows_the_source_line_when_switched_on(page, monkeypatch):
+    monkeypatch.setattr(ui, "SHOW_SOURCE_LINES", True)
     at = page("GT001", summary=saved())
     assert "V_KPI_SUMMARY" in htmls(at)
     next(b for b in at.button if b.key == "drill_open_saved_0_CH002").click().run()
@@ -361,8 +411,10 @@ def test_the_real_summary_shape_draws_every_bullet_with_its_figures(page, person
     at = page(persona, summary=saved(bullets=bullets, sources=sources, pointers=pointers))
     html = htmls(at)
     assert not at.exception and not at.error and "Could not verify" not in html
-    assert html.count('class="fig"') == len({(p["bullet"], p["text"]) for p in pointers})     # every figure tinted
-    assert len(logic(at)) == 1 and len(tables(html)) == len(sources)
+    assert 'class="fig"' not in html and 'class="dot"' not in html                              # figures are plain text
+    text = plain(bullet_html(at))
+    assert all(p["text"] in text for p in pointers) and all(b in text for b in bullets)
+    assert len(logic(at)) == 1 and len(sources_box(at)) == 1 and len(tables(inside(sources_box(at)[0]))) == len(sources)
 
 
 # ---------------------------------------------------------------- figure chips, plain words, names, roles

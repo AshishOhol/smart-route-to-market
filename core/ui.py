@@ -41,7 +41,7 @@ def dashboard_css() -> None:
 def kpi_card(title: str, value: str, sub: str = "", status: tuple | None = None, source=None, note_key=None) -> None:
     """One figure; status is (colour "g" | "a" | "r", label); source: the view(s) or table(s) behind it, as a source line."""
     chip = f'<div class="kpi-status kpi-{status[0]}">{escape(status[1])}</div>' if status else ""
-    src = dash_source_html(source, note_key, short=True) if source else ""
+    src = dash_source_html(source, note_key, short=True) if source and SHOW_SOURCE_LINES else ""
     st.html(f'<div class="kpi"><div class="kpi-title">{escape(title)}</div>'
             f'<div class="kpi-value">{escape(value)}</div><div class="kpi-sub">{escape(sub)}</div>{chip}{src}</div>')
 
@@ -197,6 +197,9 @@ DASH_NOTES = {
 POINTER_COLOURS = [("#1F6FB2", "#CFE2F3"), ("#B5560B", "#F8DCC4"), ("#2E7D4F", "#D3EBDC"), ("#7B4BA8", "#E4D7F0")]
 TABLE_ROWS, TABLE_COLUMNS, SQL_LINES = 6, 5, 12
 LEGEND = "Same colour = same number in the table below."
+# Source lines on the dashboard (cards, tables, charts) and under the Score chart of the AI page. Off for now; set True to
+# draw them again (the wording stays in SOURCE_TEXT / DASH_NOTES). The summary's "Sources" expander and answers are not affected.
+SHOW_SOURCE_LINES = False
 NO_SOURCES_NOTE = "Saved before sources were added. Press Refresh summary to see where each number comes from."
 SOURCE_CSS = """<style>
 .src{font-family:"Segoe UI",system-ui,sans-serif;font-size:12px;color:#43506A;margin:2px 0;overflow-wrap:anywhere}
@@ -325,24 +328,25 @@ def _table_columns(source: dict, used_cols: list) -> list:
     return [c for c in order if c in keep]
 
 
-def used_table_html(source: dict, marks: dict) -> str:
+def used_table_html(source: dict, marks: dict, tint: bool = True) -> str:
     """The source rows (only the rows used, max 6); marks = {(row id, column): index} tint the exact cells (colour only).
 
     In a source whose `reconciled` is mismatch, a figure not tied to a shown figure is written as '–' (it may be withheld).
+    tint=False (the executive summary): the same rows and values as plain cells, no colour on cells, rows or headers.
     """
     used_cols = list(dict.fromkeys(c for _, c in marks))
     columns, keys = _table_columns(source, used_cols), str(source.get("row_key") or "").split("|")
     hide = source.get("reconciled") == "mismatch"
-    head = "".join(f'<th class="{"used" if c in used_cols else ""}">{escape(str(c))}</th>' for c in columns)
+    head = "".join(f'<th class="{"used" if tint and c in used_cols else ""}">{escape(str(c))}</th>' for c in columns)
     body = []
     for row in (source.get("rows") or [])[:TABLE_ROWS]:
         rid, cells = row_id(source, row), []
         for c in columns:
             at = marks.get((rid, c))
             text = "–" if hide and at is None and c not in keys else _cell_text(row.get(c))
-            style = f' style="background:{colour(at)[1]};box-shadow:inset 3px 0 {colour(at)[0]}"' if at is not None else ""
+            style = f' style="background:{colour(at)[1]};box-shadow:inset 3px 0 {colour(at)[0]}"' if tint and at is not None else ""
             cells.append(f"<td{style}>{escape(text)}</td>")
-        body.append(f'<tr class="{"used" if any(r == rid for r, _ in marks) else ""}">{"".join(cells)}</tr>')
+        body.append(f'<tr class="{"used" if tint and any(r == rid for r, _ in marks) else ""}">{"".join(cells)}</tr>')
     return f'<div class="src-wrap"><table class="src-tab"><tr>{head}</tr>{"".join(body)}</table></div>'
 
 
@@ -427,16 +431,33 @@ def render_source_panel(sources: list, refs: list, also: tuple = ()) -> None:
     render_how(used, refs)
 
 
+def render_summary_sources(sources: list, refs: list, also: tuple = ()) -> None:
+    """Executive summary: ONE collapsed 'Sources' with one source line per distinct source used (refs, plus ids in `also`)
+    and its used-rows table as plain cells (no colour, no legend), then ONE collapsed 'How this was calculated'."""
+    by_id = {s.get("id"): s for s in sources or []}
+    ids = list(dict.fromkeys([r.get("source_id") for r in refs] + list(also)))
+    used = [by_id[i] for i in ids if i in by_id]
+    if not used:
+        return
+    with st.expander("Sources"):
+        for source in used:
+            st.html(SOURCE_CSS + source_line_html(source))
+            if source.get("tier") != "guide" and source.get("rows"):
+                st.html(SOURCE_CSS + used_table_html(source, cell_marks(refs, source.get("id")), tint=False))
+    render_how(used, refs)
+
+
 def _chip(text: str, index: int) -> str:
     strong, light = colour(index)
     return f'<span class="fig" style="background:{light};box-shadow:inset 0 -2px {strong}">{escape(text)}</span>'
 
 
-def mark_text(text: str, items: list) -> str:
+def mark_text(text: str, items: list, plain: bool = False) -> str:
     """HTML of `text` with each item's first free match as a small coloured chip followed by its numbered dot.
 
     items: [(needle, index, note)]. A needle is only matched where it is not part of a longer number or word (so '3'
     never matches inside '1153' or 'DS003'). Only the figure is tinted, never the sentence around it.
+    plain=True (the executive summary): the figure stays plain text, no chip and no dot; a note such as 'not verified' stays.
     """
     text, spans = text or "", {}
     for needle, index, note in items:
@@ -450,7 +471,8 @@ def mark_text(text: str, items: list) -> str:
     for (start, end), marks in sorted(spans.items()):
         dots = "".join(dict.fromkeys(pointer_dot(i) for i, _ in marks))
         notes = "".join(dict.fromkeys(f' <span class="note">({escape(n)})</span>' for _, n in marks if n))
-        out += [escape(text[pos:start]), _chip(text[start:end], marks[0][0]), dots, notes]
+        figure = escape(text[start:end]) if plain else _chip(text[start:end], marks[0][0]) + dots
+        out += [escape(text[pos:start]), figure, notes]
         pos = end
     return "".join(out + [escape(text[pos:])])
 
@@ -486,8 +508,8 @@ def withheld_bullets(bullets: list, pointers: list, sources: list) -> set:
 
 
 def render_summary(bullets: list, pointers: list, sources: list) -> None:
-    """Bullets with each figure as a coloured chip and its numbered dot; withheld bullets say so with no number; then
-    the legend, source lines, used-rows tables and ONE collapsed 'How this was calculated'."""
+    """Bullets as plain text (no colour, no dots); withheld bullets say so with no number; then ONE collapsed 'Sources'
+    (source lines and used-rows tables) and ONE collapsed 'How this was calculated'."""
     hidden = withheld_bullets(bullets, pointers, sources)
     shown = [p for p in pointers or [] if p.get("bullet") not in hidden]
     lines = []
@@ -497,10 +519,10 @@ def render_summary(bullets: list, pointers: list, sources: list) -> None:
             continue
         mine = [(p.get("text"), n, "not verified" if not_verified(p.get("cells")) else None)
                 for n, p in enumerate(shown) if p.get("bullet") == i]
-        lines.append(mark_text(text, mine))
+        lines.append(mark_text(text, mine, plain=True))
     st.html(SOURCE_CSS + "".join(f'<div class="ai-text">• {line}</div>' for line in lines))
     refs = [{"index": n, "source_id": p.get("source_id"), "cells": p.get("cells")} for n, p in enumerate(shown)]
-    render_source_panel(sources, refs, also=[s.get("id") for s in sources or [] if s.get("reconciled") == "mismatch"])
+    render_summary_sources(sources, refs, also=[s.get("id") for s in sources or [] if s.get("reconciled") == "mismatch"])
 
 
 # ---------------------------------------------------------------- assistant answers
@@ -594,7 +616,9 @@ def dash_source_html(names, note_key: str | None = None, short: bool = False) ->
 
 
 def dash_caption(names, note_key: str | None = None) -> None:
-    """The source line under a dashboard table or chart."""
+    """The source line under a dashboard table or chart (drawn only when SHOW_SOURCE_LINES is True)."""
+    if not SHOW_SOURCE_LINES:
+        return
     st.html(SOURCE_CSS + DASHBOARD_CSS + dash_source_html(names, note_key))
 
 

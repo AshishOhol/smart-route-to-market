@@ -325,7 +325,25 @@ def test_the_two_cards_are_no_longer_waiting_on_any_dashboard():
         assert shown.get("My market days", ("x",))[0] != "Waiting for data"
 
 
-# ---------------------------------------------------------------- a source on every card, table and chart
+# ---------------------------------------------------------------- source lines: off for now (ui.SHOW_SOURCE_LINES)
+@pytest.fixture
+def lines_on(monkeypatch):
+    """Switch the source lines back on, so their wording stays tested while the default is off."""
+    monkeypatch.setattr(ui, "SHOW_SOURCE_LINES", True)
+
+
+@pytest.mark.parametrize("login_name", ["gt001", "ch001", "ch002", "rs003", "as003", "ts003", "ds005"])
+def test_no_source_line_shows_while_the_switch_is_off(login_name):
+    assert ui.SHOW_SOURCE_LINES is False
+    jobs.run_job("0730", "GT001")
+    app = dashboard(login_name)
+    assert not app.exception and not app.error
+    assert cards(app) and not any("Source:" in text for _value, text in cards(app).values())
+    assert not any('class="kpi-src"' in h.proto.body for h in app.get("html"))      # no card, table or chart line
+    assert charts_on(app) or app.dataframe                                            # the charts and tables are still there
+
+
+# ---------------------------------------------------------------- a source on every card, table and chart (when on)
 def source_names(text: str) -> list:
     """The names written in a card's source line (between 'Source:' and the tier)."""
     line = text.split("Source:", 1)[1].split("·")[0]
@@ -339,7 +357,7 @@ def captions(app: AppTest) -> list:
 
 
 @pytest.mark.parametrize("login_name", ["gt001", "ch001", "ch002", "rs003", "as003", "ts003", "ds005"])
-def test_every_card_table_and_chart_has_a_source_and_only_kpi_views_say_certified(login_name):
+def test_every_card_table_and_chart_has_a_source_and_only_kpi_views_say_certified(login_name, lines_on):
     jobs.run_job("0730", "GT001")
     app = dashboard(login_name)
     assert not app.exception and not app.error
@@ -364,7 +382,7 @@ EXPECTED = {"DSRs at target so far": "view V_KPI_TODAY", "Behind the usual pace"
             "Sales vs target": "view V_KPI_SALES", "Absent this month": "view V_KPI_ATTENDANCE_MTD"}
 
 
-def test_ch002_cards_name_their_real_source():
+def test_ch002_cards_name_their_real_source(lines_on):
     jobs.run_job("0730", "GT001")
     shown = cards(dashboard("ch002"))
     for title, source in EXPECTED.items():
@@ -375,14 +393,14 @@ def test_ch002_cards_name_their_real_source():
     assert "30% below" in shown["Behind the usual pace"][1] and "Certified" not in shown["Behind the usual pace"][1]
 
 
-def test_escalation_chart_and_tables_say_what_they_count():
+def test_escalation_chart_and_tables_say_what_they_count(lines_on):
     jobs.run_job("0730", "GT001")
     lines = captions(dashboard("gt001"))
     assert any("V_KPI_ESCALATION_COUNTS" in x and "every escalation they received" in x for x in lines)
     assert any("V_KPI_ESCALATIONS" in x for x in lines) and any("V_KPI_TODAY" in x for x in lines)
 
 
-def test_dsr_today_cards_are_not_called_certified():
+def test_dsr_today_cards_are_not_called_certified(lines_on):
     jobs.run_job("0730", "GT001")
     shown = cards(dashboard("ds005"))
     for title, source in (("Pending outlets", "app table DAILY_CHECKLIST"), ("Plan", "table PLAN_HEADER"),
