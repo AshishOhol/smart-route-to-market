@@ -570,3 +570,8 @@ Built against docs/executive_signatures.md and CONTRACT.md section 3.12 (Ashish'
 - **`as_of`:** validated (a bad date raises `BadInput`) and accepted for signature compatibility only; it is ignored. `is_overdue` always equals the value `list_tasks` computes (demo clock, `tasks.py` lines 64-67).
 - **Not built (need the action tables):** `remind_task`, `comment_task`, `accept_task`.
 - **Tests:** `tests/test_assigned_tasks.py` (32 tests, hand-built tasks on a private copy of the CSV-built test database). `pytest -q tests/test_assigned_tasks.py`. The audit check in `tests/test_audit_figures.py` now runs (the test database has no tasks, so it passes on an empty list; the real assertions are in the new file).
+
+
+## Card status colour (Lane A, 14 Dec 2026)
+- `engine/executive.py`: every card of `cards()` has a last key `status` ("green", "amber", "red" or None), made by the same helper and numbers as the text (card 1 `not_working_breaches`, card 4 `weak`, card 5 `gap < 0`, card 3 outlet count; card 2 always None). Rules: CONTRACT.md 3.12 "Card `status`", docs/working_assumptions.md. The amber/red split on cards 3, 4 and 5 is our choice, to confirm with the manager.
+- Tests: `tests/test_executive.py` (status per card, text and status moving together, trend skipped with no previous month, None with no completed day). `docs/samples/cards_CH002.json` regenerated. The sheet's `cards(` JSON example and `core/` are unchanged.

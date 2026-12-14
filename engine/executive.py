@@ -406,8 +406,13 @@ def due_date(as_of) -> str:
     return add_working_days(as_of, int(value_of("TOP_ACTIONS_DUE_DAYS")))
 
 
-def make_card(card_id, headline, value, unit, kind, method, parts, detail, texts, per, change_pts=None) -> dict:
-    """Assemble one card in the key order of block B; an ESTIMATE card carries label and method."""
+STATUSES = ("green", "amber", "red", None)
+
+
+def make_card(card_id, headline, value, unit, kind, method, parts, detail, texts, per, change_pts=None, status=None) -> dict:
+    """Assemble one card in the key order of block B (status last: green, amber, red or None); an ESTIMATE card carries label and method."""
+    if status not in STATUSES:
+        raise ValueError(f"card {card_id}: status {status!r} is not green, amber, red or None")
     why, so_what, now_what = texts
     if kind == "ESTIMATE" and not method:
         raise ValueError(f"ESTIMATE card {card_id} needs a method note")
@@ -415,7 +420,7 @@ def make_card(card_id, headline, value, unit, kind, method, parts, detail, texts
             "kind": kind, "label": "ESTIMATE" if kind == "ESTIMATE" else None,
             "method": method if kind == "ESTIMATE" else None, "parts": parts, "detail": detail, "why": why,
             "so_what": so_what, "now_what": now_what, "text_source": "template", "assumptions": ASSUMPTIONS[card_id],
-            "period_start": per["start"], "period_end": per["end"]}
+            "period_start": per["start"], "period_end": per["end"], "status": status}
 
 
 def no_data_texts(per: dict) -> tuple:
@@ -527,9 +532,23 @@ def card_not_working(viewer_code: str, ctx: dict, people: dict) -> tuple:
         detail.append(row(f"Absent: {top_abs['subject_code']}", top_abs["numbers"]["absent_days"], "person-days"))
     parts = [figure("absent_or_leave_days", c["absent_total"], "person-days"),
              figure("present_not_market_days", c["pnm_total"], "person-days"), figure("market_days_lost", lost, "person-days")]
-    texts = no_data_texts(per) if not per["completed"] else not_working_texts(facts, mon, per, clusters, top_pnm, top_abs, people)
+    done = bool(per["completed"])
+    texts = not_working_texts(facts, mon, per, clusters, top_pnm, top_abs, people) if done else no_data_texts(per)
+    status = not_working_status(not_working_breaches(facts, clusters)) if done else None
     return make_card("not_working_share", "Share of people not working", r4(share), "share", "FACT", None, parts,
-                     detail[:8], texts, per, change), facts
+                     detail[:8], texts, per, change, status), facts
+
+
+def not_working_breaches(f: dict, clusters: list) -> dict:
+    """The three comparisons of card 1, made once on the unrounded facts; the text and the status both read this."""
+    return {"target": f["share"] > f["target"],
+            "clusters": [cl for cl, v in clusters if v > f["cluster_max"]],
+            "trend": f["change"] is not None and f["change"] > f["trend_pts"]}
+
+
+def not_working_status(b: dict) -> str:
+    """red: share above target; amber: a cluster or the rise above its limit; green: none."""
+    return "red" if b["target"] else "amber" if (b["clusters"] or b["trend"]) else "green"
 
 
 def not_working_texts(f, mon, per, clusters, top_pnm, top_abs, people) -> tuple:
@@ -542,9 +561,10 @@ def not_working_texts(f, mon, per, clusters, top_pnm, top_abs, people) -> tuple:
                 else f", level with {prev_mon} ({pct(f['prev_share'])})")
     why += ". " + join_and([f"{cl} is at {pct(v)}" if i == 0 else f"{cl} at {pct(v)}" for i, (cl, v) in enumerate(clusters)]) + "."
     why += f" {f['absent']} person-days were absent or leave and {f['pnm']} were present but not in the market."
-    clauses = [f"The share is {'above' if f['share'] > f['target'] else 'within'} the {pct_whole(f['target'])} target"]
-    clauses += [f"{cl} is above the {pct_whole(f['cluster_max'])} cluster limit" for cl, v in clusters if v > f["cluster_max"]]
-    if f["change"] is not None and f["change"] > f["trend_pts"]:
+    b = not_working_breaches(f, clusters)
+    clauses = [f"The share is {'above' if b['target'] else 'within'} the {pct_whole(f['target'])} target"]
+    clauses += [f"{cl} is above the {pct_whole(f['cluster_max'])} cluster limit" for cl in b["clusters"]]
+    if b["trend"]:
         clauses.append(f"the rise of {f['change_abs']} points is above the {f['trend_pts']:g}-point limit")
     so_what = f"{f['lost']} market days were lost. " + "; ".join(clauses) + "."
     steps, who = [], []
@@ -636,6 +656,7 @@ def card_no_tse(viewer_code: str, ctx: dict, people: dict) -> tuple:
     detail += [row(f"Invoiced in the patch, {win}", rupees(invoiced), "INR"),
                row(f"Outlets billed in the patch, {win}", billed, "outlets"),
                row("Secondary sales at risk", risk, "INR", "ESTIMATE")]
+    status = None if not per["completed"] else "green" if not patch["count"] else "amber"    # the text's own 0 / above 0 branch
     if not per["completed"]:
         texts = no_data_texts(per)
     elif not patch["count"]:
@@ -652,7 +673,7 @@ def card_no_tse(viewer_code: str, ctx: dict, people: dict) -> tuple:
                     f"by {dm(due_date(per['as_of']))}.")
         texts = (why, so_what, now_what)
     return make_card("no_tse_outlets", "Outlets with no TSE in market", patch["count"], "outlets", "FACT", None, parts,
-                     detail, texts, per), facts
+                     detail, texts, per, status=status), facts
 
 
 # ---------------------------------------------------------------- card 4: MJP adherence
@@ -680,6 +701,7 @@ def card_adherence(viewer_code: str, ctx: dict, people: dict) -> tuple:
               row(f"Genuine TSE visits, {span(per['start'], per['q_end'])}", t_gen, "visits"),
               row("Visits not made", lost["total"], "visits"), row("Visits not made: DSR", lost["DSR"], "visits"),
               row("Visits not made: TSE", lost["TSE"], "visits")]
+    status = None
     if not per["completed"]:
         texts = no_data_texts(per)
     else:
@@ -697,6 +719,7 @@ def card_adherence(viewer_code: str, ctx: dict, people: dict) -> tuple:
             why += "."
         why += f" Of {t_gen} genuine TSE visits, {t_gen - t_no_plan} were in plan and {t_no_plan} were not in plan."
         weak = [f"{role} adherence is {pct(v)}" for role, v in (("DSR", d_adh), ("TSE", t_adh)) if v is not None and v < low]
+        status = "green" if not weak else "amber" if len(weak) == 1 else "red"          # per role against ADHERENCE_MIN
         so_what = (f"{lost['total']} planned visits were not made (DSR {lost['DSR']}, TSE {lost['TSE']}). "
                    + (f"{join_and(weak)}, under the {pct_whole(low)} minimum." if weak
                       else f"DSR and TSE adherence are at or above the {pct_whole(low)} minimum."))
@@ -711,7 +734,7 @@ def card_adherence(viewer_code: str, ctx: dict, people: dict) -> tuple:
             now_what = f"{fix} {now_what}"
         texts = (why, so_what, now_what)
     return make_card("mjp_adherence", "MJP adherence: in plan and not in plan", r4(head), "share", "FACT", None, parts,
-                     detail, texts, per), facts
+                     detail, texts, per, status=status), facts
 
 
 # ---------------------------------------------------------------- card 5: month-end forecast
@@ -753,9 +776,11 @@ def card_forecast(viewer_code: str, ctx: dict, people: dict) -> tuple:
               row("Intervention: could reach about", inter, "INR", "ESTIMATE"),
               row(f"Invoiced, {span(per['start'], per['q_end'])}" if done else "Invoiced", rupees(invoiced), "INR"),
               row("Completed working days", done, "days")]
+    status = None
     if not done:
         texts = no_data_texts(per)
     else:
+        status = "green" if gap < 0 else "amber"                                        # the text's own "above the target" test
         why = (f"At the pace of the {done} completed working days, {mon} billing would reach about {est(run)} against a target "
                f"of {n(target)} ({pct(attain)}).")
         if base_open is not None:
@@ -769,7 +794,7 @@ def card_forecast(viewer_code: str, ctx: dict, people: dict) -> tuple:
             now_what = f"No patch lost days, so the intervention line equals the baseline of about {est(run)}."
         texts = (why, so_what, now_what)
     return make_card("month_end_forecast", "Month-end forecast: baseline, target, intervention", run, "INR", "ESTIMATE", method,
-                     parts, detail, texts, per), facts
+                     parts, detail, texts, per, status=status), facts
 
 
 # ---------------------------------------------------------------- the entry points
