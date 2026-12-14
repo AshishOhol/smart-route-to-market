@@ -1,0 +1,391 @@
+"""Top next best actions for the Head of GT and Cluster Heads (docs/executive_signatures.md block C: top_actions).
+
+Pure and read-only: the same data and as_of give the same list (no table is written). Candidates come from the signal rules
+(engine/signal_rules.py) over person-level and DSR-level rows read through V_SCOPE, plus one patch action per TSE with no market
+day. All texts are fixed templates over numbers of the candidate's own signal. The ranking criteria, their scaling and every
+definition marked "working" are team assumptions, not confirmed by the manager (docs/working_assumptions.md).
+"""
+import hashlib
+from collections import Counter
+
+from engine import executive as ex
+from engine import signal_rules, tasks
+from engine.errors import BadInput
+
+WEIGHTS = {"impact": "TOP_ACTIONS_W_IMPACT", "severity": "TOP_ACTIONS_W_SEVERITY", "urgency": "TOP_ACTIONS_W_URGENCY",
+           "recoverability": "TOP_ACTIONS_W_RECOVERABILITY", "affected": "TOP_ACTIONS_W_NUMBER_AFFECTED",
+           "feasibility": "TOP_ACTIONS_W_FEASIBILITY", "evidence": "TOP_ACTIONS_W_EVIDENCE"}
+MAX_ALSO = 3                                      # signals named in "also flagged"; the rest are counted ("and N more")
+PATCH_RULE = "NO_TSE_PATCH"                       # the card-3 patch action: its own rule code, so TS004 can have both
+ACCRUING = {"NO_MARKET_DAY_STREAK", PATCH_RULE}   # working: the loss grows with every working day, so urgency is the maximum
+PAST_EVENT = {"ABSENT_DAYS", "INVALID_DAY"}       # working: a day that has passed cannot be recovered (recoverability 0)
+PLAUSIBLE = {"RUNRATE_GAP", PATCH_RULE}           # working: a projection or an assumption, not counted rows (confidence 0.5)
+
+
+# ---------------------------------------------------------------- inputs
+def visit_rows(viewer_code: str, start: str, end: str) -> list:
+    """Visit rows {persona_code, visit_date, is_genuine} in scope for the invalid-visit rules."""
+    return ex.fetch("SELECT v.persona_code, v.visit_date, v.is_genuine FROM CORE.VISIT_LOG v "
+                    "JOIN APP.V_SCOPE s ON s.persona_code = v.persona_code AND s.viewer_code = ? "
+                    "WHERE v.visit_date BETWEEN CAST(? AS DATE) AND CAST(? AS DATE)", [viewer_code, start, end])
+
+
+def gather_signals(viewer_code: str, ctx: dict) -> list:
+    """All signals of the six rules for the period (run-rate at cluster level, outside-app per distributor)."""
+    per, sig = ctx["period"], ctx["sig"]
+    window = (per["start"], per["q_end"])
+    sales = ex.dsr_sales_rows(viewer_code, per["start"], per["q_end"])
+    out = signal_rules.no_market_day_streak(ex.person_day_rows(viewer_code, "1900-01-01", per["q_end"]), sig)
+    out += signal_rules.absent_days(ctx["person_days"], sig)
+    out += signal_rules.adherence_floor(ctx["plans"], sig, window)
+    out += signal_rules.run_rate_gap(sales, sig, window, per["completed"], per["month_days"], "cluster_code")
+    out += signal_rules.outside_app_rate(ex.invoice_source_rows(viewer_code, *window), sig, window)
+    out += signal_rules.invalid_visits(visit_rows(viewer_code, *window), sig, window)
+    return out
+
+
+def environment(viewer_code: str, ctx: dict) -> dict:
+    """Everything the templates and the ranking read: scope, settings, hierarchy and counts."""
+    people = {p["persona_code"]: p for p in ex.scope_people(viewer_code)}
+    hier = {r["persona_code"]: r for r in ex.fetch("SELECT persona_code, persona_name, role, reports_to, cluster_code "
+                                                    "FROM CORE.HIERARCHY_MASTER")}
+    per = ctx["period"]
+    left = [d for d in per["working_dates"] if d >= per["as_of"]]
+    return {"viewer": viewer_code, "ctx": ctx, "per": per, "sig": ctx["sig"], "counts": ctx["counts"], "people": people,
+            "hier": hier, "cost": ex.value_of("FIELD_COST_PER_PERSON_DAY"), "real": ex.value_of("SALES_REALISATION_RATE"),
+            "loss": ex.value_of("SALES_LOSS_WITHOUT_TSE"), "recovery": ex.value_of("INTERVENTION_RECOVERY_PCT"),
+            "since": ex.text_value_of("OFFICE_WORK_SINCE"), "days_left": len(left),
+            "field_people": sum(1 for p in people.values() if p["role"] in ex.FIELD_ROLES),
+            "dsrs": [p for p in people.values() if p["role"] == "DSR"], "outlets_total": len(ex.outlet_rows(viewer_code))}
+
+
+# ---------------------------------------------------------------- evidence phrases (the chips use only these numbers)
+def limit_text(value: float) -> str:
+    """0.05 -> '5%'."""
+    return ex.pct_whole(value)
+
+
+def phrase(sig: dict, env: dict) -> str:
+    """One short evidence phrase for a signal; every number a chip prints is in it."""
+    nums, s = sig["numbers"], env["sig"]
+    code = sig["signal_code"]
+    if code == "NO_MARKET_DAY_STREAK":
+        return f"{nums['streak_days']} working days with no market day"
+    if code == "ABSENT_DAYS":
+        return (f"{nums['absent_days']} absent days, longest run {nums['longest_run']} "
+                f"{'day' if nums['longest_run'] == 1 else 'days'}")
+    if code == "ADHERENCE_FLOOR":
+        return (f"{nums['visited']} of {nums['planned']} planned visits made "
+                f"({ex.pct(nums['visited'] / nums['planned'])} against a {limit_text(s['ADHERENCE_MIN'])} minimum)")
+    if code == "RUNRATE_GAP":
+        gap = (nums["target"] - nums["run_rate"]) / nums["target"]
+        return (f"run rate {ex.n(nums['run_rate'])} against a target of {ex.n(nums['target'])}, {ex.pct(gap)} under "
+                f"(limit {limit_text(s['RUNRATE_GAP'])}); {nums['completed_days']} of {nums['month_days']} working days done")
+    if code == "OUTSIDE_APP_RATE":
+        return (f"{ex.n(nums['outside_value'])} of {ex.n(nums['total_value'])} invoice value outside the app "
+                f"({ex.pct(nums['outside_value'] / nums['total_value'])}); limit {limit_text(s['OUTSIDE_APP_RATE'])}")
+    if code == "INVALID_SHARE":
+        return (f"{nums['invalid']} of {nums['visits']} visits invalid ({ex.pct(nums['invalid'] / nums['visits'])} "
+                f"against a {limit_text(s['INVALID_PCT_ALERT'])} limit)")
+    return f"{nums['invalid_visits']} invalid visits on {ex.dm(sig['period_start'])} (escalates at {s['INVALID_VISITS_ESCALATE']:g})"
+
+
+def chips_for(sig: dict, env: dict) -> list:
+    """The rule's own chips (text, kind), from the numbers of phrase()."""
+    nums, s = sig["numbers"], env["sig"]
+    code = sig["signal_code"]
+    if code == "NO_MARKET_DAY_STREAK":
+        return [(f"{nums['streak_days']} working days with no market day", "FACT")]
+    if code == "ABSENT_DAYS":
+        out = [(f"{nums['absent_days']} absent days", "FACT")]
+        return out + ([(f"{nums['longest_run']} days in a row", "FACT")] if nums["longest_run"] >= 2 else [])
+    if code == "ADHERENCE_FLOOR":
+        return [(f"{nums['visited']} of {nums['planned']} planned visits made", "FACT"),
+                (f"{ex.pct(nums['visited'] / nums['planned'])} against a {limit_text(s['ADHERENCE_MIN'])} minimum", "FACT")]
+    if code == "RUNRATE_GAP":
+        gap = (nums["target"] - nums["run_rate"]) / nums["target"]
+        return [(f"ESTIMATE: run rate {ex.pct(gap)} under target", "ESTIMATE"),
+                (f"{nums['completed_days']} of {nums['month_days']} working days done", "FACT")]
+    if code == "OUTSIDE_APP_RATE":
+        return [(f"{ex.pct(nums['outside_value'] / nums['total_value'])} billed outside the app", "FACT"),
+                (f"limit {limit_text(s['OUTSIDE_APP_RATE'])}", "FACT")]
+    if code == "INVALID_SHARE":
+        return [(f"{nums['invalid']} of {nums['visits']} visits invalid", "FACT"),
+                (f"{ex.pct(nums['invalid'] / nums['visits'])} against a {limit_text(s['INVALID_PCT_ALERT'])} limit", "FACT")]
+    return [(f"{nums['invalid_visits']} invalid visits in one day", "FACT"),
+            (f"escalates at {s['INVALID_VISITS_ESCALATE']:g}", "FACT")]
+
+
+def pts_chip(pnm_days: int, env: dict) -> tuple:
+    """'ESTIMATE: -X.X pts if half recover': change in the not-working share if the recovery share of the days recover."""
+    rec = env["recovery"]
+    pts = pnm_days * rec / env["counts"]["all_days"] * 100
+    word = "half" if rec == 0.5 else ex.pct_whole(rec)
+    return f"ESTIMATE: -{pts:.1f} pts if {word} recover", "ESTIMATE"
+
+
+# ---------------------------------------------------------------- candidates
+def candidate(rule, entity, subject, kind, texts, impact_fig, kpi, **extra) -> dict:
+    """A candidate action before ranking; `action` still holds the {owner} placeholder."""
+    return {"rule_code": rule, "entity_code": entity, "subject": subject, "kind": kind, "kpi": kpi,
+            "title": texts[0], "problem": texts[1], "evidence": texts[2], "action": texts[3], "impact": impact_fig,
+            "ratio": None, "has_ratio": False, "chips": [], "affected": 1, "affected_total": 1, **extra}
+
+
+def person_alert(p: dict, env: dict) -> dict:
+    """One action for one person, from the headline signal; the other signals go into the evidence as 'also flagged'."""
+    h, who = p["headline"], p["person"]
+    cand = PERSON_BUILDERS[h["signal_code"]](h, who, env)
+    if p["also_flagged"]:
+        shown, more = p["also_flagged"][:MAX_ALSO], len(p["also_flagged"]) - MAX_ALSO
+        cand["evidence"] += "; also flagged: " + "; ".join(phrase(s, env) for s in shown) + (f"; and {more} more" if more > 0 else "")
+    cand.update(ratio=h["breach_ratio"], has_ratio=True, affected_total=max(env["field_people"], 1))
+    return cand
+
+
+def build_streak(h, who, env) -> dict:
+    """NO_MARKET_DAY_STREAK of one person."""
+    c, per = env["counts"], env["per"]
+    rows = [r for r in env["ctx"]["person_days"] if r["persona_code"] == who]
+    last = rows[-1] if rows else {"genuine_visits": 0, "date": per["q_end"]}
+    m, d, pnm = c["market"].get(who, 0), c["days"].get(who, 0), c["pnm"].get(who, 0)
+    lines = ex.office_lines(who, env["since"], per["q_end"])
+    parts = [f"{m} of {d} market days", phrase(h, env), f"{pnm} present-not-market days of {c['all_days']} person-days",
+             f"{last['genuine_visits']} genuine visits on {ex.dm(last['date'])}"]
+    if lines:
+        parts.append(f"{lines} plan lines '{ex.OFFICE_REASON}' since {ex.dm(env['since'])}, to {ex.dm(per['q_end'])}")
+    texts = (f"Meet {who} about the days without market work",
+             f"{who} had {m} market days of {d}" + (" and was present on every day." if not c["absent"].get(who) else "."),
+             "; ".join(parts), f"{{owner}} meets {who}, agrees a plan back into the market and reports back.")
+    fig = ex.figure("field_cost_no_market_work", ex.rupees(pnm * env["cost"]), "INR", "ESTIMATE", f"Cost of {who}'s days so far",
+                    f"{pnm} present-not-market person-days x {ex.n(env['cost'])} (DEMO value)")
+    chips = chips_for(h, env) + ([pts_chip(pnm, env)] if c["all_days"] else [])
+    return candidate(h["signal_code"], who, who, "person", texts, fig, "not_working_share", rule_chips=chips,
+                     impact_value=fig["value"])
+
+
+def build_absent(h, who, env) -> dict:
+    """ABSENT_DAYS of one person."""
+    nums = h["numbers"]
+    texts = (f"Confirm {who}'s absence and cover the beats",
+             f"{who} was absent {nums['absent_days']} days in {env['per']['month_start'].strftime('%b')}.", phrase(h, env),
+             f"{{owner}} confirms {who}'s leave record and arranges cover for the missed beats.")
+    fig = ex.figure("absent_days", nums["absent_days"], "person-days", caption=f"Absent days of {who} so far")
+    return candidate(h["signal_code"], who, who, "person", texts, fig, "not_working_share", rule_chips=chips_for(h, env),
+                     impact_value=0)
+
+
+def build_adherence(h, who, env) -> dict:
+    """ADHERENCE_FLOOR of one person."""
+    nums = h["numbers"]
+    texts = (f"Fix {who}'s plan and visits", f"{who} made {nums['visited']} of {nums['planned']} planned visits.",
+             phrase(h, env), f"{{owner}} reviews {who}'s plan and the visit gaps and reports back.")
+    fig = ex.figure("outlet_visits_not_made", nums["planned"] - nums["visited"], "visits",
+                    caption=f"Planned visits not made by {who}")
+    return candidate(h["signal_code"], who, who, "person", texts, fig, "mjp_adherence", rule_chips=chips_for(h, env),
+                     impact_value=0)
+
+
+def build_invalid_share(h, who, env) -> dict:
+    """INVALID_SHARE of one person."""
+    nums = h["numbers"]
+    texts = (f"Coach {who} on the visit rules", f"{nums['invalid']} of {nums['visits']} visits by {who} were invalid.",
+             phrase(h, env), f"{{owner}} coaches {who} on the geo-fence and visit time rules.")
+    fig = ex.figure("invalid_visits", nums["invalid"], "visits", caption=f"Invalid visits of {who} so far")
+    return candidate(h["signal_code"], who, who, "person", texts, fig, "mjp_adherence", rule_chips=chips_for(h, env),
+                     impact_value=0)
+
+
+def build_invalid_day(h, who, env) -> dict:
+    """INVALID_DAY of one person."""
+    nums = h["numbers"]
+    texts = (f"Check {who}'s invalid visits on {ex.dm(h['period_start'])}",
+             f"{who} had {nums['invalid_visits']} invalid visits on {ex.dm(h['period_start'])}.", phrase(h, env),
+             f"{{owner}} checks the visits with {who} and coaches the visit rules.")
+    fig = ex.figure("invalid_visits", nums["invalid_visits"], "visits", caption=f"Invalid visits of {who} on one day")
+    return candidate(h["signal_code"], who, who, "person", texts, fig, "mjp_adherence", rule_chips=chips_for(h, env),
+                     impact_value=0)
+
+
+PERSON_BUILDERS = {"NO_MARKET_DAY_STREAK": build_streak, "ABSENT_DAYS": build_absent, "ADHERENCE_FLOOR": build_adherence,
+                   "INVALID_SHARE": build_invalid_share, "INVALID_DAY": build_invalid_day}
+
+
+def cluster_alert(sig: dict, env: dict) -> dict:
+    """RUNRATE_GAP of one cluster; the owner is that cluster's Cluster Head."""
+    nums, cl = sig["numbers"], sig["subject_code"]
+    gap_rupees = ex.rupees(nums["target"] - nums["run_rate"])
+    texts = (f"Recover the {cl} month-end gap", f"{cl}'s run rate is under its target.", phrase(sig, env),
+             f"{{owner}} agrees a recovery plan for {cl} with the RSMs and reports back.")
+    fig = ex.figure("gap_to_target", gap_rupees, "INR", "ESTIMATE", f"Gap to target for {cl} at month end",
+                    f"{ex.n(nums['target'])} target - {ex.n(nums['run_rate'])} run rate ({ex.n(nums['invoiced'])} invoiced / "
+                    f"{nums['completed_days']} completed working days x {nums['month_days']} working days); a projection")
+    dsrs = [p for p in env["dsrs"] if p["cluster_code"] == cl]
+    owner = sorted(c for c, r in env["hier"].items() if r["role"] == "CH" and r["cluster_code"] == cl)
+    return candidate(sig["signal_code"], cl, None, "cluster", texts, fig, "month_end_forecast", rule_chips=chips_for(sig, env),
+                     impact_value=fig["value"], owner0=owner[0] if owner else None, ratio=sig["breach_ratio"], has_ratio=True,
+                     affected=len(dsrs), affected_total=max(len(env["dsrs"]), 1))
+
+
+def distributor_alert(sig: dict, env: dict) -> dict:
+    """OUTSIDE_APP_RATE of one distributor; the owner is the ASM above the TSE of its DSRs."""
+    nums, db = sig["numbers"], sig["subject_code"]
+    texts = (f"Review {db}'s outside-app invoices", f"{ex.pct(nums['outside_value'] / nums['total_value'])} of {db}'s invoice "
+             "value is billed outside the app.", phrase(sig, env),
+             f"{{owner}} reviews the outside-app invoices with {db} and reports back.")
+    fig = ex.figure("outside_app_invoice_value", ex.rupees(nums["outside_value"]), "INR",
+                    caption=f"Invoice value of {db} outside the app so far")
+    dsrs = [p for p in env["people"].values() if p["role"] == "DSR" and p["distributor_code"] == db]
+    asms = Counter(env["hier"][env["hier"][d["persona_code"]]["reports_to"]]["reports_to"] for d in dsrs)
+    owner = min(asms, key=lambda a: (-asms[a], a)) if asms else None
+    return candidate(sig["signal_code"], db, None, "distributor", texts, fig, "month_end_forecast",
+                     rule_chips=chips_for(sig, env), impact_value=0, owner0=owner, ratio=sig["breach_ratio"], has_ratio=True,
+                     affected=len(dsrs), affected_total=max(len(env["dsrs"]), 1))
+
+
+def patch_actions(env: dict) -> list:
+    """One action per TSE with 0 market days: cover the A-class outlets of that patch first (the card-3 patch action)."""
+    ctx, per, out = env["ctx"], env["per"], []
+    for tse in ctx["patch"]["tses"]:
+        outlets = [o for o in ctx["patch"]["outlets"] if o["tse_code"] == tse]
+        a_class = [o for o in outlets if o["outlet_class"] == "A"]
+        if not a_class:
+            continue
+        a_pot = sum(o["monthly_potential"] for o in a_class)
+        reached = ex.outlets_reached(env["viewer"], outlets, per["start"], per["as_of"].isoformat())
+        potential = sum(o["monthly_potential"] for o in outlets)
+        risk = ex.rupees(a_pot * env["real"] * env["loss"])
+        texts = (f"Cover {tse}'s {len(a_class)} A-class outlets this week",
+                 f"{len(outlets)} outlets have no TSE in market; {len(a_class)} are A-class.",
+                 f"{len(outlets)} outlets, potential {ex.n(potential)} a month; A-class {len(a_class)}, potential "
+                 f"{ex.n(a_pot)}; {reached} of {len(outlets)} reached",
+                 f"{{owner}}, or a neighbouring TSE through the ASM, visits the {len(a_class)} A-class outlets first.")
+        fig = ex.figure("secondary_sales_at_risk", risk, "INR", "ESTIMATE", "Sales at risk on the A-class outlets",
+                        f"{ex.n(a_pot)} A-class potential x {env['real']:g} x {env['loss']:.2f} (DEMO values), per month")
+        chips = [(f"{len(a_class)} A-class outlets", "FACT"), (f"{reached} of {len(outlets)} outlets reached", "FACT"),
+                 (f"ESTIMATE: {ex.n(risk)} a month at risk", "ESTIMATE")]
+        out.append(candidate(PATCH_RULE, tse, tse, "patch", texts, fig, "no_tse_outlets", rule_chips=chips, impact_value=risk,
+                             affected=len(outlets), affected_total=max(env["outlets_total"], 1)))
+    return out
+
+
+def all_candidates(env: dict) -> list:
+    """Person alerts, cluster and distributor alerts, and the patch actions (pooled-role signals are not actions)."""
+    grouped = signal_rules.group_by_person(gather_signals(env["viewer"], env["ctx"]))
+    out = [person_alert(p, env) for p in grouped["people"]]
+    for sig in grouped["other"]:
+        if sig["subject_type"] == "cluster_code":
+            out.append(cluster_alert(sig, env))
+        elif sig["subject_type"] == "distributor_code":
+            out.append(distributor_alert(sig, env))
+    return out + patch_actions(env)
+
+
+# ---------------------------------------------------------------- owner, ranking, ids
+def preliminary_owner(cand: dict, env: dict):
+    """reports_to of the affected person (a cluster alert: its CH; a distributor alert: the ASM found earlier)."""
+    if cand["kind"] in ("cluster", "distributor"):
+        return cand["owner0"]
+    return env["hier"][cand["subject"]]["reports_to"]
+
+
+def scale(values: list) -> list:
+    """Each value over the largest value of the day's candidates (0 when the largest is 0): 0 to 1."""
+    top = max(values) if values else 0
+    return [v / top if top > 0 else 0.0 for v in values]
+
+
+def score_candidates(cands: list, env: dict) -> None:
+    """score = sum of weight x criterion, each criterion scaled 0-1 within the day's candidates (working definitions)."""
+    finite = [c["ratio"] for c in cands if c["has_ratio"] and c["ratio"] is not None]
+    top_finite = max(finite) if finite else 1.0
+    by_subject = {c["subject"]: c for c in cands if c["kind"] == "person" and c["subject"]}
+    for c in cands:
+        ratio = c["ratio"] if c["has_ratio"] else (by_subject[c["subject"]]["ratio"] if c["subject"] in by_subject else 1.0)
+        c["severity_raw"] = top_finite if ratio is None else ratio                      # None (0 under a floor) = the largest
+    days_left, month_days = env["days_left"], env["per"]["month_days"]
+    raw = {"impact": [c["impact_value"] for c in cands], "severity": [c["severity_raw"] for c in cands],
+           "urgency": [1.0 if c["rule_code"] in ACCRUING else 1 / (1 + days_left) for c in cands],
+           "recoverability": [0.0 if c["rule_code"] in PAST_EVENT else days_left / month_days for c in cands],
+           "affected": [c["affected"] / c["affected_total"] for c in cands],
+           "feasibility": [1.0 if preliminary_owner(c, env) in env["people"] else 0.0 for c in cands],
+           "evidence": [0.5 if c["rule_code"] in PLAUSIBLE else 1.0 for c in cands]}
+    weights = {k: ex.value_of(name) for k, name in WEIGHTS.items()}
+    scaled = {k: scale(v) for k, v in raw.items()}
+    for i, c in enumerate(cands):
+        c["score"] = round(sum(weights[k] * scaled[k][i] for k in WEIGHTS), 6)
+
+
+def derive_ids(as_of: str, cands: list) -> dict:
+    """{(rule, entity): 'AC' + 6 digits} from a stable hash of as_of|rule|entity; a collision moves to the next free number."""
+    used, ids = set(), {}
+    for c in sorted(cands, key=lambda c: (c["rule_code"], c["entity_code"])):
+        key = f"{as_of}|{c['rule_code']}|{c['entity_code']}"
+        num = int(hashlib.sha256(key.encode()).hexdigest(), 16) % 999_999 + 1
+        while num in used:
+            num = num % 999_999 + 1
+        used.add(num)
+        ids[(c["rule_code"], c["entity_code"])] = f"AC{num:06d}"
+    return ids
+
+
+def order(cands: list, ids: dict, due: str) -> list:
+    """Best score first; ties by due date (a candidate may carry its own), then action_id."""
+    return sorted(cands, key=lambda c: (-c["score"], c.get("due_date", due), ids[(c["rule_code"], c["entity_code"])]))
+
+
+def assign_owners(ranked: list, env: dict) -> None:
+    """Owner = preliminary owner, moved one up while it is the subject of a higher-ranked action."""
+    above = set()
+    for c in ranked:
+        owner = preliminary_owner(c, env)
+        while owner in above and env["hier"][owner]["reports_to"]:
+            owner = env["hier"][owner]["reports_to"]
+        c["owner"] = owner
+        if c["subject"]:
+            above.add(c["subject"])
+
+
+def chips_of(cand: dict, biggest) -> list:
+    """At most 3 chips: 'Biggest gap' first when it applies, then the rule's own, FACT or ESTIMATE."""
+    first = [("Biggest gap", "FACT")] if cand is biggest else []
+    return [{"text": t, "kind": k} for t, k in (first + cand["rule_chips"])[:3]]
+
+
+def biggest_gap(cands: list):
+    """The candidate with the largest breach ratio of the day (None counts as the largest; ties: entity code)."""
+    withratio = [c for c in cands if c["has_ratio"]]
+    return min(withratio, key=lambda c: (-(float("inf") if c["ratio"] is None else c["ratio"]), c["entity_code"])) if withratio else None
+
+
+def finish(cand: dict, rank: int, ids: dict, due: str, env: dict) -> dict:
+    """The public row, in the key order of the sheet."""
+    owner = cand["owner"]
+    return {"rank": rank, "action_id": ids[(cand["rule_code"], cand["entity_code"])], "title": cand["title"],
+            "problem": cand["problem"], "evidence": cand["evidence"], "action": cand["action"].replace("{owner}", owner),
+            "owner_code": owner, "owner_name": env["hier"][owner]["persona_name"], "priority": min(rank, 5), "due_date": due,
+            "expected_impact": cand["impact"], "kpi": cand["kpi"], "status": "Open", "task_id": None, "chips": cand["chips_out"],
+            "assignable": tasks._below(env["viewer"], owner)}
+
+
+# ---------------------------------------------------------------- top_actions
+def top_actions(viewer_code: str, as_of=None, limit=None) -> list:
+    """The day's ranked next best actions for the viewer's scope (block C); best first, at most `limit` (TOP_ACTIONS_N)."""
+    ex.viewer_row(viewer_code)
+    count = int(ex.value_of("TOP_ACTIONS_N")) if limit is None else limit
+    if isinstance(count, bool) or not isinstance(count, int) or count < 1:
+        raise BadInput("limit must be a whole number of 1 or more")
+    ctx = ex.context(viewer_code, as_of)
+    if not ctx["period"]["completed"]:
+        return []
+    env = environment(viewer_code, ctx)
+    cands = all_candidates(env)
+    score_candidates(cands, env)
+    due = ex.due_date(ctx["period"]["as_of"])
+    ids = derive_ids(ctx["period"]["as_of"].isoformat(), cands)
+    ranked = order(cands, ids, due)
+    assign_owners(ranked, env)
+    big = biggest_gap(cands)
+    for c in ranked:
+        c["chips_out"] = chips_of(c, big)
+    return [finish(c, i, ids, due, env) for i, c in enumerate(ranked[:count], start=1)]
