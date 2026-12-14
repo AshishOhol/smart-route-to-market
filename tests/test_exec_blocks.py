@@ -7,7 +7,8 @@ from pathlib import Path
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from core import auth, db, mock
+from core import auth, db, exec_blocks, mock
+from engine import actions, executive
 from engine.errors import NotAllowed, NotFound
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -19,6 +20,16 @@ import streamlit as st
 from core import exec_blocks
 exec_blocks.draw(st.session_state["viewer"])
 """
+
+
+@pytest.fixture(autouse=True)
+def fresh_cache():
+    exec_blocks.real_data.clear()
+
+
+@pytest.fixture
+def stand_in(monkeypatch):
+    monkeypatch.setattr(exec_blocks, "USE_STAND_IN", True)
 
 
 def screen(viewer: str) -> AppTest:
@@ -74,7 +85,7 @@ def test_only_gt_and_cluster_heads_may_read():
 
 
 # ---- the drawing -------------------------------------------------------------------------------------------------
-def test_each_card_shows_why_so_what_now_what_and_a_badge():
+def test_each_card_shows_why_so_what_now_what_and_a_badge(stand_in):
     at = screen("GT001")
     assert not at.exception and not at.error
     blocks = card_blocks(at)
@@ -87,7 +98,7 @@ def test_each_card_shows_why_so_what_now_what_and_a_badge():
     assert [b.label for b in at.button if b.key.startswith("exec_btn_")] == ["Detail"] * 5
 
 
-def test_detail_opens_the_rows_with_a_badge_each_and_the_demo_note_for_rupee_estimates():
+def test_detail_opens_the_rows_with_a_badge_each_and_the_demo_note_for_rupee_estimates(stand_in):
     at = screen("GT001")
     assert "Field cost so far" not in drawn(at)
     at.button(key="exec_btn_field_cost").click().run()
@@ -101,25 +112,25 @@ def test_detail_opens_the_rows_with_a_badge_each_and_the_demo_note_for_rupee_est
     assert not [h for h in at.get("html") if 'class="x-tab"' in h.proto.body]
 
 
-def test_estimate_labels_and_demo_note_are_on_the_rupee_cards():
+def test_estimate_labels_and_demo_note_are_on_the_rupee_cards(stand_in):
     blocks = dict(zip(CARD_IDS, card_blocks(screen("GT001"))))
     for card_id in ("field_cost", "month_end_forecast"):
         assert ">ESTIMATE</span>" in blocks[card_id] and "demo values" in blocks[card_id]
     assert ">FACT</span>" in blocks["mjp_adherence"] and "demo values" not in blocks["mjp_adherence"]
 
 
-def test_actions_show_rank_owner_due_chips_and_details():
+def test_actions_show_rank_owner_due_chips_and_details(stand_in):
     at = screen("GT001")
     text = drawn(at)
     assert "Meet TS004 about the office-work days" in text and "Owner: Meena Krishnan (AS004) · Due 14 Dec" in text
-    assert "Top priority" in text and "₹17,500" in text
+    assert "Biggest gap" in text and "₹17,500" in text
     assert [e.label for e in at.expander] == ["Show more details"] * 2
     assert all(not e.proto.expanded for e in at.expander)
 
 
 @pytest.mark.parametrize("viewer,other", [("CH001", ("CL002", "TS004", "TS003", "DS006", "AS004")),
                                           ("CH002", ("CL001", "TS001", "TS002", "DS002", "DS004"))])
-def test_a_cluster_head_sees_only_their_cluster(viewer, other):
+def test_a_cluster_head_sees_only_their_cluster(viewer, other, stand_in):
     at = screen(viewer)
     for card_id in CARD_IDS:                                   # open every Detail, so its rows are checked too
         at.button(key=f"exec_btn_{card_id}").click().run()
@@ -127,7 +138,7 @@ def test_a_cluster_head_sees_only_their_cluster(viewer, other):
     assert not at.exception and not [code for code in other if code in text]
 
 
-def test_actions_follow_the_cluster():
+def test_actions_follow_the_cluster(stand_in):
     assert mock_ranks(screen("CH002")) == 2
     empty = screen("CH001")
     assert mock_ranks(empty) == 0 and "No actions for your cluster." in [c.value for c in empty.caption]
@@ -137,23 +148,123 @@ def mock_ranks(at) -> int:
     return len([b for b in at.button if b.key.startswith("exec_done_")])
 
 
-def test_assign_comment_and_done_change_only_the_session():
+def test_assign_comment_and_done_change_only_the_session(stand_in):
     at = screen("CH002")
     at.button(key="exec_assign_AC000001").click().run()
     assert any("Assigned to Meena Krishnan, due 14 Dec" in s.value for s in at.success)
     assert at.button(key="exec_assign_AC000001").disabled
     at.text_input(key="exec_text_AC000001").set_value("Please include the A-class list")
-    next(b for b in at.button if b.label == "Comment").click().run()
-    assert "Please include the A-class list" in [t.value for t in at.text]
+    at.button(key="exec_save_AC000001").click().run()
+    assert any("Please include the A-class list" in t.value for t in at.text)
     at.button(key="exec_done_AC000001").click().run()
     assert at.button(key="exec_done_AC000001").disabled and at.session_state["exec_mock"]["actions"]["AC000001"]["status"] == "Done"
     assert not at.exception and not at.error
     assert not at.button(key="exec_done_AC000002").disabled          # the other action is untouched
 
 
-def test_an_empty_comment_gives_a_clean_message():
+def test_an_empty_comment_gives_a_clean_message(stand_in):
     at = screen("GT001")
-    next(b for b in at.button if b.label == "Comment").click().run()
+    at.button(key="exec_save_AC000001").click().run()
+    assert [e.value for e in at.error] == ["Type a comment first"]
+
+
+# ---- the real functions (the switch is off) ----------------------------------------------------------------------
+LOGINS = {"GT001": "gt001", "CH001": "ch001", "CH002": "ch002"}
+
+
+def open_all_details(at) -> None:
+    for card_id in CARD_IDS:
+        at.button(key=f"exec_btn_{card_id}").click().run()
+
+
+def everything(at) -> str:
+    """All text the blocks put on the screen: cards, detail rows, actions, expanders, captions."""
+    return " ".join([drawn(at)] + [e.value for e in list(at.text) + list(at.caption)])
+
+
+def buttons(at, prefix: str) -> list:
+    return [b.key[len(prefix):] for b in at.button if b.key.startswith(prefix)]
+
+
+def test_the_switch_is_off():
+    assert exec_blocks.USE_STAND_IN is False and exec_blocks.REAL_WRITES is False
+
+
+@pytest.mark.parametrize("viewer", ["GT001", "CH001", "CH002"])
+def test_five_real_cards_with_the_functions_own_text(fresh_db, viewer):
+    at = screen(viewer)
+    assert not at.exception and not at.error
+    real_cards = executive.cards(viewer)
+    assert [c["id"] for c in real_cards] == CARD_IDS
+    for block, card in zip(card_blocks(at), real_cards):
+        assert all(card[key] in unescape(block) for key in ("why", "so_what", "now_what"))
+        assert f">{card['kind']}</span>" in block
+    assert "Stand-in" not in everything(at)
+
+
+@pytest.mark.parametrize("viewer", ["GT001", "CH001", "CH002"])
+def test_real_actions_in_order_with_only_the_functions_chips(fresh_db, viewer):
+    at = screen(viewer)
+    ranked = actions.top_actions(viewer)
+    assert 0 < len(ranked) <= 5 and buttons(at, "exec_done_") == [a["action_id"] for a in ranked]
+    heads = [h.proto.body for h in at.get("html") if 'class="x-rank"' in h.proto.body]
+    for head, action in zip(heads, ranked):
+        assert action["title"] in unescape(head)
+        chips = [unescape(c) for c in re.findall(r'<span class="x-chip[^"]*">(.*?)</span>', head)]
+        assert chips == [c["text"] for c in action["chips"]]
+    assert buttons(at, "exec_assign_") == [a["action_id"] for a in ranked if a["assignable"]]
+
+
+@pytest.mark.parametrize("count", [0, 2, 7])
+def test_however_many_actions_arrive_up_to_five_are_drawn(fresh_db, monkeypatch, count):
+    one = actions.top_actions("GT001")[0]
+    many = [{**one, "action_id": f"AC{i:06d}", "rank": i + 1} for i in range(count)]
+    monkeypatch.setattr(actions, "top_actions", lambda viewer: many)
+    at = screen("GT001")
+    assert not at.exception and len(buttons(at, "exec_done_")) == min(count, 5)
+    assert ("No actions for your cluster." in [c.value for c in at.caption]) is (count == 0)
+
+
+@pytest.mark.parametrize("viewer", ["CH001", "CH002"])
+def test_a_cluster_head_sees_only_their_people_on_real_data(fresh_db, viewer):
+    at = screen(viewer)
+    open_all_details(at)
+    shown = set(re.findall(r"\b(?:CH|RS|AS|TS|DS)\d{3}\b", everything(at)))
+    scope = set(auth.check_login(LOGINS[viewer], "Demo@123")["scope"])
+    assert shown and shown <= scope
+    other = "CL001" if viewer == "CH002" else "CL002"
+    assert other not in everything(at)
+
+
+@pytest.mark.parametrize("viewer", ["GT001", "CH002"])
+def test_no_source_tables_on_the_screen(fresh_db, viewer):
+    at = screen(viewer)
+    open_all_details(at)
+    assert not at.dataframe and not at.table
+    text = everything(at)
+    assert not [w for w in ("V_", "CORE.", "APP.", "JOURNEY_PLAN", "VISIT_LOG", "SELECT ") if w in text]
+
+
+def test_real_assign_comment_and_done_stay_on_the_screen(fresh_db):
+    count = lambda: [len(db.query(f"select * from app.{t}")) for t in ("tasks", "messages", "notifications")]
+    before = count()
+    at = screen("CH002")
+    assert exec_blocks.SCREEN_ONLY_NOTE in [c.value for c in at.caption]
+    first = buttons(at, "exec_assign_")[0]
+    at.button(key=f"exec_assign_{first}").click().run()
+    assert at.success and "task" not in at.success[0].value and at.button(key=f"exec_assign_{first}").disabled
+    at.text_input(key=f"exec_text_{first}").set_value("Please include the list")
+    at.button(key=f"exec_save_{first}").click().run()
+    assert any("Please include the list" in t.value for t in at.text)
+    at.button(key=f"exec_done_{first}").click().run()
+    assert at.button(key=f"exec_done_{first}").disabled and "Marked done." in [s.value for s in at.success]
+    assert not at.exception and not at.error and count() == before
+
+
+def test_an_empty_real_comment_is_refused(fresh_db):
+    at = screen("GT001")
+    first = buttons(at, "exec_done_")[0]
+    at.button(key=f"exec_save_{first}").click().run()
     assert [e.value for e in at.error] == ["Type a comment first"]
 
 
@@ -179,5 +290,5 @@ def test_assigning_on_the_dashboard_writes_no_task(fresh_db):
     count = lambda: len(db.query("select task_id from app.tasks"))
     before = count()
     app = dashboard("ch002")
-    app.button(key="exec_assign_AC000001").click().run()
-    assert not app.exception and count() == before
+    next(b for b in app.button if b.key.startswith("exec_assign_")).click().run()
+    assert not app.exception and count() == before and app.success
