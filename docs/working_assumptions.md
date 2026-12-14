@@ -68,13 +68,27 @@ The existing `MIN_VISITS_MARKET_DAY` and the view `V_TSE_DAY` are **not edited**
 
 ---
 
-## 4. The 264 TSE visits with no plan: a neutral count
+## 4. The 264 TSE visits with no plan (all time): a neutral count
 
-**Assumption.** The 264 visits in `VISIT_LOG` with no `plan_id` are shown as a **neutral count** ("visits not in plan"), with **no "good" or "bad" wording**. Their meaning is **UNKNOWN**.
+**Two different figures are both 264. They are not the same figure. The equal value is a coincidence.**
 
-**What is known (audit).** All 264 are TSE visits (TS001 83, TS002 76, TS003 64, TS004 41), all outcome "No order", all genuine, spread over every month. No DSR visit lacks a plan. What they are (joint visits, ad-hoc calls, supervision) is not in the data.
+| | Figure A: TSE visits with no plan | Figure B: genuine TSE visits, 1 to 9 Dec |
+|---|---|---|
+| Value | **264** | **264** |
+| Period | All time in the data (1 Sep to 10 Dec) | 1 to 9 Dec only |
+| What is counted | `VISIT_LOG` rows with no `plan_id` (all are TSE visits) | All genuine TSE visits |
+| Split | TS001 83, TS002 76, TS003 64, TS004 41 | 234 in plan + 30 not in plan |
+| Meaning | UNKNOWN | Known: a reconciliation (in plan + not in plan = genuine) |
 
-**Where it is used.** Card 4 (MJP adherence: in plan and not in plan). The screen shows the in-plan and not-in-plan counts side by side; they reconcile to genuine TSE visits (264 = 234 in plan + 30 not in plan for 1-9 Dec, as quoted in the audit).
+Do not read them as one number, and do not add or compare them. Only the 30 not-in-plan visits of Figure B belong to Figure A (they are its December part); the 234 in-plan visits are not in Figure A at all.
+
+**Assumption (Figure A).** The all-time count of TSE visits with no plan, **264**, is shown as a **neutral count** ("visits not in plan"), with **no "good" or "bad" wording**. Their meaning is **UNKNOWN**.
+
+**What is known about Figure A (audit).** All 264 are TSE visits (TS001 83, TS002 76, TS003 64, TS004 41), all outcome "No order", all genuine, spread over every month. No DSR visit lacks a plan. What they are (joint visits, ad-hoc calls, supervision) is not in the data.
+
+**Figure B is a separate figure.** For 1 to 9 Dec the genuine TSE visits are **264**, of which **234 are in plan** and **30 are not in plan**. It is a reconciliation check, not an assumption, and it has nothing to do with the all-time 264 beyond sharing the value.
+
+**Where it is used.** Card 4 (MJP adherence: in plan and not in plan). The screen shows the in-plan and not-in-plan counts side by side for the selected period (for 1 to 9 Dec: 234 and 30). Whenever the screen quotes the all-time no-plan count it must say "all time", so the two 264s are never confused.
 
 **How to change it later.** When the manager explains what these visits are, the label and the NOW WHAT wording for Card 4 can be updated. Until then no recommendation depends on them.
 
