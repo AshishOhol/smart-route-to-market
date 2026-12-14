@@ -10,6 +10,7 @@ from collections import Counter
 
 from engine import executive as ex
 from engine import signal_rules, tasks
+from engine._util import parse_date
 from engine.errors import BadInput
 
 WEIGHTS = {"impact": "TOP_ACTIONS_W_IMPACT", "severity": "TOP_ACTIONS_W_SEVERITY", "urgency": "TOP_ACTIONS_W_URGENCY",
@@ -389,3 +390,56 @@ def top_actions(viewer_code: str, as_of=None, limit=None) -> list:
     for c in ranked:
         c["chips_out"] = chips_of(c, big)
     return [finish(c, i, ids, due, env) for i, c in enumerate(ranked[:count], start=1)]
+
+
+# ---------------------------------------------------------------- D. tasks the viewer assigned (read-only version)
+TASK_STATUSES = ["Open", "Accepted", "Snoozed", "Escalated", "Done"]
+TASK_KEYS = ["task_id", "title", "assigned_to", "assigned_to_name", "due_at", "status", "latest_comment", "is_overdue"]
+
+
+def latest_comments(task_ids: list) -> dict:
+    """{task_id: {"text","author","author_name","at"}} of the latest comment per task.
+
+    Empty until the action tables exist (the audit's APP.ACTION_EVENT, planned for Tuesday): TASKS has no comment column and
+    nothing else stores comments. When the table exists this is the one place that reads it.
+    """
+    return {}
+
+
+def accepted_task_ids(task_ids: list) -> set:
+    """Ids of tasks the assignee has accepted: an Accepted event in the action tables (none exist yet, so always empty)."""
+    return set()
+
+
+def display_status(task: dict, accepted: set) -> str:
+    """The stored status, except that a stored Open task the assignee has accepted shows as Accepted (Snoozed, Escalated and
+    Done always win over Accepted)."""
+    return "Accepted" if task["status"] == "Open" and task["task_id"] in accepted else task["status"]
+
+
+def assigned_tasks(viewer_code: str, status=None, as_of=None) -> list:
+    """Tasks the viewer (GT or CH) assigned to someone in their V_SCOPE, ordered by due_at (block D, read-only version).
+
+    Built on engine.tasks.list_tasks(viewer, "assigned_by_me"). Keys: task_id, title, assigned_to, assigned_to_name, due_at,
+    status, latest_comment, is_overdue. `status` filters on the display status (Open | Accepted | Snoozed | Escalated | Done,
+    else BadInput). Until the action tables exist (Tuesday): latest_comment is always None and the status "Accepted" is never
+    shown (filtering by it returns []). `as_of` is validated (a bad date raises BadInput) and accepted for signature
+    compatibility only; it is ignored: is_overdue always equals the value list_tasks computes (the demo clock).
+    Errors: NotFound (unknown viewer), NotAllowed (not GT or CH), BadInput (status or as_of).
+    """
+    ex.viewer_row(viewer_code)
+    if status is not None and status not in TASK_STATUSES:
+        raise BadInput(f"status must be one of {', '.join(TASK_STATUSES)}")
+    if as_of is not None:
+        try:
+            parse_date(as_of)
+        except (ValueError, TypeError) as err:
+            raise BadInput("as_of must look like 'YYYY-MM-DD'") from err
+    below = {p["persona_code"] for p in ex.scope_people(viewer_code) if p["persona_code"] != viewer_code}
+    rows = [t for t in tasks.list_tasks(viewer_code, "assigned_by_me") if t["assigned_to"] in below]
+    ids = [t["task_id"] for t in rows]
+    comments, accepted = latest_comments(ids), accepted_task_ids(ids)
+    out = [{"task_id": t["task_id"], "title": t["title"], "assigned_to": t["assigned_to"],
+            "assigned_to_name": t["assigned_to_name"], "due_at": t["due_at"], "status": display_status(t, accepted),
+            "latest_comment": comments.get(t["task_id"]), "is_overdue": t["is_overdue"]} for t in rows]
+    return [r for r in out if status is None or r["status"] == status]
