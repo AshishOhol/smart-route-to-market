@@ -1,0 +1,94 @@
+# Working assumptions (decided by the team on 14 Dec, to be confirmed by the manager)
+
+Written for: the Smart RTM team (Veeru, Ashish) and the manager who will confirm them.
+
+These are the team's decisions for building the executive screen, taken on 14 Dec 2026. They answer open questions 4 to 9 of the audit in `docs/poc_assessment.md` (section 14, on the branch `veeru-panel-v2`). None of them is confirmed by the manager. Every item below has the status **working assumption, not confirmed**.
+
+Overlay rule that applies to all four: core history, the existing config rows and the existing views are not edited. New behaviour is added next to them (new config rows, new engine code that reads them).
+
+All data is synthetic. Figures quoted from the audit were read from `data/srtm.duckdb` on 14 Dec 2026.
+
+---
+
+## 1. Market day rule: the same for TSE and DSR
+
+**Assumption.** A person-day is a **market day** when the person was present and made **10 or more genuine visits**. TSE and DSR use the same number.
+
+**Where it is used.** The "not working" share, "people with 0 market days", "yesterday 10+ visits share", the present-not-market days, the market days lost, and "outlets with no TSE in market" on the executive screen. The screen's "Method and assumptions" text shows the rule in words.
+
+**How the setting is kept.** One setting per role in `CONFIG_THRESHOLD` (proposed names, new rows):
+
+| Name | Value |
+|---|---|
+| `MIN_VISITS_MARKET_DAY_DSR` | 10 |
+| `MIN_VISITS_MARKET_DAY_TSE` | 10 |
+
+The existing `MIN_VISITS_MARKET_DAY` and the view `V_TSE_DAY` are **not edited**. The new engine reads the two per-role settings.
+
+**How to change it later.** Change one value in `CONFIG_THRESHOLD`: for example set `MIN_VISITS_MARKET_DAY_TSE` to a different number if the manager wants a separate TSE rule. No code change.
+
+**Consequence, stated plainly.** With this rule TSEs count as not working on **30 to 39 % of days** (audit: Sep 32.1 %, Oct 30.3 %, Nov 37.5 %, Dec to date 39.3 %). The company target `TARGET_NOT_WORKING_PCT` is 15 %, so **the 15 % company target will be breached** while this rule stands. That is a result of the rule, not necessarily of poor field work. If the manager wants a TSE-specific rule or a separate TSE target, it is a config change (above).
+
+**Status.** Working assumption, not confirmed.
+
+---
+
+## 2. No next-month cost forecast
+
+**Assumption.** The forecast covers the **current month-end only**. There is **no next-month cost forecast**. **January is not added** to the calendar (`CALENDAR` ends on 31 Dec 2026 and stays as it is).
+
+**Where it is used.** Card 2 (field cost with no market work) shows the cost to date and the current month's projection; Card 5 (month-end forecast) shows baseline, target and intervention for December only.
+
+**How to change it later.** It needs two decisions together: the manager approves adding January working days (new rows through a new table or an approved calendar extension), and the team adds a next-month line to the forecast. Until both happen, the screen does not show a next-month figure.
+
+**Status.** Working assumption, not confirmed.
+
+---
+
+## 3. Rupee figures use DEMO values
+
+**Assumption.** The four rupee assumptions are filled with demo values so that rupee figures can be shown. They are new `CONFIG_THRESHOLD` rows, each with the comment **"DEMO VALUE, replace when the manager confirms"**:
+
+| Name | Demo value | Used for |
+|---|---|---|
+| `FIELD_COST_PER_PERSON_DAY` | 2500 | Field cost with no market work (present-not-market person-days x this value) |
+| `SALES_REALISATION_RATE` | 0.6 | Secondary sales at risk (potential of outlets with no TSE in market x this rate) |
+| `SALES_LOSS_WITHOUT_TSE` | 0.10 | Secondary sales at risk (share of sales lost when no TSE covers the patch) |
+| `INTERVENTION_RECOVERY_PCT` | 0.5 | Intervention line of the month-end forecast (share of the lost days' billing that is recovered) |
+
+**Labelling.** Every rupee figure built from these values shows the **ESTIMATE** label and a method note. **Counts and days stay facts** (for example 10 present-not-market person-days, 250 outlets) and carry no ESTIMATE label.
+
+**Where it is used.** Cards 2, 3 and 5, the impact figures, and the expected impact on the Top 5 actions.
+
+**How to change it later.** Replace the four values in `CONFIG_THRESHOLD` once the manager confirms them, and remove the "DEMO VALUE" comment. No code change.
+
+**Caution carried over from the audit.** The data shows no observed sales effect yet for TS004's patch (its billing did not fall while the TSE was out of the market), so "secondary sales at risk" is a risk estimate, never a loss.
+
+**Status.** Working assumption, not confirmed (demo values).
+
+---
+
+## 4. The 264 TSE visits with no plan: a neutral count
+
+**Assumption.** The 264 visits in `VISIT_LOG` with no `plan_id` are shown as a **neutral count** ("visits not in plan"), with **no "good" or "bad" wording**. Their meaning is **UNKNOWN**.
+
+**What is known (audit).** All 264 are TSE visits (TS001 83, TS002 76, TS003 64, TS004 41), all outcome "No order", all genuine, spread over every month. No DSR visit lacks a plan. What they are (joint visits, ad-hoc calls, supervision) is not in the data.
+
+**Where it is used.** Card 4 (MJP adherence: in plan and not in plan). The screen shows the in-plan and not-in-plan counts side by side; they reconcile to genuine TSE visits (264 = 234 in plan + 30 not in plan for 1-9 Dec, as quoted in the audit).
+
+**How to change it later.** When the manager explains what these visits are, the label and the NOW WHAT wording for Card 4 can be updated. Until then no recommendation depends on them.
+
+**Status.** Working assumption, not confirmed. Meaning UNKNOWN.
+
+---
+
+## Still open with the manager
+
+1. **Targets never change by month.** `TARGETS` holds 12,048,600 for every month, the TSE target equals the DSR total, and the billed-outlets target is 989 of 1,000 outlets (99 %). There is no cluster or region target row. Does the manager want realistic month-varying cluster targets added as **new** rows in a new table, or should we work with what exists?
+2. **The 15 % company target** (`TARGET_NOT_WORKING_PCT`). Under the working rule in section 1 it is breached by the TSE share alone. Does the manager keep 15 % for everyone, or set a separate TSE rule or target?
+3. **The forecast method.** The team uses run rate on completed working days x working days in the month, with the sensitivity of including the open day, and an intervention line from the recovery assumption. The manager has not confirmed this method, nor that the data of the first 7 days is a fair basis for the month.
+4. **Replacing the demo values** in section 3 with real ones (cost per person-day, realisation rate, share lost without a TSE, recovery share).
+5. **Confirming the field-people definition** (DSR + TSE), "yesterday" as the previous working day, and "secondary sales" as invoice lines (audit open question 6).
+6. **The ranking weights** for the Top 5 actions (audit section 9).
+7. **What the 264 no-plan TSE visits mean** (section 4).
+8. **Next-month forecast and January calendar**, if the manager later wants them (section 2).
