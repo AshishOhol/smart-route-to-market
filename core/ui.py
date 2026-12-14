@@ -611,14 +611,36 @@ def render_spans(text: str, spans: list) -> str:
     return "".join(out + [escape(text[pos:])])
 
 
-def render_answer(answer: str, sources: list, highlights: list) -> None:
-    """The answer with only its figures as coloured chips (numbered dot next to each), then the source panel."""
-    html = render_spans(answer or "", answer_marks(answer, sources, highlights)).replace("\n", "<br>")
+def render_answer(answer: str, sources: list, highlights: list, plain: bool = False) -> None:
+    """The answer with only its figures as coloured chips (numbered dot next to each), then the source panel.
+    plain=True (the floating chat): no chips, dots or legend, and ONE closed 'Sources' box that also holds how each
+    figure was calculated; a 'not verified' note stays beside the sentence it belongs to."""
+    if plain:
+        notes = [(h.get("text"), n, "not verified") for n, h in enumerate(highlights or []) if not_verified(h.get("cells"))]
+        html = mark_text(answer or "", notes, plain=True).replace("\n", "<br>")
+    else:
+        html = render_spans(answer or "", answer_marks(answer, sources, highlights)).replace("\n", "<br>")
     st.html(SOURCE_CSS + f'<div class="ai-text">{html}</div>')
     if any(s.get("reconciled") == "mismatch" for s in sources or []):
         st.caption("A figure in this answer did not match the check, so it is not highlighted or shown in the table.")
     refs = [{"index": n, "source_id": h.get("source_id"), "cells": h.get("cells")} for n, h in enumerate(highlights or [])]
-    render_source_panel(sources, refs, also=[s.get("id") for s in sources or []])
+    if not plain:
+        render_source_panel(sources, refs, also=[s.get("id") for s in sources or []])
+    elif sources:
+        with st.expander("Sources"):
+            for source in sources:
+                st.html(SOURCE_CSS + source_line_html(source))
+                if source.get("tier") != "guide" and source.get("rows"):
+                    st.html(SOURCE_CSS + used_table_html(source, cell_marks(refs, source.get("id")), tint=False))
+            explained = [s for s in sources if s.get("tier") != "guide"]
+            for source in explained:
+                figures = list(dict.fromkeys(c.get("col") for r in refs if r.get("source_id") == source.get("id")
+                                             for c in r.get("cells") or []))
+                st.html(SOURCE_CSS + f'<div class="how"><h4>How this was calculated</h4>{how_html(source, figures)}</div>')
+                if source.get("sql"):
+                    st.code(_trimmed(source["sql"]), language="sql")
+            if explained:
+                st.html(SOURCE_CSS + f'<div class="how">{labels_html()}</div>')
 
 
 # ---------------------------------------------------------------- dashboard: a source on every card, table and chart
@@ -793,7 +815,7 @@ def _assistant_body(user: dict) -> None:
             raise                                   # a missing library inside the panel is a real error, not "not connected yet"
         st.caption(ASSISTANT_PENDING)
         return
-    render_assistant_body(user, key_prefix="asst")
+    render_assistant_body(user, key_prefix="asst", chat_only=True)
 
 
 def assistant_button(user: dict) -> None:

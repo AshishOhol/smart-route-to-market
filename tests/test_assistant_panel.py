@@ -9,6 +9,7 @@ from streamlit.testing.v1 import AppTest
 
 from ai import llm
 from ai.intents import suggestions
+from core import ui
 from tests.test_ai_page import summary_lines
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -116,6 +117,97 @@ def test_an_empty_question_gives_a_clean_message(panel):
     at = panel("GT001", "GT")
     at.button(key="asst_ask").click().run()
     assert [e.value for e in at.error] == ["Type a question first"]
+
+
+# ---- chat_only=True: the floating panel -------------------------------------------------------------------------
+CHAT_SCRIPT = SCRIPT.replace("key_prefix=prefix)", "key_prefix=prefix, chat_only=True)")
+
+
+@pytest.fixture
+def chat(fresh_db, monkeypatch):
+    monkeypatch.setattr(llm, "complete", never)                     # fixed-rule questions need no model
+
+    def run(persona, role):
+        at = AppTest.from_string(CHAT_SCRIPT, default_timeout=60)
+        at.session_state["persona_code"], at.session_state["role"] = persona, role
+        at.session_state["prefixes"] = ["asst"]
+        return at.run()
+    return run
+
+
+def say(at, text):
+    at.chat_input(key="asst_chat_input").set_value(text).run()
+    assert not at.exception
+    return at
+
+
+def turns(at):
+    """(speaker, first text) of every chat message, top to bottom."""
+    return [(m.name, m.markdown[0].value if m.markdown else "") for m in at.chat_message]
+
+
+@pytest.mark.parametrize("persona,role", [("GT001", "GT"), ("CH001", "CH"), ("DS005", "DSR")])
+def test_chat_only_shows_no_summary_and_no_suggestion_chips(chat, persona, role):
+    at = chat(persona, role)
+    assert not at.exception and not at.error
+    assert len(at.chat_input) == 1 and not at.chat_message
+    assert not at.button and not at.text_input                      # no chips, no Generate / Refresh, no Ask box
+    assert not at.subheader and not at.info and not at.tabs and not bullets(at)
+
+
+def test_chat_only_ignores_a_saved_summary(panel, chat, monkeypatch):
+    monkeypatch.setattr(llm, "complete", team_llm)
+    page = panel("GT001", "GT")
+    page.button(key="asst_generate").click().run()
+    monkeypatch.setattr(llm, "complete", never)
+    at = chat("GT001", "GT")
+    assert not at.exception and not at.button and not at.subheader and not bullets(at)
+    assert not [e for e in at.expander if e.label == "Numbers used"]
+
+
+def test_chat_keeps_the_conversation_in_order_newest_at_the_bottom(chat):
+    first, second = suggestions("GT", 5)[:2]
+    at = say(chat("GT001", "GT"), first)
+    say(at, second)
+    assert [t for t in turns(at) if t[0] == "user"] == [("user", first), ("user", second)]
+    assert [name for name, _ in turns(at)] == ["user", "assistant", "user", "assistant"]
+    assert [t["question"] for t in at.session_state["asst_chat_GT001"]] == [first, second]
+    assert not at.button                                            # an answer brings no suggestion chips either
+    assert all(not e.proto.expanded for e in at.expander if e.label == "Sources")
+    at.run()                                                        # an unrelated rerun keeps it on screen
+    assert len(at.chat_message) == 4
+
+
+def test_the_same_question_twice_is_two_turns(chat):
+    question = suggestions("GT", 5)[0]
+    at = say(say(chat("GT001", "GT"), question), question)
+    assert len(at.chat_message) == 4
+
+
+def drawn(at):
+    """Everything drawn with st.html, as one string."""
+    return "".join(h.proto.body for h in at.get("html"))
+
+
+def test_chat_answers_are_plain_and_the_default_keeps_colours_and_the_legend(chat, panel):
+    question = suggestions("GT", 5)[0]
+    at = say(chat("GT001", "GT"), question)
+    assert ui.LEGEND not in drawn(at) and '<span class="fig"' not in drawn(at) and '<span class="dot"' not in drawn(at)
+    assert [e.label for e in at.expander] == ["Sources"] and not at.expander[0].proto.expanded
+    assert "How this was calculated" in "".join(h.proto.body for h in at.expander[0].get("html"))
+
+    page = panel("GT001", "GT")
+    next(b for b in page.button if b.label == question).click().run()
+    assert ui.LEGEND in drawn(page) and '<span class="fig"' in drawn(page) and '<span class="dot"' in drawn(page)
+    assert "How this was calculated" in [e.label for e in page.expander]
+
+
+def test_the_default_still_shows_summary_and_chips_and_no_chat(panel):
+    at = panel("GT001", "GT")
+    assert not at.chat_input and not at.chat_message
+    assert [s.value for s in at.subheader] == ["Executive summary", "Ask a question"]
+    assert [b.label for b in at.button if b.key.startswith("asst_sug_top_")] == suggestions("GT", 5)
+    assert len(at.text_input) == 1 and [b.label for b in at.button if b.key == "asst_ask"] == ["Ask"]
 
 
 # ---- pages/7_Admin.py: the job result is a plain if / else -----------------------------------------------------

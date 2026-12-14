@@ -11,6 +11,7 @@ from ai.intents import suggestions
 from core import ui
 from engine.errors import ContractError
 
+CHAT_HEIGHT = 340                            # the scrolling conversation; the input sits under it
 
 def numbers_table(numbers: dict) -> pd.DataFrame:
     """The input numbers per DSR as a table (shown under the summary)."""
@@ -82,12 +83,66 @@ def draw_answer(answer_key: str, fallback: list, p: str) -> None:
             st.code(res["sql"], language="sql")
 
 
-def render_assistant_body(user: dict, key_prefix: str = "asst") -> None:
+def reply_to(viewer: str, question: str) -> dict:
+    """ai_ask's result, or {"error": message} for a clean refusal."""
+    try:
+        with st.spinner("Thinking..."):
+            return ask.ai_ask(viewer, question)
+    except ContractError as err:
+        return {"error": str(err)}
+
+
+def draw_reply(res: dict) -> None:
+    """One chat answer: the same content as draw_answer, without suggested questions."""
+    if "error" in res:
+        st.error(res["error"])
+        return
+    if res.get("sources"):
+        ui.render_answer(res["answer"], res["sources"], res.get("highlights") or [], plain=True)
+        return
+    st.write(res["answer"])
+    if res["source"] or res["table"] or res["sql"]:
+        with st.expander("Sources"):
+            if res["source"]:
+                st.caption("Source: " + res["source"])
+            if res["table"]:
+                st.dataframe(pd.DataFrame(res["table"]), hide_index=True)
+            if res["sql"]:
+                st.code(res["sql"], language="sql")
+
+
+def render_chat(viewer: str, p: str) -> None:
+    """Question and answer only: the conversation (oldest first, kept in session state) with the input under it."""
+    turns = st.session_state.setdefault(f"{p}_chat_{viewer}", [])
+    history = st.container(height=CHAT_HEIGHT, border=False, autoscroll=True, key=f"{p}_history")
+    question = (st.chat_input("Ask a question", key=f"{p}_chat_input") or "").strip()
+    with history:
+        if not turns and not question:
+            st.caption("Ask about your team's numbers or about the rules.")
+        for turn in turns:
+            with st.chat_message("user"):
+                st.write(turn["question"])
+            with st.chat_message("assistant"):
+                draw_reply(turn["res"])
+        if question:
+            with st.chat_message("user"):
+                st.write(question)
+            with st.chat_message("assistant"):
+                res = reply_to(viewer, question)
+                draw_reply(res)
+            turns.append({"question": question, "res": res})
+
+
+def render_assistant_body(user: dict, key_prefix: str = "asst", chat_only: bool = False) -> None:
     """Draw the summary (leaders only), the question chips, the question box and the answer for `user`.
 
     `user` needs persona_code and role. Nothing is written until a button is clicked.
+    With chat_only=True only the conversation is drawn (no summary, no suggested questions), for every role.
     """
     viewer, role, p = user["persona_code"], user["role"], key_prefix
+    if chat_only:
+        render_chat(viewer, p)
+        return
     answer_key, question_key, run_key = f"{p}_answer_{viewer}", f"{p}_question", f"{p}_run"
     suggested = suggestions(role, 5)
     generate = saved = summary_slot = None
