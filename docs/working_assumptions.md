@@ -137,3 +137,11 @@ All eight settings already exist in `CONFIG_THRESHOLD`; no new rows. `engine/sig
 - `INVALID_PCT_ALERT` (0.05) and `INVALID_VISITS_ESCALATE` (2): a person fires on share when invalid visits are at least 5 % of their visits in the period, and on a day when they have at least 2 invalid visits that day. Data check, 1-9 Dec: DS008 38 of 133 and DS004 8 of 112 fire. `ANOMALY_RATE_7D` (0.1) is not used. Not confirmed.
 - Market day, two names: `engine/signal_rules.py` reads `MIN_VISITS_MARKET_DAY_DSR` and `MIN_VISITS_MARKET_DAY_TSE` when they exist in `CONFIG_THRESHOLD`; otherwise it falls back to `MIN_VISITS_MARKET_DAY` (10). The two role keys are planned for Tuesday; until then every role uses the plain key. Not confirmed.
 - Severity: one level, "breach", plus `breach_ratio` (measured value against the setting; 1.0 is exactly on it). A finer scale would need a new setting. Not confirmed.
+
+## Grouping signals by person, 14 Dec 2026 (approved by Ashish on 14 Dec 2026; not confirmed by the manager)
+- `engine/signal_rules.py: group_by_person` groups only person-level signals (`subject_type` "person") by person. Distributor, cluster and pooled-group signals (for example DB002 outside-app, CL001 run-rate, pooled TSE adherence) stay as separate alerts in the `other` list. Not confirmed.
+- A person's headline is the first of their signals in `HEADLINE_ORDER`: no-market-day streak, absent days, run-rate gap, outside-app rate, adherence floor, invalid-visit share, then invalid-visit day count (the last is placed after the share so that a person with only that signal is not orphaned). Not confirmed.
+- The person's other signals are kept as "also flagged" in the same order; same-code signals are sorted by period start. The Top 5 ranking later uses the full set, so every signal stays reachable (in a person's `all` list or in `other`). Not confirmed.
+- People are ordered by the headline's breach ratio, largest first, then person code. `HEADLINE_ORDER` is a rule in code, not a `CONFIG_THRESHOLD` setting. Not confirmed.
+- An unknown signal code or a missing subject code raises a ValueError. Not confirmed.
+- Outside-app is a distributor signal today; it would head a person only if a per-person version were produced. Not confirmed.

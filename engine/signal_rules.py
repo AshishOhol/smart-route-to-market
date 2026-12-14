@@ -15,6 +15,9 @@ from engine._util import config_value
 
 SETTING_NAMES = ["NO_MARKET_DAY_STREAK", "MIN_VISITS_MARKET_DAY", "ABSENT_DAYS_ALERT", "ADHERENCE_MIN", "RUNRATE_GAP",
                  "OUTSIDE_APP_RATE", "INVALID_PCT_ALERT", "INVALID_VISITS_ESCALATE"]
+# A rule, not a setting: the order in which one person's signals are ranked; the first is the headline (not confirmed).
+HEADLINE_ORDER = ["NO_MARKET_DAY_STREAK", "ABSENT_DAYS", "RUNRATE_GAP", "OUTSIDE_APP_RATE", "ADHERENCE_FLOOR",
+                  "INVALID_SHARE", "INVALID_DAY"]
 OPTIONAL_NAMES = ["MIN_VISITS_MARKET_DAY_DSR", "MIN_VISITS_MARKET_DAY_TSE"]      # used when present, else the plain key
 
 
@@ -177,3 +180,39 @@ def invalid_visits(visits: list, settings: dict, period: tuple) -> list:
             out.append(_signal("INVALID_DAY", "person", person, day, day, {"invalid_visits": n},
                                "INVALID_VISITS_ESCALATE", settings, n / settings["INVALID_VISITS_ESCALATE"]))
     return out
+
+
+def _check_signal(sig: dict) -> None:
+    """Raise ValueError for a signal with no subject_code or a signal_code that HEADLINE_ORDER does not know."""
+    if not sig.get("subject_code"):
+        raise ValueError(f"signal without a subject_code: {sig.get('signal_code')!r}")
+    if sig.get("signal_code") not in HEADLINE_ORDER:
+        raise ValueError(f"unknown signal_code {sig.get('signal_code')!r}; add it to HEADLINE_ORDER")
+
+
+def _ratio(sig: dict) -> float:
+    """breach_ratio for sorting; None (a value of 0 under a floor) counts as the largest."""
+    return float("inf") if sig["breach_ratio"] is None else sig["breach_ratio"]
+
+
+def group_by_person(signals: list) -> dict:
+    """Group person-level signals by person; distributor, cluster and pooled signals stay separate in 'other'.
+    Returns {"people": [{"person", "headline", "also_flagged", "all", "count"}], "other": [...]}. A person's signals are
+    ordered by HEADLINE_ORDER, then period_start, then breach_ratio (largest first); the first is the headline. People are
+    ordered by headline breach_ratio (largest first), then person code. Every input signal is in exactly one place and
+    none is copied or changed."""
+    for sig in signals:
+        _check_signal(sig)
+    mine = {}
+    other = [sig for sig in signals if sig["subject_type"] != "person"]
+    for sig in signals:
+        if sig["subject_type"] == "person":
+            mine.setdefault(sig["subject_code"], []).append(sig)
+    people = []
+    for person, sigs in mine.items():
+        ordered = sorted(sigs, key=lambda s: (HEADLINE_ORDER.index(s["signal_code"]), s["period_start"], -_ratio(s)))
+        people.append({"person": person, "headline": ordered[0], "also_flagged": ordered[1:], "all": ordered,
+                       "count": len(ordered)})
+    people.sort(key=lambda p: (-_ratio(p["headline"]), p["person"]))
+    return {"people": people, "other": other}
+

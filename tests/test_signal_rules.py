@@ -360,3 +360,132 @@ def test_every_signal_has_the_same_keys_and_a_single_breach_severity(con):
             "severity"}
     assert all(set(s) == keys and s["severity"] == "breach" and s["breach_ratio"] >= 1.0 for s in every)
     assert all(set(s["setting"]) == {"name", "value"} and s["setting"]["name"] in BASE for s in every)
+
+
+# ---------------------------------------------------------------- group_by_person
+def sig(code, subject, stype="person", start=date(2026, 12, 1), ratio=1.0):
+    """A hand-built signal dict with the keys the grouping reads."""
+    return {"signal_code": code, "subject_type": stype, "subject_code": subject, "period_start": start,
+            "period_end": start, "numbers": {}, "setting": {"name": "X", "value": 1}, "breach_ratio": ratio, "severity": "breach"}
+
+
+def test_headline_order_is_the_agreed_rule_with_invalid_day_last():
+    assert sr.HEADLINE_ORDER == ["NO_MARKET_DAY_STREAK", "ABSENT_DAYS", "RUNRATE_GAP", "OUTSIDE_APP_RATE", "ADHERENCE_FLOOR",
+                                 "INVALID_SHARE", "INVALID_DAY"]
+
+
+def test_no_signals_gives_empty_lists():
+    assert sr.group_by_person([]) == {"people": [], "other": []}
+
+
+def test_one_signal_is_the_headline_and_nothing_is_also_flagged():
+    only = sig("ABSENT_DAYS", "P1")
+    got = sr.group_by_person([only])["people"][0]
+    assert got["headline"] is only and got["also_flagged"] == [] and got["all"] == [only] and got["count"] == 1
+
+
+def test_a_person_with_every_code_gets_the_full_order_whatever_the_input_order():
+    import itertools
+    sigs = [sig(c, "P1") for c in sr.HEADLINE_ORDER]
+    for perm in itertools.islice(itertools.permutations(sigs), 0, 5040, 97):
+        got = sr.group_by_person(list(perm))["people"][0]
+        assert got["headline"]["signal_code"] == "NO_MARKET_DAY_STREAK"
+        assert [s["signal_code"] for s in got["all"]] == sr.HEADLINE_ORDER
+        assert [s["signal_code"] for s in got["also_flagged"]] == sr.HEADLINE_ORDER[1:]
+
+
+def test_same_code_signals_are_all_kept_sorted_by_period_start():
+    a, b = sig("INVALID_DAY", "P1", start=date(2026, 12, 3)), sig("INVALID_DAY", "P1", start=date(2026, 12, 2))
+    got = sr.group_by_person([a, b])["people"][0]
+    assert got["all"] == [b, a] and got["headline"] is b
+
+
+def test_a_person_with_only_invalid_day_is_not_orphaned():
+    got = sr.group_by_person([sig("INVALID_DAY", "P1")])
+    assert [p["person"] for p in got["people"]] == ["P1"] and got["other"] == []
+
+
+def test_non_person_signals_stay_in_other_even_with_a_person_like_code():
+    cluster = sig("RUNRATE_GAP", "P1", stype="cluster_code")
+    dist = sig("OUTSIDE_APP_RATE", "P1", stype="distributor_code")
+    pooled = sig("ADHERENCE_FLOOR", "TSE", stype="role")
+    got = sr.group_by_person([cluster, dist, sig("ABSENT_DAYS", "P1"), pooled])
+    assert got["other"] == [cluster, dist, pooled]
+    assert [p["person"] for p in got["people"]] == ["P1"] and got["people"][0]["all"][0]["signal_code"] == "ABSENT_DAYS"
+
+
+def test_people_are_ordered_by_headline_ratio_then_person_code():
+    got = sr.group_by_person([sig("ABSENT_DAYS", "B", ratio=1.5), sig("ABSENT_DAYS", "A", ratio=1.5),
+                              sig("ABSENT_DAYS", "C", ratio=3.0), sig("ADHERENCE_FLOOR", "D", ratio=None)])
+    assert [p["person"] for p in got["people"]] == ["D", "C", "A", "B"]          # None (0 under a floor) counts as the largest
+
+
+def test_every_signal_is_reachable_once_and_nothing_is_changed():
+    sigs = [sig("ABSENT_DAYS", "P1"), sig("RUNRATE_GAP", "P1"), sig("RUNRATE_GAP", "C1", stype="cluster_code"),
+            sig("INVALID_SHARE", "P2")]
+    before = [dict(s) for s in sigs]
+    got = sr.group_by_person(sigs)
+    reached = [s for p in got["people"] for s in p["all"]] + got["other"]
+    assert sorted(map(id, reached)) == sorted(map(id, sigs))
+    assert sigs == before
+
+
+def test_unknown_signal_code_and_missing_subject_raise_value_error():
+    with pytest.raises(ValueError, match="unknown signal_code 'NEW_RULE'"):
+        sr.group_by_person([sig("NEW_RULE", "P1")])
+    with pytest.raises(ValueError, match="subject_code"):
+        sr.group_by_person([sig("ABSENT_DAYS", "")])
+    with pytest.raises(ValueError, match="subject_code"):
+        sr.group_by_person([{**sig("ABSENT_DAYS", "P1"), "subject_code": None}])
+
+
+def every_signal(con) -> list:
+    """All six rules on the 1-9 Dec data, as the executive screen would collect them."""
+    st, dec = S(), [r for r in person_days(con) if r["date"] >= date(2026, 12, 1)]
+    return (sr.no_market_day_streak(person_days(con), st) + sr.absent_days(dec, st)
+            + sr.adherence_floor(tse_plan_rows(con), st, PERIOD) + sr.adherence_floor(tse_plan_rows(con), st, PERIOD, "role")
+            + sr.adherence_floor(dsr_plan_rows(con), st, PERIOD)
+            + sr.run_rate_gap(december_dsr_rows(con), st, PERIOD, 7, 22)
+            + sr.run_rate_gap(december_dsr_rows(con), st, PERIOD, 7, 22, "cluster_code")
+            + sr.outside_app_rate(invoice_rows(con, "2026-12-09"), st, PERIOD) + sr.invalid_visits(dsr_visit_rows(con), st, PERIOD))
+
+
+def test_data_ds004_headline_is_absent_days_then_run_rate_then_invalid_share(con):
+    p = {x["person"]: x for x in sr.group_by_person(every_signal(con))["people"]}["DS004"]
+    assert p["headline"]["signal_code"] == "ABSENT_DAYS" and p["headline"]["numbers"]["absent_days"] == 2
+    codes_ = [s["signal_code"] for s in p["all"]]
+    assert codes_[:3] == ["ABSENT_DAYS", "RUNRATE_GAP", "INVALID_SHARE"]
+    share = p["all"][2]["numbers"]
+    assert (share["invalid"], share["visits"]) == (8, 112)
+
+
+def test_data_ds008_headline_is_adherence_then_invalid_share(con):
+    p = {x["person"]: x for x in sr.group_by_person(every_signal(con))["people"]}["DS008"]
+    assert p["headline"]["signal_code"] == "ADHERENCE_FLOOR"
+    assert (p["headline"]["numbers"]["visited"], p["headline"]["numbers"]["planned"]) == (95, 166)
+    assert p["also_flagged"][0]["signal_code"] == "INVALID_SHARE"
+    assert (p["also_flagged"][0]["numbers"]["invalid"], p["also_flagged"][0]["numbers"]["visits"]) == (38, 133)
+
+
+def test_data_ts004_headline_is_the_streak_then_adherence(con):
+    p = {x["person"]: x for x in sr.group_by_person(every_signal(con))["people"]}["TS004"]
+    assert p["headline"]["signal_code"] == "NO_MARKET_DAY_STREAK" and p["headline"]["numbers"]["streak_days"] == 13
+    assert [s["signal_code"] for s in p["also_flagged"]] == ["ADHERENCE_FLOOR"]
+    assert (p["also_flagged"][0]["numbers"]["visited"], p["also_flagged"][0]["numbers"]["planned"]) == (15, 84)
+
+
+def test_data_db002_cl001_and_pooled_tse_stay_separate_alerts(con):
+    got = sr.group_by_person(every_signal(con))
+    people = {x["person"] for x in got["people"]}
+    other = {(s["signal_code"], s["subject_type"], s["subject_code"]) for s in got["other"]}
+    assert {"DB002", "CL001", "TSE"}.isdisjoint(people)
+    assert ("OUTSIDE_APP_RATE", "distributor_code", "DB002") in other
+    assert ("RUNRATE_GAP", "cluster_code", "CL001") in other
+    assert ("ADHERENCE_FLOOR", "role", "TSE") in other
+
+
+def test_data_every_signal_is_reached_exactly_once(con):
+    sigs = every_signal(con)
+    got = sr.group_by_person(sigs)
+    reached = [s for p in got["people"] for s in p["all"]] + got["other"]
+    assert len(reached) == len(sigs) and sorted(map(id, reached)) == sorted(map(id, sigs))

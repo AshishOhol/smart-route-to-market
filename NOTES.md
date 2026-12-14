@@ -543,3 +543,5 @@ Left (decisions needed, see kpi_calculations.md section 6):
 - **`tests/test_signal_rules.py` (new, 29 tests):** hand-built cases and changed settings for every rule, plus audit figures from the CSVs (TS004 streak 13, DS006 absent 3, TS004 15 of 84, DS008 95 of 166, CL001 89.2 %, DB002 12.8 % for 1-10 Dec and 10.4 % for 1-9 Dec, DS008 38 of 133).
 - **`docs/working_assumptions.md`:** section "Signal rules, 14 Dec 2026 (not confirmed)" appended.
 - **Run:** `pytest -q tests/test_signal_rules.py tests/test_audit_figures.py`. **Left:** feeders from the new tables, a CONTRACT signature (needs Ashish), the meaning of each setting (manager), whether DS004 should show two alerts.
+
+- **`group_by_person` (14 Dec 2026):** `engine/signal_rules.py` gets `HEADLINE_ORDER` and `group_by_person(signals) -> {"people": [{person, headline, also_flagged, all, count}], "other": [...]}`; 15 new tests in `tests/test_signal_rules.py` (hand-built order cases, DS004, DS008, TS004, DB002/CL001/pooled TSE staying separate, every signal reachable). Section appended to `docs/working_assumptions.md`. No CONTRACT change.
