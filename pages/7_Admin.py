@@ -36,7 +36,10 @@ def show_clock_and_jobs() -> None:
         st.rerun()
     res = st.session_state.get("admin_result")
     if res:
-        st.error(res["error"]) if "error" in res else st.success(res["title"] + " done")
+        if "error" in res:
+            st.error(res["error"])
+        else:
+            st.success(res["title"] + " done")
         if "data" in res:
             st.json(res["data"])
 

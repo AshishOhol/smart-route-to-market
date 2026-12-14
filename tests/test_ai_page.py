@@ -60,24 +60,24 @@ def test_leaders_above_asm_see_the_page_without_waiting_for_the_ai(page, monkeyp
     at = page(persona, role)
     assert not at.exception and not at.error
     assert [t.value for t in at.text_input] and not bullets(at)                  # the question box is there, no summary yet
-    assert [b.label for b in at.button if b.key == "ai_generate"] == ["Generate summary"]
-    assert len([b for b in at.button if b.key.startswith("sug_top_")]) == 5       # suggested questions per role
+    assert [b.label for b in at.button if b.key == "page_generate"] == ["Generate summary"]
+    assert len([b for b in at.button if b.key.startswith("page_sug_top_")]) == 5       # suggested questions per role
 
 
 def test_generate_button_writes_the_summary_then_it_is_saved(page, monkeypatch):
     at = page("GT001", "GT")
-    at.button(key="ai_generate").click().run()
+    at.button(key="page_generate").click().run()
     assert not at.exception and not at.error
     lines = bullets(at)
     assert len(lines) == 5 + 2 and lines[0].startswith("- Team score 81.5% of days at target")
     monkeypatch.setattr(llm, "complete", lambda p, s=None: (_ for _ in ()).throw(AssertionError("saved: no LLM call")))
     again = page("GT001", "GT")                                                   # a new session reads the saved summary
-    assert len(bullets(again)) == 7 and [b.label for b in again.button if b.key == "ai_generate"] == ["Refresh summary"]
+    assert len(bullets(again)) == 7 and [b.label for b in again.button if b.key == "page_generate"] == ["Refresh summary"]
 
 
 def test_a_suggested_question_is_asked_with_one_click(page):
     at = page("GT001", "GT")
-    first = next(b for b in at.button if b.key.startswith("sug_top_"))
+    first = next(b for b in at.button if b.key.startswith("page_sug_top_"))
     first.click().run()
     assert not at.exception and not at.error
     assert at.text_input[0].value == first.label
@@ -99,7 +99,7 @@ def test_fallback_summary_is_labelled_and_still_shows_the_numbers_table(page, mo
         raise AIError("AI quota reached, try again in a minute.")
     monkeypatch.setattr(llm, "complete", down)
     at = page("GT001", "GT")
-    at.button(key="ai_generate").click().run()
+    at.button(key="page_generate").click().run()
     assert not at.exception and not at.error
     assert [w.value for w in at.warning] == ["Auto-generated from data, AI summary unavailable."]
     assert len(bullets(at)) >= 3
@@ -109,14 +109,14 @@ def test_fallback_summary_is_labelled_and_still_shows_the_numbers_table(page, mo
 def test_refresh_leaves_one_summary_and_one_refresh_button(page):
     """Regression (duplicate summary after Refresh). AppTest checks the element tree only, not the browser."""
     at = page("GT001", "GT")
-    at.button(key="ai_generate").click().run()                         # first write
+    at.button(key="page_generate").click().run()                         # first write
     again = page("GT001", "GT")                                         # new session: saved summary shown
     assert [c.value for c in again.caption if c.value.startswith("Generated")][0].endswith("(saved)")
-    again.button(key="ai_generate").click().run()                       # Refresh
+    again.button(key="page_generate").click().run()                       # Refresh
     assert not again.exception and not again.error
     assert len(bullets(again)) == 7                                     # one summary: 5 facts + 2 actions
     assert len([c for c in again.caption if c.value.startswith("Generated")]) == 1
     assert not any(c.value.endswith("(saved)") for c in again.caption)  # shown text is the fresh one
-    assert [b.label for b in again.button if b.key == "ai_generate"] == ["Refresh summary"]
+    assert [b.label for b in again.button if b.key == "page_generate"] == ["Refresh summary"]
     assert len([b for b in again.button if "Refresh summary" in b.label]) == 1
     assert not [b for b in again.button if b.key == "ai_generate_again"]

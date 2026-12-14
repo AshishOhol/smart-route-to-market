@@ -319,6 +319,7 @@ def test_guides_are_short_and_say_where_they_come_from():
 def _corpus() -> str:
     parts = [p.read_text(encoding="utf-8") for p in (ROOT / "pages").glob("*.py")]
     parts += [(ROOT / "core" / name).read_text(encoding="utf-8") for name in ("ui.py", "auth.py")]
+    parts.append((ROOT / "ai" / "assistant_panel.py").read_text(encoding="utf-8"))      # the AI page's buttons live here now
     parts += [(ROOT / "engine" / name).read_text(encoding="utf-8") for name in ("visits.py", "checklist.py", "plans.py", "jobs.py")]
     return "\n".join(parts)
 
