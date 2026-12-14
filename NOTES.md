@@ -575,3 +575,8 @@ Built against docs/executive_signatures.md and CONTRACT.md section 3.12 (Ashish'
 ## Card status colour (Lane A, 14 Dec 2026)
 - `engine/executive.py`: every card of `cards()` has a last key `status` ("green", "amber", "red" or None), made by the same helper and numbers as the text (card 1 `not_working_breaches`, card 4 `weak`, card 5 `gap < 0`, card 3 outlet count; card 2 always None). Rules: CONTRACT.md 3.12 "Card `status`", docs/working_assumptions.md. The amber/red split on cards 3, 4 and 5 is our choice, to confirm with the manager.
 - Tests: `tests/test_executive.py` (status per card, text and status moving together, trend skipped with no previous month, None with no completed day). `docs/samples/cards_CH002.json` regenerated. The sheet's `cards(` JSON example and `core/` are unchanged.
+
+
+## Executive screen fixes (Lane A, 14 Dec 2026)
+- `engine/executive.py`: card 4 "the other TSE/TSEs" by count; card 5 next-step wording with no lost days and "Above target by" row label when the baseline is above target; card 3 with no patch has no parts and one detail row; "this week" removed from the card 1 follow-up line. `engine/actions.py`: patch action title "...A-class outlets first"; `invalid_day_is_recent` drops INVALID_DAY signals older than `ESCALATION_HOURS` / 24 whole days (as_of 10 Dec: Top 5 of CH001 has 3 actions, CH002 has 4, GT001 5). Due date rule unchanged. Rules: docs/working_assumptions.md; CONTRACT 3.12 detail rows now "1-8".
+- Not edited (Lane B): `tests/test_exec_blocks.py::test_every_viewer_gets_five_cards_with_four_to_eight_detail_rows` asserts 4 to 8 rows on the stand-in cards of `core/mock.py` (not engine output), so it still passes.

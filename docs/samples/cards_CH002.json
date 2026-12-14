@@ -83,7 +83,7 @@
     ],
     "why": "31.0% of person-days in Dec (1 Dec to 9 Dec) were not working, up 10.1 points on Nov (20.8%). CL002 is at 31.0%. 5 person-days were absent or leave and 8 were present but not in the market.",
     "so_what": "13 market days were lost. The share is above the 15% target; CL002 is above the 20% cluster limit; the rise of 10.1 points is above the 5-point limit.",
-    "now_what": "Start with TS004 (7 of the 8 present-not-market days) and DS006 (3 absent days): AS004 and TS003 to follow up this week.",
+    "now_what": "Start with TS004 (7 of the 8 present-not-market days) and DS006 (3 absent days): AS004 and TS003 to follow up.",
     "text_source": "template",
     "assumptions": [
       "MIN_VISITS_MARKET_DAY_DSR",
@@ -407,7 +407,7 @@
         "kind": "FACT"
       }
     ],
-    "why": "558 of 783 planned visits were made in plan (71.3%): DSR 75.6%, TSE 55.4%. TS004 made 15 of 84 (17.9%); the other TSEs 92.9%. Of 102 genuine TSE visits, 93 were in plan and 9 were not in plan.",
+    "why": "558 of 783 planned visits were made in plan (71.3%): DSR 75.6%, TSE 55.4%. TS004 made 15 of 84 (17.9%); the other TSE 92.9%. Of 102 genuine TSE visits, 93 were in plan and 9 were not in plan.",
     "so_what": "225 planned visits were not made (DSR 150, TSE 75). TSE adherence is 55.4%, under the 70% minimum.",
     "now_what": "Fix TS004's plan: 146 plan lines since 17 Nov, to 9 Dec, are office work. The 9 visits not in plan are shown as a count only.",
     "text_source": "template",
@@ -491,8 +491,8 @@
         "kind": "ESTIMATE"
       },
       {
-        "name": "Gap to target",
-        "value": -291265,
+        "name": "Above target by",
+        "value": 291265,
         "unit": "INR",
         "kind": "ESTIMATE"
       },

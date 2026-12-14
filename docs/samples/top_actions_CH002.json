@@ -2,7 +2,7 @@
   {
     "rank": 1,
     "action_id": "AC032636",
-    "title": "Cover TS004's 40 A-class outlets this week",
+    "title": "Cover TS004's 40 A-class outlets first",
     "problem": "250 outlets have no TSE in market; 40 are A-class.",
     "evidence": "250 outlets, potential 2,742,740 a month; A-class 40, potential 1,066,401; 16 of 250 reached",
     "action": "AS004, or a neighbouring TSE through the ASM, visits the 40 A-class outlets first.",
@@ -82,7 +82,7 @@
     "action_id": "AC218309",
     "title": "Fix DS008's plan and visits",
     "problem": "DS008 made 95 of 166 planned visits.",
-    "evidence": "95 of 166 planned visits made (57.2% against a 70% minimum); also flagged: 38 of 133 visits invalid (28.6% against a 5% limit); 8 invalid visits on 1 Dec (escalates at 2); 7 invalid visits on 2 Dec (escalates at 2); and 4 more",
+    "evidence": "95 of 166 planned visits made (57.2% against a 70% minimum); also flagged: 38 of 133 visits invalid (28.6% against a 5% limit); 2 invalid visits on 8 Dec (escalates at 2); 8 invalid visits on 9 Dec (escalates at 2)",
     "action": "AS004 reviews DS008's plan and the visit gaps and reports back.",
     "owner_code": "AS004",
     "owner_name": "Meena Krishnan",
@@ -142,41 +142,6 @@
       },
       {
         "text": "3 days in a row",
-        "kind": "FACT"
-      }
-    ],
-    "assignable": true
-  },
-  {
-    "rank": 5,
-    "action_id": "AC926178",
-    "title": "Check DS005's invalid visits on 4 Dec",
-    "problem": "DS005 had 2 invalid visits on 4 Dec.",
-    "evidence": "2 invalid visits on 4 Dec (escalates at 2)",
-    "action": "TS003 checks the visits with DS005 and coaches the visit rules.",
-    "owner_code": "TS003",
-    "owner_name": "Kiran Naik",
-    "priority": 5,
-    "due_date": "2026-12-14",
-    "expected_impact": {
-      "key": "invalid_visits",
-      "value": 2,
-      "unit": "visits",
-      "kind": "FACT",
-      "label": null,
-      "method": null,
-      "caption": "Invalid visits of DS005 on one day"
-    },
-    "kpi": "mjp_adherence",
-    "status": "Open",
-    "task_id": null,
-    "chips": [
-      {
-        "text": "2 invalid visits in one day",
-        "kind": "FACT"
-      },
-      {
-        "text": "escalates at 2",
         "kind": "FACT"
       }
     ],

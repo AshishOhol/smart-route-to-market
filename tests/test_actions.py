@@ -45,7 +45,7 @@ def test_rows_have_exactly_the_sheets_keys_in_order(gt):
 def test_the_default_limit_is_top_actions_n_and_limit_cuts_the_list(test_db):
     assert len(ac.top_actions("GT001", AS_OF)) == 5
     assert [r["rank"] for r in ac.top_actions("GT001", AS_OF, limit=2)] == [1, 2]
-    assert len(ac.top_actions("GT001", AS_OF, limit=50)) == 10               # every candidate of the day for the company
+    assert len(ac.top_actions("GT001", AS_OF, limit=50)) == 7                # the day's candidates for the company; was 10 before the INVALID_DAY recency rule dropped 3
 
 
 def test_a_table_value_changes_the_default_limit(fresh_db):
@@ -95,7 +95,9 @@ def test_a_person_with_several_signals_is_one_action_with_also_flagged(gt):
     ts4 = find(gt, "Meet TS004")
     assert "also flagged: 15 of 84 planned visits made" in ts4["evidence"]
     ds8 = find(gt, "DS008")
-    assert "also flagged: 38 of 133 visits invalid" in ds8["evidence"] and re.search(r"; and \d+ more", ds8["evidence"])
+    assert "also flagged: 38 of 133 visits invalid" in ds8["evidence"]
+    assert "invalid visits on 8 Dec" in ds8["evidence"] and "invalid visits on 9 Dec" in ds8["evidence"]
+    assert not re.search(r"invalid visits on [1-7] Dec", ds8["evidence"])             # older INVALID_DAY signals dropped by the recency rule
     assert sum("DS008" in r["title"] for r in gt) == 1
 
 
@@ -382,3 +384,57 @@ def test_the_ch002_sample_is_the_real_output_and_names_no_table_or_view(test_db)
     assert json.loads(raw) == json.loads(json.dumps(ac.top_actions("CH002", AS_OF)))      # regenerate the file if the figures change
     assert not re.search(r"\b(CORE|APP)\.|\bV_[A-Z_]+|(?i:HIERARCHY_MASTER|VISIT_LOG|JOURNEY_PLAN|ATTENDANCE_LOG|INVOICE_LINE|"
                          r"OUTLET_MASTER|CONFIG_THRESHOLD|\bSELECT\b)", raw)
+
+
+# ---------------------------------------------------------------- INVALID_DAY recency (ESCALATION_HOURS 48 = 2 whole calendar days)
+def invalid_day_titles(viewer, as_of):
+    return [r["title"] for r in ac.top_actions(viewer, as_of, limit=50) if "invalid visits on" in r["title"]]
+
+
+def test_invalid_day_is_kept_only_within_escalation_hours_of_as_of(test_db):
+    assert invalid_day_titles("GT001", "2026-12-10") == []                           # latest INVALID_DAY of the company: 7 Dec (3 days)
+    assert invalid_day_titles("CH002", "2026-12-10") == []                           # DS005 on 4 Dec
+    assert invalid_day_titles("CH001", "2026-12-10") == []                           # DS002 on 1 Dec, DS003 on 7 Dec
+    assert invalid_day_titles("CH001", "2026-12-14") == []
+
+
+def test_invalid_day_recency_boundary_is_two_days_and_period_end_is_a_date(test_db):
+    from datetime import date
+    sig = {"period_end": "2026-12-07"}
+    assert ac.invalid_day_is_recent(sig, date(2026, 12, 9)) and not ac.invalid_day_is_recent(sig, date(2026, 12, 10))
+    assert ac.invalid_day_is_recent({"period_end": date(2026, 12, 7)}, date(2026, 12, 7))
+
+
+def test_invalid_day_recency_reads_escalation_hours_from_the_table(fresh_db):
+    from datetime import date
+    sig = {"period_end": "2026-12-07"}
+    db.execute("DELETE FROM CORE.CONFIG_THRESHOLD WHERE param_name = 'ESCALATION_HOURS'")
+    db.execute("INSERT INTO CORE.CONFIG_THRESHOLD (param_name, value) VALUES ('ESCALATION_HOURS', '96')")
+    assert ac.invalid_day_is_recent(sig, date(2026, 12, 11)) and not ac.invalid_day_is_recent(sig, date(2026, 12, 12))
+    assert any("invalid visits on 7 Dec" in t for t in invalid_day_titles("CH001", "2026-12-10"))   # 3 days old, within 96 h
+
+
+def test_dropping_stale_invalid_day_leaves_fewer_than_five_for_ch001_and_ch002_not_padded(test_db):
+    assert [len(ac.top_actions(v, AS_OF)) for v in ("GT001", "CH001", "CH002")] == [5, 3, 4]
+
+
+def test_patch_action_title_has_no_this_week(test_db):
+    for as_of in (AS_OF, "2026-12-14"):
+        titles = [r["title"] for r in ac.top_actions("CH002", as_of, limit=50)]
+        assert "Cover TS004's 40 A-class outlets first" in titles and not any("this week" in t for t in titles)
+
+
+def test_due_date_rule_is_unchanged_as_of_plus_two_working_days(test_db):
+    assert {r["due_date"] for r in ac.top_actions("CH002", AS_OF)} == {"2026-12-14"}
+    assert {r["due_date"] for r in ac.top_actions("CH002", "2026-12-14")} == {"2026-12-16"}
+
+
+def test_the_run_rate_action_is_in_ch001s_top_five_on_10_dec(test_db):
+    assert ac.top_actions("CH001", AS_OF)[0]["title"] == "Recover the CL001 month-end gap"
+
+
+def test_also_flagged_counts_the_rest_as_and_n_more_when_nothing_is_dropped_for_age(fresh_db):
+    db.execute("DELETE FROM CORE.CONFIG_THRESHOLD WHERE param_name = 'ESCALATION_HOURS'")
+    db.execute("INSERT INTO CORE.CONFIG_THRESHOLD (param_name, value) VALUES ('ESCALATION_HOURS', '9999')")
+    ds8 = find(ac.top_actions("GT001", AS_OF, limit=20), "DS008")
+    assert "also flagged: 38 of 133 visits invalid" in ds8["evidence"] and re.search(r"; and \d+ more", ds8["evidence"])

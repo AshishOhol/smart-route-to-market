@@ -577,7 +577,7 @@ def not_working_texts(f, mon, per, clusters, top_pnm, top_abs, people) -> tuple:
     if not steps:
         return why, so_what, "No person stands out; no follow-up is suggested for this card."
     owners = join_and(list(dict.fromkeys(people[p]["reports_to"] for p in who)))
-    return why, so_what, f"Start with {join_and(steps)}: {owners} to follow up this week."
+    return why, so_what, f"Start with {join_and(steps)}: {owners} to follow up."
 
 
 # ---------------------------------------------------------------- card 2: field cost with no market work
@@ -656,6 +656,8 @@ def card_no_tse(viewer_code: str, ctx: dict, people: dict) -> tuple:
     detail += [row(f"Invoiced in the patch, {win}", rupees(invoiced), "INR"),
                row(f"Outlets billed in the patch, {win}", billed, "outlets"),
                row("Secondary sales at risk", risk, "INR", "ESTIMATE")]
+    if not patch["count"]:                                  # no TSE-less patch: no figures, one detail row (CONTRACT 3.12, card 3)
+        parts, detail = [], detail[:1]
     status = None if not per["completed"] else "green" if not patch["count"] else "amber"    # the text's own 0 / above 0 branch
     if not per["completed"]:
         texts = no_data_texts(per)
@@ -715,7 +717,7 @@ def card_adherence(viewer_code: str, ctx: dict, people: dict) -> tuple:
             others = [r for r in tse if r["persona_code"] != p and r["planned"]] if people[p]["role"] == "TSE" else []
             if others:
                 facts["others"] = {r["persona_code"]: r["visited"] / r["planned"] for r in others}
-                why += f"; the other TSEs {join_and([pct(r['visited'] / r['planned']) for r in others])}"
+                why += f"; the other TSE{'s' if len(others) > 1 else ''} {join_and([pct(r['visited'] / r['planned']) for r in others])}"
             why += "."
         why += f" Of {t_gen} genuine TSE visits, {t_gen - t_no_plan} were in plan and {t_no_plan} were not in plan."
         weak = [f"{role} adherence is {pct(v)}" for role, v in (("DSR", d_adh), ("TSE", t_adh)) if v is not None and v < low]
@@ -772,7 +774,8 @@ def card_forecast(viewer_code: str, ctx: dict, people: dict) -> tuple:
     detail = [row(f"Baseline month-end billing ({done} completed days)", run, "INR", "ESTIMATE"),
               row("Baseline counting the open day", base_open, "INR", "ESTIMATE"), row("Target", target, "INR"),
               row("Attainment of target", r4(attain), "share", "ESTIMATE"),
-              row("Gap to target", None if gap is None else rupees(gap), "INR", "ESTIMATE"),
+              row("Above target by" if gap is not None and gap < 0 else "Gap to target",
+                  None if gap is None else abs(rupees(gap)), "INR", "ESTIMATE"),
               row("Intervention: could reach about", inter, "INR", "ESTIMATE"),
               row(f"Invoiced, {span(per['start'], per['q_end'])}" if done else "Invoiced", rupees(invoiced), "INR"),
               row("Completed working days", done, "days")]
@@ -790,8 +793,12 @@ def card_forecast(viewer_code: str, ctx: dict, people: dict) -> tuple:
         if lost_days and daily:
             now_what = (f"If {pct_whole(recovery)} of the billing of the {lost_days} days lost in {join_and(tses)}'s patch is "
                         f"recovered, the month could reach about {est(inter)}.")
+        elif gap < 0:
+            now_what = (f"No TSE patch lost days, so nothing is added to the baseline of about {est(run)}, which is above "
+                        "the target. No step is needed for this card.")
         else:
-            now_what = f"No patch lost days, so the intervention line equals the baseline of about {est(run)}."
+            now_what = (f"No TSE patch lost days, so nothing is added to the baseline of about {est(run)}. The next step is to "
+                        f"close the gap to target of about {est(gap)} with billing in the days that remain.")
         texts = (why, so_what, now_what)
     return make_card("month_end_forecast", "Month-end forecast: baseline, target, intervention", run, "INR", "ESTIMATE", method,
                      parts, detail, texts, per, status=status), facts
