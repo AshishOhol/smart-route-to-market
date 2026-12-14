@@ -126,3 +126,14 @@ These cover open items 1, 3 and 4 of the signature sheet (`docs/executive_signat
 - Secondary sales at risk = potential x `SALES_REALISATION_RATE` x `SALES_LOSS_WITHOUT_TSE` (stand-in: 2,742,740 x 0.6 x 0.10 = about 164,564 a month). Not confirmed.
 - The "share of the month without cover" that the audit mentions is **not used**. Not confirmed.
 - It is an ESTIMATE, a risk and not a loss (the patch's billing has not fallen so far). Not confirmed.
+
+## Signal rules, 14 Dec 2026 (not confirmed)
+All eight settings already exist in `CONFIG_THRESHOLD`; no new rows. `engine/signal_rules.py` reads them and hard-codes none. These are working readings of what each setting means. Values are the existing ones.
+- `NO_MARKET_DAY_STREAK` (5): a person fires when the run of their latest Present days, each under the market-day minimum, is at least 5 working days. Absent and Leave days are skipped (neither counted nor breaking the run). Data check: TS004 has 13 (23 Nov to 9 Dec). Not confirmed.
+- `ABSENT_DAYS_ALERT` (2): a person fires when their Absent days in the window reach 2. Leave is not absence. Data check, 1-9 Dec: DS006 3 (7-9 Dec in a row) and DS004 2 fire. Not confirmed.
+- `ADHERENCE_MIN` (0.7): a person (or a group of people) fires when visits made / visits planned is under 0.70. DSR: genuine visits on Present days over planned lines; TSE: Visited lines over lines not Removed. Data check, 1-9 Dec: TS004 15 of 84 and DS008 95 of 166 fire; the pooled TSE figure 234 of 336 (69.6 %) is 0.4 points under. Not confirmed.
+- `RUNRATE_GAP` (0.1): fires when the run rate (invoiced / completed working days x working days in the month) is more than 10 % under the target, as a fraction of the target. Built from DSR-level rows. Data check, 1-9 Dec: CL001 89.2 % of target (gap 10.8 %) fires; CL002 and the company (96.4 %) do not. Not confirmed.
+- `OUTSIDE_APP_RATE` (0.05): fires when more than 5 % of a distributor's invoice value has source "Outside app". Data check: DB002 138,958.84 of 1,087,059.24 = 12.8 % for 1-10 Dec, and 99,651.32 of 960,384.00 = 10.4 % for 1-9 Dec; the other three distributors are under 2 %. Not confirmed.
+- `INVALID_PCT_ALERT` (0.05) and `INVALID_VISITS_ESCALATE` (2): a person fires on share when invalid visits are at least 5 % of their visits in the period, and on a day when they have at least 2 invalid visits that day. Data check, 1-9 Dec: DS008 38 of 133 and DS004 8 of 112 fire. `ANOMALY_RATE_7D` (0.1) is not used. Not confirmed.
+- Market day, two names: `engine/signal_rules.py` reads `MIN_VISITS_MARKET_DAY_DSR` and `MIN_VISITS_MARKET_DAY_TSE` when they exist in `CONFIG_THRESHOLD`; otherwise it falls back to `MIN_VISITS_MARKET_DAY` (10). The two role keys are planned for Tuesday; until then every role uses the plain key. Not confirmed.
+- Severity: one level, "breach", plus `breach_ratio` (measured value against the setting; 1.0 is exactly on it). A finer scale would need a new setting. Not confirmed.

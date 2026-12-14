@@ -537,3 +537,9 @@ Left (decisions needed, see kpi_calculations.md section 6):
 - `ai/summary.py` allows ASM but the AI page does not.
 - CONTRACT.md lines 272 and 608 disagree with the code on the AI views (3 / 18 vs 17).
 - `DATEDIFF('minute', ...)` in V_KPI_ESCALATIONS is not ANSI; untested on Snowflake.
+
+## Signal rules (Lane A, 14 Dec 2026, item 3)
+- **`engine/signal_rules.py` (new):** pure rules over DSR-level and person-level rows: `no_market_day_streak`, `absent_days`, `adherence_floor`, `run_rate_gap`, `outside_app_rate`, `invalid_visits`; `load_settings()` reads CONFIG_THRESHOLD through `config_value`, `market_day_min(settings, role)` uses `MIN_VISITS_MARKET_DAY_DSR/_TSE` when present, else `MIN_VISITS_MARKET_DAY`. A signal is `{signal_code, subject_type, subject_code, period_start, period_end, numbers, setting, breach_ratio, severity: "breach"}`. No new settings, no SQL, no CONTRACT change; nothing calls it yet.
+- **`tests/test_signal_rules.py` (new, 29 tests):** hand-built cases and changed settings for every rule, plus audit figures from the CSVs (TS004 streak 13, DS006 absent 3, TS004 15 of 84, DS008 95 of 166, CL001 89.2 %, DB002 12.8 % for 1-10 Dec and 10.4 % for 1-9 Dec, DS008 38 of 133).
+- **`docs/working_assumptions.md`:** section "Signal rules, 14 Dec 2026 (not confirmed)" appended.
+- **Run:** `pytest -q tests/test_signal_rules.py tests/test_audit_figures.py`. **Left:** feeders from the new tables, a CONTRACT signature (needs Ashish), the meaning of each setting (manager), whether DS004 should show two alerts.
