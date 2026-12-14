@@ -98,16 +98,17 @@ def draw_reply(res: dict) -> None:
         st.error(res["error"])
         return
     if res.get("sources"):
-        ui.render_answer(res["answer"], res["sources"], res.get("highlights") or [])
+        ui.render_answer(res["answer"], res["sources"], res.get("highlights") or [], plain=True)
         return
     st.write(res["answer"])
-    if res["source"]:
-        st.caption("Source: " + res["source"])
-    if res["table"]:
-        st.dataframe(pd.DataFrame(res["table"]), hide_index=True)
-    if res["sql"]:
-        with st.expander("Show SQL"):
-            st.code(res["sql"], language="sql")
+    if res["source"] or res["table"] or res["sql"]:
+        with st.expander("Sources"):
+            if res["source"]:
+                st.caption("Source: " + res["source"])
+            if res["table"]:
+                st.dataframe(pd.DataFrame(res["table"]), hide_index=True)
+            if res["sql"]:
+                st.code(res["sql"], language="sql")
 
 
 def render_chat(viewer: str, p: str) -> None:

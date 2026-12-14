@@ -9,6 +9,7 @@ from streamlit.testing.v1 import AppTest
 
 from ai import llm
 from ai.intents import suggestions
+from core import ui
 from tests.test_ai_page import summary_lines
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -181,6 +182,24 @@ def test_the_same_question_twice_is_two_turns(chat):
     question = suggestions("GT", 5)[0]
     at = say(say(chat("GT001", "GT"), question), question)
     assert len(at.chat_message) == 4
+
+
+def drawn(at):
+    """Everything drawn with st.html, as one string."""
+    return "".join(h.proto.body for h in at.get("html"))
+
+
+def test_chat_answers_are_plain_and_the_default_keeps_colours_and_the_legend(chat, panel):
+    question = suggestions("GT", 5)[0]
+    at = say(chat("GT001", "GT"), question)
+    assert ui.LEGEND not in drawn(at) and '<span class="fig"' not in drawn(at) and '<span class="dot"' not in drawn(at)
+    assert [e.label for e in at.expander] == ["Sources"] and not at.expander[0].proto.expanded
+    assert "How this was calculated" in "".join(h.proto.body for h in at.expander[0].get("html"))
+
+    page = panel("GT001", "GT")
+    next(b for b in page.button if b.label == question).click().run()
+    assert ui.LEGEND in drawn(page) and '<span class="fig"' in drawn(page) and '<span class="dot"' in drawn(page)
+    assert "How this was calculated" in [e.label for e in page.expander]
 
 
 def test_the_default_still_shows_summary_and_chips_and_no_chat(panel):
