@@ -191,7 +191,7 @@ def test_ai_page_gets_the_logged_in_persona(login_name):
     assert not app.exception and not app.error
     assert app.session_state["persona_code"] == login_name.upper()
     assert "The team is active." not in page_text(app)                         # A10: nothing is written on page load
-    app.button(key="ai_generate").click().run()
+    app.button(key="page_generate").click().run()
     assert not app.exception and not app.error
     assert "The team is active." in page_text(app)
 

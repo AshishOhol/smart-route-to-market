@@ -114,7 +114,7 @@ def test_charts_show_before_any_summary_is_written(page, persona):
 
 def test_charts_stay_under_an_ai_summary(page):
     at = page("GT001")
-    next(b for b in at.button if b.key == "ai_generate").click().run()
+    next(b for b in at.button if b.key == "page_generate").click().run()
     assert not at.exception and not at.error
     assert [m.value for m in at.markdown if m.value.startswith("- ")] or 'class="ai-text">•' in " ".join(
         h.proto.body for h in at.get("html"))                       # plain bullets, or bullets with their sources
@@ -124,7 +124,7 @@ def test_charts_stay_under_an_ai_summary(page):
 def test_charts_also_work_when_the_summary_is_the_fallback_template(page, monkeypatch):
     monkeypatch.setattr(llm, "complete", down)
     at = page("GT001")
-    next(b for b in at.button if b.key == "ai_generate").click().run()
+    next(b for b in at.button if b.key == "page_generate").click().run()
     assert not at.exception
     assert any("Auto-generated from data" in w.value for w in at.warning)
     assert charts_on(at) == expected_charts("GT001")

@@ -197,8 +197,8 @@ def page(fresh_db, monkeypatch):
         at.run()
         if answer is not None:
             monkeypatch.setattr(ai.ask, "ai_ask", lambda viewer, q: answer)
-            at.text_input(key="ai_question").input(question)
-            next(b for b in at.button if b.key == "ai_ask_button").click().run()
+            at.text_input(key="page_question").input(question)
+            next(b for b in at.button if b.key == "page_ask").click().run()
         return at
     return run
 
