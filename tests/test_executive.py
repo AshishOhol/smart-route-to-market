@@ -272,7 +272,7 @@ def test_no_completed_day_through_the_default_date_and_method_and_assumptions(fr
 
 # ================================================================ B. the five cards
 CARD_KEYS = ["id", "headline", "headline_value", "headline_unit", "change_pts", "kind", "label", "method", "parts", "detail",
-             "why", "so_what", "now_what", "text_source", "assumptions", "period_start", "period_end"]
+             "why", "so_what", "now_what", "text_source", "assumptions", "period_start", "period_end", "status"]
 CARD_IDS = ["not_working_share", "field_cost", "no_tse_outlets", "mjp_adherence", "month_end_forecast"]
 
 
@@ -532,3 +532,113 @@ def test_the_ch002_sample_is_the_real_output_and_names_no_table_or_view(test_db)
     assert json.loads(raw) == json.loads(json.dumps(ex.cards("CH002", AS_OF)))          # regenerate the file if the figures change
     assert not re.search(r"(?i)\b(CORE|APP)\.|\bV_[A-Z_]+|HIERARCHY_MASTER|VISIT_LOG|JOURNEY_PLAN|ATTENDANCE_LOG|INVOICE_LINE|"
                          r"OUTLET_MASTER|CONFIG_THRESHOLD|\bSELECT\b", raw)
+
+
+# ---------------------------------------------------------------- card status (green / amber / red / None), same rule as the text
+def card_of(viewer, cid, as_of=AS_OF):
+    return next(c for c in ex.cards(viewer, as_of) if c["id"] == cid)
+
+
+def set_config(**values):
+    for name, value in values.items():
+        db.execute("DELETE FROM CORE.CONFIG_THRESHOLD WHERE param_name = ?", [name])        # the CSV already holds these rows
+        db.execute("INSERT INTO CORE.CONFIG_THRESHOLD (param_name, value) VALUES (?, ?)", [name, str(value)])
+
+
+def statuses(viewer, as_of=AS_OF):
+    return [c["status"] for c in ex.cards(viewer, as_of)]
+
+
+def test_status_is_the_last_key_and_only_green_amber_red_or_none(test_db):
+    for viewer in ("GT001", "CH001", "CH002"):
+        for c in ex.cards(viewer, AS_OF):
+            assert list(c)[-1] == "status" and c["status"] in ("green", "amber", "red", None)
+
+
+def test_status_of_the_five_cards_for_gt001_and_ch002(test_db):
+    assert statuses("GT001") == ["red", None, "amber", "amber", "amber"]
+    assert statuses("CH002") == ["red", None, "amber", "amber", "green"]
+
+
+def test_status_for_ch001_follows_its_own_scope(test_db):
+    c = card_of("CH001", "not_working_share")
+    assert c["status"] == "green" and "within the 15% target" in c["so_what"] and "cluster limit" not in c["so_what"]
+    assert card_of("CH001", "no_tse_outlets")["status"] == "green"            # 0 outlets: the text says no action is needed
+
+
+def test_card_2_status_is_always_none(test_db):
+    assert all(card_of(v, "field_cost")["status"] is None for v in ("GT001", "CH001", "CH002"))
+
+
+def test_card_1_status_and_text_change_together_when_the_target_moves(fresh_db):
+    before = card_of("GT001", "not_working_share")
+    assert before["status"] == "red" and "above the 15% target" in before["so_what"]
+    set_config(TARGET_NOT_WORKING_PCT=0.30)
+    after = card_of("GT001", "not_working_share")
+    assert after["status"] == "amber" and "within the 30% target" in after["so_what"]       # CL002 and the rise still breach
+    assert "CL002 is above the 20% cluster limit" in after["so_what"] and "5-point limit" in after["so_what"]
+
+
+def test_card_1_goes_green_when_no_clause_is_breached(fresh_db):
+    set_config(TARGET_NOT_WORKING_PCT=0.30, CLUSTER_NOT_WORKING_MAX=0.40, NOT_WORKING_TREND_PTS=20)
+    c = card_of("GT001", "not_working_share")
+    assert c["status"] == "green" and "within the 30% target." in c["so_what"] and "limit" not in c["so_what"]
+
+
+def test_card_1_trend_alone_gives_amber_and_the_text_names_the_trend(fresh_db):
+    set_config(TARGET_NOT_WORKING_PCT=0.30, CLUSTER_NOT_WORKING_MAX=0.40)
+    c = card_of("GT001", "not_working_share")
+    assert c["status"] == "amber" and "rise of 7.2 points is above the 5-point limit" in c["so_what"]
+
+
+def test_card_1_cluster_alone_gives_amber_and_the_text_names_the_cluster(fresh_db):
+    set_config(TARGET_NOT_WORKING_PCT=0.30, NOT_WORKING_TREND_PTS=20)
+    c = card_of("GT001", "not_working_share")
+    assert c["status"] == "amber" and "CL002 is above the 20% cluster limit" in c["so_what"] and "-point limit" not in c["so_what"]
+
+
+def test_card_1_without_a_previous_month_skips_the_trend_as_the_text_does(test_db):
+    c = card_of("GT001", "not_working_share", "2026-09-10")          # data starts on 1 Sep: no August to compare with
+    assert c["change_pts"] is None and "point" not in c["so_what"]
+    assert c["status"] in ("red", "amber", "green")
+    assert (c["status"] == "red") == ("above the 15% target" in c["so_what"])
+
+
+def test_card_1_compares_the_unrounded_share_not_the_headline(fresh_db):
+    share = card_of("GT001", "not_working_share")["headline_value"]            # 0.2262 (4 places) of 19 / 84
+    set_config(TARGET_NOT_WORKING_PCT=share)                                    # 19/84 = 0.22619...: unrounded is below 0.2262
+    c = card_of("GT001", "not_working_share")
+    assert 19 / 84 < share and "within the 22.62% target" in c["so_what"] and c["status"] == "amber"
+
+
+def test_card_3_status_and_text_agree(test_db, fresh_db):
+    c = card_of("CH002", "no_tse_outlets")
+    assert c["status"] == "amber" and "Sales at risk" in c["so_what"]
+    zero = card_of("CH001", "no_tse_outlets")
+    assert zero["status"] == "green" and zero["so_what"] == "No sales are at risk from missing TSE cover."
+
+
+def test_card_4_status_follows_the_per_role_comparison_not_the_headline(fresh_db):
+    c = card_of("GT001", "mjp_adherence")
+    assert c["headline_value"] == 0.7923 and c["status"] == "amber"            # headline above 70%, TSE 69.6% under it
+    assert "TSE adherence is 69.6%" in c["so_what"] and "DSR adherence" not in c["so_what"]
+    set_config(ADHERENCE_MIN=0.5)
+    c = card_of("GT001", "mjp_adherence")
+    assert c["status"] == "green" and "at or above the 50% minimum" in c["so_what"]
+
+
+def test_card_4_is_red_when_both_roles_are_under_the_minimum(fresh_db):
+    set_config(ADHERENCE_MIN=0.9)
+    c = card_of("GT001", "mjp_adherence")
+    assert c["status"] == "red" and "DSR adherence is 81.8%" in c["so_what"] and "TSE adherence is 69.6%" in c["so_what"]
+
+
+def test_card_5_status_and_text_agree(fresh_db):
+    c = card_of("GT001", "month_end_forecast")
+    assert c["status"] == "amber" and "The gap to target is about" in c["so_what"]
+    ch = card_of("CH002", "month_end_forecast")
+    assert ch["status"] == "green" and "above the target by about" in ch["so_what"]
+
+
+def test_no_completed_day_gives_status_none_on_every_card(test_db):
+    assert statuses("GT001", NO_DAY) == [None] * 5

@@ -93,7 +93,8 @@
       "NOT_WORKING_TREND_PTS"
     ],
     "period_start": "2026-12-01",
-    "period_end": "2026-12-09"
+    "period_end": "2026-12-09",
+    "status": "red"
   },
   {
     "id": "field_cost",
@@ -178,7 +179,8 @@
       "MIN_VISITS_MARKET_DAY_TSE"
     ],
     "period_start": "2026-12-01",
-    "period_end": "2026-12-09"
+    "period_end": "2026-12-09",
+    "status": null
   },
   {
     "id": "no_tse_outlets",
@@ -287,7 +289,8 @@
       "SALES_LOSS_WITHOUT_TSE"
     ],
     "period_start": "2026-12-01",
-    "period_end": "2026-12-09"
+    "period_end": "2026-12-09",
+    "status": "amber"
   },
   {
     "id": "mjp_adherence",
@@ -412,7 +415,8 @@
       "ADHERENCE_MIN"
     ],
     "period_start": "2026-12-01",
-    "period_end": "2026-12-09"
+    "period_end": "2026-12-09",
+    "status": "amber"
   },
   {
     "id": "month_end_forecast",
@@ -519,6 +523,7 @@
       "INTERVENTION_RECOVERY_PCT"
     ],
     "period_start": "2026-12-01",
-    "period_end": "2026-12-09"
+    "period_end": "2026-12-09",
+    "status": "green"
   }
 ]

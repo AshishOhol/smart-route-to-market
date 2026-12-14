@@ -204,3 +204,13 @@ Fixed templates per rule code (docs/executive_signatures.md, section C), built o
 - Card 5 intervention adds, for each TSE with 0 market days, that TSE's days that were not market days x the patch's invoiced value per completed working day x `INTERVENTION_RECOVERY_PCT`. "Baseline counting the open day" uses the open day as an extra working day when it is one.
 - Percentages in texts are printed from the unrounded ratio (CL002 31.0%); the card fields round to 4 places.
 - When the month has no completed working day yet, counts are 0, ratios and forecasts are None and `top_actions` returns an empty list.
+
+
+### Card status colour (added 14 Dec 2026, not confirmed)
+Each card has an optional `status` ("green", "amber", "red" or none), made by the same comparison on the same unrounded numbers that writes its text. Rules are in section 3.12 of `CONTRACT.md` (Card `status`).
+- Card 1: red when the share is above `TARGET_NOT_WORKING_PCT` (0.15); amber when within target but a cluster is above `CLUSTER_NOT_WORKING_MAX` (0.20) or the rise is above `NOT_WORKING_TREND_PTS` (5); else green. No previous month: the trend test is skipped.
+- Card 2: no status (the text makes no comparison).
+- Card 3: green at 0 outlets with no TSE in market, amber above 0.
+- Card 4: per role against `ADHERENCE_MIN` (0.7): green none under, amber one, red both. It follows the per-role comparison, not the headline value against 70%; for GT001 the headline is 79.2% and the status is amber because the TSE figure is 69.6%.
+- Card 5: green when the baseline is above the target, amber otherwise.
+- **The amber/red split on cards 3, 4 and 5 is our choice, the text only makes a yes/no comparison; to confirm with the manager.**
