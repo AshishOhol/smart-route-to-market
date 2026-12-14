@@ -423,11 +423,29 @@ def test_the_screen_colours_the_cards_that_have_a_status(stand_in, monkeypatch, 
     assert [set(tone_of(b)) for b in card_blocks(at)] == [{"red"}, {"amber"}, {"green"}, set(), set()]
 
 
-@pytest.mark.parametrize("viewer", ["GT001", "CH002"])
-def test_the_real_cards_have_no_status_and_no_colour(fresh_db, viewer):
-    assert not [c for c in executive.cards(viewer) if "status" in c]
+# what engine.executive.cards() sends on the seed data, in the order of CARD_IDS
+REAL_STATUS = {"GT001": ["red", None, "amber", "amber", "amber"], "CH002": ["red", None, "amber", "amber", "green"]}
+
+
+@pytest.mark.parametrize("viewer", REAL_STATUS)
+def test_the_real_cards_send_these_statuses(fresh_db, viewer):
+    cards = executive.cards(viewer)
+    assert [c["id"] for c in cards] == CARD_IDS
+    assert [c["status"] for c in cards] == REAL_STATUS[viewer]
+
+
+@pytest.mark.parametrize("viewer", REAL_STATUS)
+def test_the_screen_colours_the_real_cards_by_their_status(fresh_db, viewer):
     blocks = card_blocks(screen(viewer))
-    assert len(blocks) == 5 and not [b for b in blocks if tone_of(b)]
+    cards = executive.cards(viewer)
+    assert len(blocks) == len(cards) == 5
+    for body, card, status in zip(blocks, cards, REAL_STATUS[viewer]):
+        parts = ["x-title", "x-value"] + (["x-change"] if card["change_pts"] is not None else [])
+        tone = f" x-st-{status}" if status else ""
+        assert all(f'class="{part}{tone}"' in body for part in parts), (card["id"], status)
+        assert tone_of(body) == ([status] * len(parts) if status else []), card["id"]
+        if status:
+            assert f".x-st-{status}{{color:{COLOURS[status]}}}" in body    # the rule travels with the card
 
 
 def test_the_three_blocks_on_the_stand_in(stand_in):
