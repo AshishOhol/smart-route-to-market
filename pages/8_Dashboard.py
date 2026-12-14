@@ -2,7 +2,7 @@
 import pandas as pd
 import streamlit as st
 
-from core import auth, charts, ui
+from core import auth, charts, exec_blocks, ui
 from engine import checklist, kpi, plans, tasks, team, visits
 from engine.errors import ContractError
 
@@ -609,6 +609,8 @@ def live_sections(me: str, role: str) -> None:
     try:
         if role in HERO:
             hero(me, role)
+        if role in exec_blocks.ROLES:
+            exec_blocks.draw(me)
         st.subheader("Today so far")
         today(me)
         st.subheader("This month")
