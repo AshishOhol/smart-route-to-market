@@ -5,9 +5,21 @@ import pandas as pd
 # Heat bands: green at or above score_target_pct (passed in), amber from 50% to below it, red below 50%.
 AMBER_FROM = 0.50
 BANDS = ["At target", "50% to target", "Below 50%", "Not working", "No figure"]
-FILL = ["#DDF0E4", "#FDF1DD", "#F6CFC9", "#E9EEF3", "#F5F8FA"]
-BAR = ["#1E7B47", "#B7700A", "#C0392B", "#6F7D93", "#6F7D93"]
-NAVY, BLUE = "#0C0F44", "#008CC9"
+# Design "Direction F": status green / amber / red, blue for neutral series, navy for target lines.
+FILL = ["#D9EFE2", "#FBEFC4", "#F5D4CF", "#E6EBF2", "#F1F5F9"]
+BAR = ["#1F7A4D", "#E0A100", "#C0392B", "#8A94A6", "#8A94A6"]
+NAVY, BLUE = "#0F2A6B", "#0069A8"
+GRID, MUTED, INK = "#E3E8F0", "#5B6577", "#0F1B3D"
+FONT = "Inter, Segoe UI, sans-serif"
+
+
+def styled(chart):
+    """The shared look: light grid, muted readable labels, no frame. Applied to the finished chart (same data and marks)."""
+    return (chart.configure_view(strokeWidth=0)
+            .configure_axis(gridColor=GRID, domainColor=GRID, tickColor=GRID, labelColor=MUTED, titleColor=MUTED,
+                            labelFont=FONT, titleFont=FONT, labelFontSize=12, titleFontSize=12, titleFontWeight="normal")
+            .configure_legend(labelColor=INK, labelFont=FONT, labelFontSize=12, symbolType="square")
+            .configure_text(color=INK, font=FONT, fontSize=12))
 
 
 def band(value, target: float) -> str:
@@ -29,7 +41,7 @@ def score_bars(rows: pd.DataFrame, target: float):
                                                        legend=alt.Legend(title=None, orient="bottom")))
     text = base.mark_text(align="left", dx=4).encode(x="score:Q", text="label:N")
     rule = alt.Chart(pd.DataFrame({"t": [target]})).mark_rule(strokeDash=[4, 3], color=NAVY).encode(x="t:Q")
-    return (bars + text + rule).properties(height=alt.Step(30))
+    return styled((bars + text + rule).properties(height=alt.Step(30)))
 
 
 def trend(rows: pd.DataFrame, target: float):
@@ -43,7 +55,7 @@ def trend(rows: pd.DataFrame, target: float):
     line = base.mark_line(point=True, color=BLUE)
     text = base.mark_text(dy=-11).encode(text=alt.Text("completion_pct:Q", format=".1%"))
     rule = alt.Chart(pd.DataFrame({"t": [target]})).mark_rule(strokeDash=[4, 3], color=NAVY).encode(y="t:Q")
-    return (line + text + rule).properties(height=230)
+    return styled((line + text + rule).properties(height=230))
 
 
 def heat_map(rows: pd.DataFrame, target: float):
@@ -62,7 +74,7 @@ def heat_map(rows: pd.DataFrame, target: float):
                         legend=alt.Legend(title=None, orient="bottom", labelColor=NAVY, labelFontSize=12,
                                           symbolType="square", symbolSize=260, symbolStrokeColor=NAVY,
                                           symbolStrokeWidth=1)))
-    return (cells + base.mark_text(color=NAVY).encode(text="cell:N")).properties(height=alt.Step(30))
+    return styled((cells + base.mark_text(color=INK).encode(text="cell:N")).properties(height=alt.Step(30)))
 
 
 def escalation_bars(rows: pd.DataFrame):
@@ -78,15 +90,15 @@ def escalation_bars(rows: pd.DataFrame):
     y = alt.Y("name:N", sort=order, title=None, axis=alt.Axis(labelLimit=220))
     bars = alt.Chart(data).mark_bar().encode(
         y=y, x=alt.X("count:Q", title="Escalations", axis=alt.Axis(tickMinStep=1)),
-        color=alt.Color("state:N", scale=alt.Scale(domain=list(kinds.values()), range=["#C0392B", "#146882"]),
+        color=alt.Color("state:N", scale=alt.Scale(domain=list(kinds.values()), range=["#C0392B", "#0069A8"]),
                         legend=alt.Legend(title=None, orient="bottom")))
     text = alt.Chart(totals).mark_text(align="left", dx=4).encode(y=y, x="total:Q", text="label:N")
-    return (bars + text).properties(height=alt.Step(30))
+    return styled((bars + text).properties(height=alt.Step(30)))
 
 
 # ---------------------------------------------------------------- AI page: key numbers under the summary
 ATTENDANCE_KINDS = {"present": "Present", "absent": "Absent", "leave": "Leave"}
-ATTENDANCE_COLOURS = ["#146882", "#C0392B", "#B7700A"]
+ATTENDANCE_COLOURS = ["#0069A8", "#C0392B", "#E0A100"]
 
 
 def _person_name(row: dict) -> str:
@@ -150,7 +162,7 @@ def attendance_bars(rows: pd.DataFrame):
         color=alt.Color("state:N", scale=alt.Scale(domain=list(ATTENDANCE_KINDS.values()), range=ATTENDANCE_COLOURS),
                         legend=alt.Legend(title=None, orient="bottom")))
     text = alt.Chart(ends).mark_text(align="left", dx=4).encode(y=y, x="total:Q", text="label:N")
-    return (bars + text).properties(height=alt.Step(30))
+    return styled((bars + text).properties(height=alt.Step(30)))
 
 
 def sales_bars(rows: pd.DataFrame):
@@ -162,4 +174,4 @@ def sales_bars(rows: pd.DataFrame):
                      axis=alt.Axis(format="%", values=[0, 0.25, 0.5, 0.75, 1])))
     text = alt.Chart(rows).mark_text(align="left", dx=4).encode(y=y, x="achievement:Q", text="label:N")
     rule = alt.Chart(pd.DataFrame({"t": [1.0]})).mark_rule(strokeDash=[4, 3], color=NAVY).encode(x="t:Q")
-    return (bars + text + rule).properties(height=alt.Step(30))
+    return styled((bars + text + rule).properties(height=alt.Step(30)))

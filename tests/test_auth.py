@@ -211,3 +211,47 @@ def test_admin_0730_job_builds_the_checklist():
     app.button(key="job_0730").click().run()
     assert not app.exception and app.success[0].value == "Run 07:30 job done"
     assert visits.my_day("DS005")["built"]
+
+
+# ---------------------------------------------------------------- the shell (design "Direction F"): top bar, tab row, assistant button
+def shell_html(app: AppTest) -> str:
+    return " ".join(h.proto.body for h in app.get("html"))
+
+
+@pytest.mark.parametrize("login_name", MENUS)
+def test_the_tab_row_lists_the_pages_of_the_role_and_the_sidebar_menu_is_gone(login_name):
+    app = log_in(login_name)
+    assert not app.exception
+    expected = [auth.PAGES[key][1] for key in MENUS[login_name]]
+    tabs = [link.proto.label for link in app.get("page_link")][:len(expected)]     # the tab row comes first; a page may add links
+    assert tabs == expected
+    assert "[data-testid=\"stSidebar\"]" in shell_html(app) and not app.sidebar.children
+
+
+def test_the_top_bar_names_the_app_the_demo_time_and_the_user():
+    html = shell_html(header_app("ts003"))
+    assert "Smart Route-to-Market" in html and "General Trade · Sales" in html and "DEMO DATA · 10 Dec 2026, 12:00 IST" in html
+    assert "Kiran Naik" in html and "TSE · TS003" in html and "KN" in html
+
+
+def test_the_assistant_button_is_on_every_role_and_says_so_until_the_panel_exists(monkeypatch):
+    from pathlib import Path
+    for login_name in ("gt001", "ds005"):
+        app = header_app(login_name)
+        assert not app.exception and "asst_fab" in shell_html(app) and "Smart RTM Assistant" in shell_html(app)
+    if not (ROOT / "ai" / "assistant_panel.py").exists():
+        calls = []
+        monkeypatch.setattr(ui.st, "caption", lambda text, **kw: calls.append(text))
+        ui._assistant_body({"persona_code": "GT001"})
+        assert calls == [ui.ASSISTANT_PENDING]
+
+
+def test_the_assistant_body_is_called_with_the_user_and_the_asst_key_prefix(monkeypatch):
+    import sys
+    import types
+    seen = []
+    stub = types.ModuleType("ai.assistant_panel")
+    stub.render_assistant_body = lambda user, key_prefix: seen.append((user["persona_code"], key_prefix))
+    monkeypatch.setitem(sys.modules, "ai.assistant_panel", stub)
+    ui._assistant_body({"persona_code": "GT001"})
+    assert seen == [("GT001", "asst")]

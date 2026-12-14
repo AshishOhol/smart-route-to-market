@@ -14,22 +14,36 @@ EMAIL_NOTES = {
     "Failed": ("error", "Message sent, but the email failed."),
 }
 
-# Dashboard colour tokens and card style. Status is always written as text too, never colour alone.
+# Dashboard colour tokens and card style (design "Direction F"). Status is always written as text too, never colour alone.
 DASHBOARD_CSS = """<style>
-:root{--surface:#FFFFFF;--sunk:#F5F8FA;--ink:#111A3A;--ink2:#43506A;--ink3:#6F7D93;--line:#D9E2EA;
---r:#C0392B;--r-s:#FBE9E7;--a:#B7700A;--a-s:#FDF1DD;--g:#1E7B47;--g-s:#E4F3EA;}
-.kpi{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:9px 11px;min-height:96px;
-font-family:"Segoe UI",system-ui,sans-serif;color:var(--ink)}
-.kpi-title{font-size:11.5px;color:var(--ink2)}
-.kpi-value{font-size:19px;font-weight:600;font-variant-numeric:tabular-nums}
-.kpi-sub{font-size:11px;color:var(--ink3)}
-.kpi-status{display:inline-block;font-size:11px;border-radius:12px;padding:1px 8px;margin-top:4px}
+:root{--surface:#FFFFFF;--sunk:#F1F5F9;--ink:#0F1B3D;--ink2:#43506A;--ink3:#5B6577;--line:#DDE3EC;
+--r:#C0392B;--r-s:#FBE9E7;--a:#8A6500;--a-s:#FCF3D0;--g:#1F7A4D;--g-s:#E4F3EA;--b:#0069A8;}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;min-height:96px;
+font-family:Inter,"Segoe UI",system-ui,sans-serif;color:var(--ink);box-sizing:border-box;overflow-wrap:anywhere}
+.kpi-head{display:flex;align-items:center;gap:7px}
+.kpi-dot{flex:none;width:9px;height:9px;border-radius:50%;background:var(--b)}
+.kpi-dot-g{background:#1F7A4D}.kpi-dot-a{background:#E0A100}.kpi-dot-r{background:#C0392B}.kpi-dot-w{background:#A9B3C4}
+.kpi-title{font:500 11px "IBM Plex Mono",ui-monospace,monospace;text-transform:uppercase;letter-spacing:.04em;color:var(--ink3)}
+.kpi-value{font-size:22px;font-weight:600;margin:4px 0 2px;font-variant-numeric:tabular-nums}
+.kpi-sub{font-size:12px;color:var(--ink3)}
+.kpi-status{display:inline-block;font-size:11px;border-radius:12px;padding:1px 8px;margin-top:5px}
 .kpi-g{color:var(--g);background:var(--g-s)}
 .kpi-a{color:var(--a);background:var(--a-s)}
 .kpi-r{color:var(--r);background:var(--r-s)}
 .kpi-wait{background:var(--sunk);border-style:dashed;color:var(--ink3)}
 .kpi-src{font-size:10px;color:var(--ink3);margin-top:4px;overflow-wrap:anywhere}
 .kpi-src code{font-size:10px;background:#F1F4F7;color:var(--ink);padding:0 2px;border-radius:3px}
+.hero{display:flex;flex-wrap:wrap;gap:18px;align-items:stretch;border-radius:12px;padding:20px 24px;margin:4px 0 8px;box-sizing:border-box;
+background:linear-gradient(100deg,#0F2A6B,#0069A8 55%,#0089CC);color:#fff;font-family:Inter,"Segoe UI",system-ui,sans-serif}
+.hero-main{flex:1 1 300px;min-width:0}
+.hero-label{font:600 11px "IBM Plex Mono",ui-monospace,monospace;text-transform:uppercase;letter-spacing:.08em;opacity:.88}
+.hero-value{font:700 56px/1.05 "Space Grotesk",Inter,system-ui,sans-serif;margin:6px 0 4px;font-variant-numeric:tabular-nums}
+.hero-sub{font-size:13px;opacity:.95}
+.hero-cards{display:flex;flex-wrap:wrap;gap:12px;flex:2 1 460px;min-width:0}
+.hero-card{flex:1 1 140px;min-width:0;box-sizing:border-box;background:rgba(255,255,255,.13);border:1px solid rgba(255,255,255,.28);
+border-radius:10px;padding:12px 14px}
+.hero-num{font:700 28px/1.1 "Space Grotesk",Inter,system-ui,sans-serif;margin:6px 0 2px;font-variant-numeric:tabular-nums}
+.hero-card .hero-sub{font-size:12px;overflow-wrap:anywhere}
 </style>"""
 
 
@@ -42,13 +56,25 @@ def kpi_card(title: str, value: str, sub: str = "", status: tuple | None = None,
     """One figure; status is (colour "g" | "a" | "r", label); source: the view(s) or table(s) behind it, as a source line."""
     chip = f'<div class="kpi-status kpi-{status[0]}">{escape(status[1])}</div>' if status else ""
     src = dash_source_html(source, note_key, short=True) if source and SHOW_SOURCE_LINES else ""
-    st.html(f'<div class="kpi"><div class="kpi-title">{escape(title)}</div>'
+    dot = f'<span class="kpi-dot kpi-dot-{status[0]}"></span>' if status else '<span class="kpi-dot"></span>'
+    st.html(f'<div class="kpi"><div class="kpi-head">{dot}<div class="kpi-title">{escape(title)}</div></div>'
             f'<div class="kpi-value">{escape(value)}</div><div class="kpi-sub">{escape(sub)}</div>{chip}{src}</div>')
+
+
+def hero_band(label: str, value: str, lines: list, cards: list) -> None:
+    """The dashboard hero: the big team score with its context lines, then small cards [(label, value, sub)]."""
+    small = "".join(f'<div class="hero-card"><div class="hero-label">{escape(c_label)}</div>'
+                    f'<div class="hero-num">{escape(c_value)}</div><div class="hero-sub">{escape(c_sub)}</div></div>'
+                    for c_label, c_value, c_sub in cards)
+    subs = "".join(f'<div class="hero-sub">{escape(x)}</div>' for x in lines)
+    st.html(f'<div class="hero"><div class="hero-main"><div class="hero-label">{escape(label)}</div>'
+            f'<div class="hero-value">{escape(value)}</div>{subs}</div><div class="hero-cards">{small}</div></div>')
 
 
 def waiting_card(title: str, why: str) -> None:
     """A box for a figure that has no data source yet; it never shows a number."""
-    st.html(f'<div class="kpi kpi-wait"><div class="kpi-title">{escape(title)}</div>'
+    st.html(f'<div class="kpi kpi-wait"><div class="kpi-head"><span class="kpi-dot kpi-dot-w"></span>'
+            f'<div class="kpi-title">{escape(title)}</div></div>'
             f'<div class="kpi-value">Waiting for data</div><div class="kpi-sub">{escape(why)}</div></div>')
 
 
@@ -208,7 +234,7 @@ SOURCE_CSS = """<style>
 .src-wrap{overflow-x:auto;max-width:100%}
 .src-tab{border-collapse:collapse;font-size:11.5px;font-family:"Segoe UI",system-ui,sans-serif;color:#111A3A;margin:2px 0 8px}
 .src-tab th,.src-tab td{border:1px solid #D9E2EA;padding:2px 7px;text-align:left;font-variant-numeric:tabular-nums;white-space:nowrap}
-.src-tab th{background:#F5F8FA;font-weight:600}.src-tab th.used{background:#EAF1F7}.src-tab tr.used td{background:#F7FAFC}
+.src-tab th{background:#F1F5F9;font:600 11px "IBM Plex Mono",ui-monospace,monospace;text-transform:uppercase}.src-tab th.used{background:#EAF1F7}.src-tab tr.used td{background:#F7FAFC}
 .dot{display:inline-block;min-width:15px;height:15px;border-radius:8px;color:#fff;font-size:10px;line-height:15px;
 text-align:center;font-weight:600;margin:0 2px 0 1px;font-family:"Segoe UI",system-ui,sans-serif;vertical-align:1px}
 .fig{border-radius:4px;padding:0 3px;font-weight:600}
@@ -679,18 +705,117 @@ def nudge_dialog(persona_code: str, recipient: str | None = None) -> None:
                      prefill=True)
 
 
-def header(user: dict) -> None:
-    """Show name, role, demo time, nudge button, bell and logout."""
-    info, nudge, notes, out = st.columns([6, 2, 2, 2], vertical_alignment="center")
-    with info:
-        st.markdown(f"**{user['name']}** · {user['role']} · {user['persona_code']}")
-        st.caption(f"Demo time: {clock.now_dt():%d %b %Y, %H:%M} IST")
+SHELL_CSS = """<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&family=IBM+Plex+Mono:wght@500;600&display=swap');
+.stApp{background:#F1F5F9;color:#0F1B3D;font-family:Inter,"Segoe UI",system-ui,sans-serif}
+[data-testid="stHeader"],[data-testid="stSidebar"],[data-testid="stSidebarCollapsedControl"]{display:none}
+.stMainBlockContainer{padding:0 2rem 6rem;max-width:none}
+.st-key-shell{background:#0F2A6B;margin:0 -2rem .5rem;padding:0 2rem;width:calc(100% + 4rem) !important;max-width:none !important;box-sizing:border-box}
+.st-key-topbar{padding:10px 0}
+.st-key-topbar button{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.4);border-radius:8px;min-height:36px;padding:0 14px}
+.st-key-topbar button:hover{background:rgba(255,255,255,.12);border-color:#fff;color:#fff}
+.st-key-topbar button p{color:#fff;font-size:13px}
+.st-key-tabbar{border-top:1px solid rgba(255,255,255,.14)}
+.st-key-tabbar a{text-decoration:none;padding:9px 2px 6px;border-bottom:3px solid transparent;border-radius:0;white-space:nowrap;background:transparent}
+.st-key-tabbar a,.st-key-tabbar a p{color:#C9D6F2 !important;font-size:14px}
+.st-key-tabbar a:hover,.st-key-tabbar a:hover p,.st-key-tab_on a,.st-key-tab_on a p{color:#fff !important}
+.st-key-tab_on a{font-weight:600;border-bottom-color:#38BDF8}
+.rtm-brand{display:flex;align-items:center;gap:12px;min-width:0}
+.rtm-logo{flex:none;background:#fff;color:#0F2A6B;font:700 14px "Space Grotesk",Inter,sans-serif;border-radius:8px;padding:7px 9px}
+.rtm-b1{color:#fff;font-weight:600;font-size:15px;line-height:1.2}
+.rtm-b2{color:#9FB4E6;font-size:12px}
+.rtm-tag{margin-left:8px;color:#fff;background:rgba(56,189,248,.18);border:1px solid rgba(56,189,248,.55);border-radius:12px;
+padding:2px 10px;font:600 11px "IBM Plex Mono",ui-monospace,monospace;letter-spacing:.04em;white-space:nowrap}
+.rtm-user{display:flex;align-items:center;gap:9px;justify-content:flex-end;min-width:0}
+.rtm-avatar{flex:none;width:34px;height:34px;border-radius:50%;background:#0089CC;color:#fff;font:600 13px Inter,sans-serif;
+display:flex;align-items:center;justify-content:center}
+.rtm-name{color:#fff;font-size:13px;font-weight:600;line-height:1.2}
+.rtm-role{color:#9FB4E6;font:500 11px "IBM Plex Mono",ui-monospace,monospace}
+.st-key-asst_fab{position:fixed;right:24px;bottom:24px;z-index:1000;width:auto}
+.st-key-asst_fab button{width:64px;height:64px;min-height:64px;padding:0;border:0;border-radius:50%;color:#fff;
+background:linear-gradient(135deg,#0F2A6B,#0089CC);box-shadow:0 6px 18px rgba(15,42,107,.38)}
+.st-key-asst_fab button:hover{filter:brightness(1.12);color:#fff}
+.st-key-asst_fab button div[aria-hidden="true"]{display:none}
+.st-key-asst_fab button span{font-size:30px;color:#fff}
+.asst-head{background:linear-gradient(100deg,#0F2A6B,#0089CC);color:#fff;border-radius:8px;padding:10px 14px;margin-bottom:6px;
+font:600 15px Inter,sans-serif}
+</style>"""
+ASSISTANT_PENDING = "Assistant is being connected"
+PANEL_WIDTH, PANEL_HEIGHT = 342, 451           # inside the popover padding and the header: about 390 x 560 in all
+
+
+def _initials(name: str) -> str:
+    """'Priya Nair' -> 'PN'."""
+    return "".join(w[0] for w in name.split()[:2]).upper() or "?"
+
+
+def _brand_html() -> str:
+    return ('<div class="rtm-brand"><div class="rtm-logo">RTM</div><div><div class="rtm-b1">Smart Route-to-Market</div>'
+            '<div class="rtm-b2">General Trade · Sales</div></div>'
+            f'<span class="rtm-tag">DEMO DATA · {clock.now_dt():%d %b %Y, %H:%M} IST</span></div>')
+
+
+def _user_html(user: dict) -> str:
+    return (f'<div class="rtm-user"><div class="rtm-avatar">{escape(_initials(user["name"]))}</div><div>'
+            f'<div class="rtm-name">{escape(user["name"])}</div>'
+            f'<div class="rtm-role">{escape(user["role"])} · {escape(user["persona_code"])}</div></div></div>')
+
+
+def top_bar(user: dict) -> None:
+    """Logo, title, demo tag, Nudge, bell with the unread count, who is logged in and Log out."""
+    brand, nudge, notes, who, out = st.columns([6, 1.1, 1, 2.6, 1.1], vertical_alignment="center")
+    brand.html(_brand_html())
     with nudge:
         if auth.people_below(user["persona_code"]) and st.button("Nudge"):
             nudge_dialog(user["persona_code"])
     with notes:
         bell(user["persona_code"])
+    who.html(_user_html(user))
     with out:
         if st.button("Log out"):
             auth.logout()
-    st.divider()
+
+
+def tab_bar(pages: list, current) -> None:
+    """One link per page the role may open (the same list as the menu); the current one is underlined."""
+    columns = st.columns([1] * len(pages) + [max(1, 12 - len(pages))])
+    for column, page in zip(columns, pages):
+        with column, st.container(key="tab_on" if current is not None and page.title == current.title else f"tab_{page.title}"):
+            st.page_link(page, label=page.title)
+
+
+def _assistant_body(user: dict) -> None:
+    """The assistant (ai/assistant_panel.py); a grey line until that file exists."""
+    try:
+        from ai.assistant_panel import render_assistant_body
+    except ModuleNotFoundError as err:
+        if err.name not in ("ai", "ai.assistant_panel"):
+            raise                                   # a missing library inside the panel is a real error, not "not connected yet"
+        st.caption(ASSISTANT_PENDING)
+        return
+    render_assistant_body(user, key_prefix="asst")
+
+
+def assistant_button(user: dict) -> None:
+    """A round button fixed at the bottom-right; it opens a popover panel (st.popover keeps it open while widgets inside
+    rerun the app). The body is drawn only while the panel is open. CSS needs only the st-key-asst_fab class."""
+    with st.container(key="asst_fab"):
+        panel = st.popover("​", icon=":material/auto_awesome:", help="Smart RTM Assistant", key="asst_pop",
+                           on_change="rerun")
+        with panel:
+            st.html('<div class="asst-head">Smart RTM Assistant</div>')
+            if panel.open:
+                with st.container(key="asst_body", width=PANEL_WIDTH, height=PANEL_HEIGHT):
+                    _assistant_body(user)
+
+
+def header(user: dict, pages: list | None = None, current=None) -> None:
+    """The shell on every page: top bar, tab row (when `pages` is given), and the floating assistant button."""
+    st.html(SHELL_CSS)
+    with st.container(key="shell", gap=None):
+        with st.container(key="topbar"):
+            top_bar(user)
+        if pages:
+            with st.container(key="tabbar"):
+                tab_bar(pages, current)
+    assistant_button(user)
