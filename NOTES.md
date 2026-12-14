@@ -575,3 +575,19 @@ Built against docs/executive_signatures.md and CONTRACT.md section 3.12 (Ashish'
 ## Card status colour (Lane A, 14 Dec 2026)
 - `engine/executive.py`: every card of `cards()` has a last key `status` ("green", "amber", "red" or None), made by the same helper and numbers as the text (card 1 `not_working_breaches`, card 4 `weak`, card 5 `gap < 0`, card 3 outlet count; card 2 always None). Rules: CONTRACT.md 3.12 "Card `status`", docs/working_assumptions.md. The amber/red split on cards 3, 4 and 5 is our choice, to confirm with the manager.
 - Tests: `tests/test_executive.py` (status per card, text and status moving together, trend skipped with no previous month, None with no completed day). `docs/samples/cards_CH002.json` regenerated. The sheet's `cards(` JSON example and `core/` are unchanged.
+
+## Executive screen blocks, card colours and login page (Lane B, 14 Dec 2026)
+- **Head of GT and Cluster Head dashboard** (`core/exec_blocks.py`, `pages/8_Dashboard.py`), top to bottom: score banner, six impact figures (`impact_figures`), the five root cause cards, Top 5 next best actions, "Tasks you assigned" (`assigned_tasks`; "No tasks assigned yet." when empty), the earlier dashboard sections, then the closed expander "Method and assumptions" (`method_and_assumptions`). Cluster Heads see their own cluster. Cards, impact figures and actions are cached for 5 minutes; tasks are read on every draw.
+- **Card status colour:** the card's `status` colours its title, big value and change line: green #1F7A4D, amber #8A6500 (the darker amber, readable as text), red #C0392B. None, missing or unknown keeps the earlier colours. The screen never works a status out itself.
+- **Login page** (`core/auth.py`): full-window split, navy brand panel (46%) and white form; the panels stack below 800 px. Login logic, fields and error message are unchanged.
+- **Tests (14 Dec, one worker):** `tests/test_exec_blocks.py` 68 passed; `tests/test_auth.py` 44 passed; the three persona tests (gt001, ch001, ch002) of `tests/test_dashboard.py` passed when run alone (they timed out at 60 s in a three-worker run on a busy machine). The whole suite was not run after these changes.
+
+**How to run / test**
+- `.venv/Scripts/python.exe -m streamlit run app.py --server.address localhost`, then log in as gt001 or ch002 (demo password).
+- `.venv/Scripts/python.exe -m pytest tests/test_exec_blocks.py tests/test_auth.py -q`
+
+**What is left**
+- `engine.actions` has no `assign_action`, `comment_action`, `action_comments` or `mark_action_done` yet: `REAL_WRITES = False`, so Assign, Done and Comment are saved on screen only and an assigned action does not appear under "Tasks you assigned".
+- The impact figure titles are written in `core/exec_blocks.py` (`IMPACT_TITLES`) because the function returns none.
+- The seed database holds no tasks, so no screen test lists a real task (the listing tests use `core/mock.py`).
+- The card colours have been checked by style class in tests, not looked at in a browser.

@@ -20,7 +20,7 @@ TOP = 5
 CACHE_SECONDS = 300            # the cards cover completed days only; the key also holds the demo time
 SCREEN_ONLY_NOTE = "Saved on this screen only until the action tables are added"
 NO_TASKS = "No tasks assigned yet."
-STATUSES = ("green", "amber", "red")       # optional card["status"]; engine.executive.cards() does not send it yet
+STATUSES = ("green", "amber", "red")       # card["status"] from engine.executive.cards(); None = no colour
 IMPACT_TITLES = {"field_cost_no_market_work": "Field cost, no market work", "field_cost_forecast": "Field cost, month-end",
                  "market_days_lost": "Market days lost", "outlet_visits_not_made": "Outlet visits not made",
                  "outlets_no_tse_in_market": "Outlets with no TSE in market",
