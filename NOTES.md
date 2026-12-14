@@ -545,3 +545,21 @@ Left (decisions needed, see kpi_calculations.md section 6):
 - **Run:** `pytest -q tests/test_signal_rules.py tests/test_audit_figures.py`. **Left:** feeders from the new tables, a CONTRACT signature (needs Ashish), the meaning of each setting (manager), whether DS004 should show two alerts.
 
 - **`group_by_person` (14 Dec 2026):** `engine/signal_rules.py` gets `HEADLINE_ORDER` and `group_by_person(signals) -> {"people": [{person, headline, also_flagged, all, count}], "other": [...]}`; 15 new tests in `tests/test_signal_rules.py` (hand-built order cases, DS004, DS008, TS004, DB002/CL001/pooled TSE staying separate, every signal reachable). Section appended to `docs/working_assumptions.md`. No CONTRACT change.
+
+## Executive screen: engine/executive.py and engine/actions.py (Lane A, 14 Dec 2026)
+Built against docs/executive_signatures.md and CONTRACT.md section 3.12 (Ashish's screen for the Head of GT and Cluster Heads). All figures come from person-day, plan-line and invoice rows read through V_SCOPE; text is fixed templates (no model); nothing is written to a table.
+
+**What was built**
+- `engine/executive.py`: one `FALLBACKS` dict read through `config_value(name, default)` (a table row wins); the feeders (person-day, plan, DSR sales, invoice-by-source, outlet rows); `impact_figures` (block A, six rows); `cards` (block B, five cards with parts, detail, templates and the number-guard input via `card_facts` and `guard_input`); `method_and_assumptions` (block E). When the month has no completed working day the functions return counts 0 and ratios / forecasts None (no error).
+- `engine/actions.py`: `top_actions(viewer_code, as_of=None, limit=None)` (block C): candidates from the six signal rules plus the card-3 patch action, ranked by the seven weighted criteria, owners moved one up when needed, derived `action_id`, `chips`, `assignable`. Pure and read-only.
+- Not built (need the action tables, planned for Tuesday): `assign_action`, `comment_action`, `action_comments`, `mark_action_done`, `assigned_tasks`, `remind_task`, `comment_task`, `accept_task`. Their audit checks stay skipped.
+- Samples of real output: `docs/samples/cards_CH002.json` and `docs/samples/top_actions_CH002.json` (the CH002 screen for 1-9 Dec). Tests keep each equal to the live output; regenerate them if a figure changes (throwaway script on the CSV-built temp database, never `data/srtm.duckdb`).
+- Working assumptions for every fallback setting, the ranking, the office-work anchor, the due date and the derived id are in docs/working_assumptions.md ("Executive engine: fallback settings and working definitions"). None is confirmed by the manager.
+
+**How to run / test**
+- `pytest -q tests/test_executive.py tests/test_actions.py tests/test_audit_figures.py tests/test_signal_rules.py` (about 1 minute; reads the CSV-built temp database only). Reporting day 2026-12-10 means 1-9 Dec, 7 of 22 working days.
+- In Python: `from engine import executive, actions` then `executive.cards("GT001", as_of="2026-12-10")`, `actions.top_actions("CH002", as_of="2026-12-10")`.
+
+**What is left**
+- The action tables, `assign_action`, `comment_action`, `action_comments`, `mark_action_done` and the task functions of block D; the Tuesday step also decides whether `top_actions` stores the derived ids.
+- The manager confirms the four demo rupee values, the office-work anchor (17 Nov), the ranking weights and the market-day rule; until then every rupee figure carries ESTIMATE.
