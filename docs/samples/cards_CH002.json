@@ -1,0 +1,524 @@
+[
+  {
+    "id": "not_working_share",
+    "headline": "Share of people not working",
+    "headline_value": 0.3095,
+    "headline_unit": "share",
+    "change_pts": 10.1,
+    "kind": "FACT",
+    "label": null,
+    "method": null,
+    "parts": [
+      {
+        "key": "absent_or_leave_days",
+        "value": 5,
+        "unit": "person-days",
+        "kind": "FACT",
+        "label": null,
+        "method": null,
+        "caption": ""
+      },
+      {
+        "key": "present_not_market_days",
+        "value": 8,
+        "unit": "person-days",
+        "kind": "FACT",
+        "label": null,
+        "method": null,
+        "caption": ""
+      },
+      {
+        "key": "market_days_lost",
+        "value": 13,
+        "unit": "person-days",
+        "kind": "FACT",
+        "label": null,
+        "method": null,
+        "caption": ""
+      }
+    ],
+    "detail": [
+      {
+        "name": "Not working, Dec",
+        "value": 0.3095,
+        "unit": "share",
+        "kind": "FACT"
+      },
+      {
+        "name": "Not working, Nov",
+        "value": 0.2083,
+        "unit": "share",
+        "kind": "FACT"
+      },
+      {
+        "name": "Not working, CL002, Dec",
+        "value": 0.3095,
+        "unit": "share",
+        "kind": "FACT"
+      },
+      {
+        "name": "Absent or leave",
+        "value": 5,
+        "unit": "person-days",
+        "kind": "FACT"
+      },
+      {
+        "name": "Present, not in market",
+        "value": 8,
+        "unit": "person-days",
+        "kind": "FACT"
+      },
+      {
+        "name": "Present, not in market: TS004",
+        "value": 7,
+        "unit": "person-days",
+        "kind": "FACT"
+      },
+      {
+        "name": "Absent: DS006",
+        "value": 3,
+        "unit": "person-days",
+        "kind": "FACT"
+      }
+    ],
+    "why": "31.0% of person-days in Dec (1 Dec to 9 Dec) were not working, up 10.1 points on Nov (20.8%). CL002 is at 31.0%. 5 person-days were absent or leave and 8 were present but not in the market.",
+    "so_what": "13 market days were lost. The share is above the 15% target; CL002 is above the 20% cluster limit; the rise of 10.1 points is above the 5-point limit.",
+    "now_what": "Start with TS004 (7 of the 8 present-not-market days) and DS006 (3 absent days): AS004 and TS003 to follow up this week.",
+    "text_source": "template",
+    "assumptions": [
+      "MIN_VISITS_MARKET_DAY_DSR",
+      "MIN_VISITS_MARKET_DAY_TSE",
+      "TARGET_NOT_WORKING_PCT",
+      "CLUSTER_NOT_WORKING_MAX",
+      "NOT_WORKING_TREND_PTS"
+    ],
+    "period_start": "2026-12-01",
+    "period_end": "2026-12-09"
+  },
+  {
+    "id": "field_cost",
+    "headline": "Field cost with no market work",
+    "headline_value": 20000,
+    "headline_unit": "INR",
+    "change_pts": null,
+    "kind": "ESTIMATE",
+    "label": "ESTIMATE",
+    "method": "8 person-days x 2,500 (DEMO value)",
+    "parts": [
+      {
+        "key": "present_not_market_days",
+        "value": 8,
+        "unit": "person-days",
+        "kind": "FACT",
+        "label": null,
+        "method": null,
+        "caption": "TS004 7, TS003 1"
+      },
+      {
+        "key": "field_cost_forecast",
+        "value": 62857,
+        "unit": "INR",
+        "kind": "ESTIMATE",
+        "label": "ESTIMATE",
+        "method": "8 days / 7 completed working days x 22 working days x 2,500 (DEMO value); rate held",
+        "caption": "Month-end if the rate holds"
+      }
+    ],
+    "detail": [
+      {
+        "name": "Present, not in market",
+        "value": 8,
+        "unit": "person-days",
+        "kind": "FACT"
+      },
+      {
+        "name": "of which TS004",
+        "value": 7,
+        "unit": "person-days",
+        "kind": "FACT"
+      },
+      {
+        "name": "TS004 working days without a market day",
+        "value": 13,
+        "unit": "days",
+        "kind": "FACT"
+      },
+      {
+        "name": "TS004 plan lines 'Office / review work' since 17 Nov, to 9 Dec",
+        "value": 146,
+        "unit": "lines",
+        "kind": "FACT"
+      },
+      {
+        "name": "Cost per person-day (DEMO value)",
+        "value": 2500.0,
+        "unit": "INR",
+        "kind": "ESTIMATE"
+      },
+      {
+        "name": "Field cost so far",
+        "value": 20000,
+        "unit": "INR",
+        "kind": "ESTIMATE"
+      },
+      {
+        "name": "Field cost by end of December, rate held",
+        "value": 62857,
+        "unit": "INR",
+        "kind": "ESTIMATE"
+      }
+    ],
+    "why": "8 person-days were paid but not in the market, 7 of them TS004's. TS004 has had no market day for 13 working days; the plan shows 'Office / review work' on 146 lines since 17 Nov, to 9 Dec.",
+    "so_what": "ESTIMATE 20,000 so far this month at the demo cost of 2,500 per person-day, and ESTIMATE 62,857 by the end of December if the rate holds.",
+    "now_what": "AS004 to review with TS004 why the days are office work and report by 14 Dec.",
+    "text_source": "template",
+    "assumptions": [
+      "FIELD_COST_PER_PERSON_DAY",
+      "MIN_VISITS_MARKET_DAY_DSR",
+      "MIN_VISITS_MARKET_DAY_TSE"
+    ],
+    "period_start": "2026-12-01",
+    "period_end": "2026-12-09"
+  },
+  {
+    "id": "no_tse_outlets",
+    "headline": "Outlets with no TSE in market",
+    "headline_value": 250,
+    "headline_unit": "outlets",
+    "change_pts": null,
+    "kind": "FACT",
+    "label": null,
+    "method": null,
+    "parts": [
+      {
+        "key": "monthly_potential",
+        "value": 2742740,
+        "unit": "INR",
+        "kind": "FACT",
+        "label": null,
+        "method": null,
+        "caption": "Potential per month of those outlets"
+      },
+      {
+        "key": "a_class_outlets",
+        "value": 40,
+        "unit": "outlets",
+        "kind": "FACT",
+        "label": null,
+        "method": null,
+        "caption": "A-class potential 1,066,401 a month"
+      },
+      {
+        "key": "outlets_reached",
+        "value": 16,
+        "unit": "outlets",
+        "kind": "FACT",
+        "label": null,
+        "method": null,
+        "caption": "Reached by a TSE visit, 1-10 Dec"
+      },
+      {
+        "key": "secondary_sales_at_risk",
+        "value": 164564,
+        "unit": "INR",
+        "kind": "ESTIMATE",
+        "label": "ESTIMATE",
+        "method": "2,742,740 potential x 0.6 realisation x 0.10 share lost without a TSE (DEMO values); per month",
+        "caption": "A risk, not a loss"
+      }
+    ],
+    "detail": [
+      {
+        "name": "Outlets with no TSE in market",
+        "value": 250,
+        "unit": "outlets",
+        "kind": "FACT"
+      },
+      {
+        "name": "Monthly potential of those outlets",
+        "value": 2742740,
+        "unit": "INR",
+        "kind": "FACT"
+      },
+      {
+        "name": "A-class outlets",
+        "value": 40,
+        "unit": "outlets",
+        "kind": "FACT"
+      },
+      {
+        "name": "Outlets reached by a TSE visit, 1-10 Dec",
+        "value": 16,
+        "unit": "outlets",
+        "kind": "FACT"
+      },
+      {
+        "name": "TS004 market days, 1-9 Dec",
+        "value": "0 of 7",
+        "unit": "days",
+        "kind": "FACT"
+      },
+      {
+        "name": "Invoiced in the patch, 1-9 Dec",
+        "value": 1087732,
+        "unit": "INR",
+        "kind": "FACT"
+      },
+      {
+        "name": "Outlets billed in the patch, 1-9 Dec",
+        "value": 163,
+        "unit": "outlets",
+        "kind": "FACT"
+      },
+      {
+        "name": "Secondary sales at risk",
+        "value": 164564,
+        "unit": "INR",
+        "kind": "ESTIMATE"
+      }
+    ],
+    "why": "The 250 outlets belong to TS004, who had 0 market days of 7. A TSE visit reached 16 of the 250 from 1 Dec to 10 Dec (includes the open day); 40 are A-class.",
+    "so_what": "Their potential is 2,742,740 a month. Sales at risk: ESTIMATE 164,564. This is a risk, not a loss: the patch invoiced 1,087,732 from 1 Dec to 9 Dec, and no loss has been measured.",
+    "now_what": "Cover the 40 A-class outlets first: AS004, or a neighbouring TSE through the ASM, by 14 Dec.",
+    "text_source": "template",
+    "assumptions": [
+      "MIN_VISITS_MARKET_DAY_TSE",
+      "SALES_REALISATION_RATE",
+      "SALES_LOSS_WITHOUT_TSE"
+    ],
+    "period_start": "2026-12-01",
+    "period_end": "2026-12-09"
+  },
+  {
+    "id": "mjp_adherence",
+    "headline": "MJP adherence: in plan and not in plan",
+    "headline_value": 0.7126,
+    "headline_unit": "share",
+    "change_pts": null,
+    "kind": "FACT",
+    "label": null,
+    "method": null,
+    "parts": [
+      {
+        "key": "dsr_adherence",
+        "value": 0.7561,
+        "unit": "share",
+        "kind": "FACT",
+        "label": null,
+        "method": null,
+        "caption": ""
+      },
+      {
+        "key": "tse_adherence",
+        "value": 0.5536,
+        "unit": "share",
+        "kind": "FACT",
+        "label": null,
+        "method": null,
+        "caption": ""
+      },
+      {
+        "key": "tse_visits_in_plan",
+        "value": 93,
+        "unit": "visits",
+        "kind": "FACT",
+        "label": null,
+        "method": null,
+        "caption": ""
+      },
+      {
+        "key": "tse_visits_not_in_plan",
+        "value": 9,
+        "unit": "visits",
+        "kind": "FACT",
+        "label": null,
+        "method": null,
+        "caption": ""
+      },
+      {
+        "key": "tse_genuine_visits",
+        "value": 102,
+        "unit": "visits",
+        "kind": "FACT",
+        "label": null,
+        "method": null,
+        "caption": ""
+      },
+      {
+        "key": "outlet_visits_not_made",
+        "value": 225,
+        "unit": "visits",
+        "kind": "FACT",
+        "label": null,
+        "method": null,
+        "caption": ""
+      }
+    ],
+    "detail": [
+      {
+        "name": "DSR adherence",
+        "value": 0.7561,
+        "unit": "share",
+        "kind": "FACT"
+      },
+      {
+        "name": "TSE adherence",
+        "value": 0.5536,
+        "unit": "share",
+        "kind": "FACT"
+      },
+      {
+        "name": "TSE visits in plan",
+        "value": 93,
+        "unit": "visits",
+        "kind": "FACT"
+      },
+      {
+        "name": "TSE visits not in plan",
+        "value": 9,
+        "unit": "visits",
+        "kind": "FACT"
+      },
+      {
+        "name": "Genuine TSE visits, 1-9 Dec",
+        "value": 102,
+        "unit": "visits",
+        "kind": "FACT"
+      },
+      {
+        "name": "Visits not made",
+        "value": 225,
+        "unit": "visits",
+        "kind": "FACT"
+      },
+      {
+        "name": "Visits not made: DSR",
+        "value": 150,
+        "unit": "visits",
+        "kind": "FACT"
+      },
+      {
+        "name": "Visits not made: TSE",
+        "value": 75,
+        "unit": "visits",
+        "kind": "FACT"
+      }
+    ],
+    "why": "558 of 783 planned visits were made in plan (71.3%): DSR 75.6%, TSE 55.4%. TS004 made 15 of 84 (17.9%); the other TSEs 92.9%. Of 102 genuine TSE visits, 93 were in plan and 9 were not in plan.",
+    "so_what": "225 planned visits were not made (DSR 150, TSE 75). TSE adherence is 55.4%, under the 70% minimum.",
+    "now_what": "Fix TS004's plan: 146 plan lines since 17 Nov, to 9 Dec, are office work. The 9 visits not in plan are shown as a count only.",
+    "text_source": "template",
+    "assumptions": [
+      "ADHERENCE_MIN"
+    ],
+    "period_start": "2026-12-01",
+    "period_end": "2026-12-09"
+  },
+  {
+    "id": "month_end_forecast",
+    "headline": "Month-end forecast: baseline, target, intervention",
+    "headline_value": 5592165,
+    "headline_unit": "INR",
+    "change_pts": null,
+    "kind": "ESTIMATE",
+    "label": "ESTIMATE",
+    "method": "1,779,325 invoiced / 7 completed working days x 22 working days in Dec; December only",
+    "parts": [
+      {
+        "key": "baseline_with_open_day",
+        "value": 5260624,
+        "unit": "INR",
+        "kind": "ESTIMATE",
+        "label": "ESTIMATE",
+        "method": "1,912,954 invoiced to the open day / 8 working days x 22",
+        "caption": "Counting the open day"
+      },
+      {
+        "key": "target",
+        "value": 5300900,
+        "unit": "INR",
+        "kind": "FACT",
+        "label": null,
+        "method": null,
+        "caption": ""
+      },
+      {
+        "key": "attainment",
+        "value": 1.0549,
+        "unit": "share",
+        "kind": "ESTIMATE",
+        "label": "ESTIMATE",
+        "method": "1,779,325 invoiced / 7 completed working days x 22 working days in Dec; December only",
+        "caption": "Baseline / target"
+      },
+      {
+        "key": "intervention",
+        "value": 6136031,
+        "unit": "INR",
+        "kind": "ESTIMATE",
+        "label": "ESTIMATE",
+        "method": "baseline + 7 lost days x 155,390 a day in the patch x 0.5 recovery (DEMO value)",
+        "caption": "Could reach about"
+      }
+    ],
+    "detail": [
+      {
+        "name": "Baseline month-end billing (7 completed days)",
+        "value": 5592165,
+        "unit": "INR",
+        "kind": "ESTIMATE"
+      },
+      {
+        "name": "Baseline counting the open day",
+        "value": 5260624,
+        "unit": "INR",
+        "kind": "ESTIMATE"
+      },
+      {
+        "name": "Target",
+        "value": 5300900,
+        "unit": "INR",
+        "kind": "FACT"
+      },
+      {
+        "name": "Attainment of target",
+        "value": 1.0549,
+        "unit": "share",
+        "kind": "ESTIMATE"
+      },
+      {
+        "name": "Gap to target",
+        "value": -291265,
+        "unit": "INR",
+        "kind": "ESTIMATE"
+      },
+      {
+        "name": "Intervention: could reach about",
+        "value": 6136031,
+        "unit": "INR",
+        "kind": "ESTIMATE"
+      },
+      {
+        "name": "Invoiced, 1-9 Dec",
+        "value": 1779325,
+        "unit": "INR",
+        "kind": "FACT"
+      },
+      {
+        "name": "Completed working days",
+        "value": 7,
+        "unit": "days",
+        "kind": "FACT"
+      }
+    ],
+    "why": "At the pace of the 7 completed working days, December billing would reach about ESTIMATE 5,592,165 against a target of 5,300,900 (105.5%). Counting the open day it would be about ESTIMATE 5,260,624 (99.2%).",
+    "so_what": "The baseline is above the target by about ESTIMATE 291,265. The month may not behave like its first 7 days.",
+    "now_what": "If 50% of the billing of the 7 days lost in TS004's patch is recovered, the month could reach about ESTIMATE 6,136,031.",
+    "text_source": "template",
+    "assumptions": [
+      "INTERVENTION_RECOVERY_PCT"
+    ],
+    "period_start": "2026-12-01",
+    "period_end": "2026-12-09"
+  }
+]
