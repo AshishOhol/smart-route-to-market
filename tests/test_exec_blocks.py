@@ -268,6 +268,224 @@ def test_an_empty_real_comment_is_refused(fresh_db):
     assert [e.value for e in at.error] == ["Type a comment first"]
 
 
+# ---- impact figures, tasks you assigned, method and assumptions ----------------------------------------------------
+METHOD_SCRIPT = """
+import streamlit as st
+from core import exec_blocks
+exec_blocks.draw_method(st.session_state["viewer"])
+"""
+
+
+def method_screen(viewer: str) -> AppTest:
+    at = AppTest.from_string(METHOD_SCRIPT, default_timeout=60)
+    at.session_state["viewer"] = viewer
+    return at.run()
+
+
+def impact_cards(at) -> list:
+    """The HTML of each small impact card, in order."""
+    row = next((h.proto.body for h in at.get("html") if 'class="x-imps"' in h.proto.body), "")
+    return row.split('<div class="x-imp" ')[1:]
+
+
+def task_lines(at) -> str:
+    return unescape("".join(h.proto.body for h in at.get("html") if '<div class="x-task">' in h.proto.body))
+
+
+@pytest.mark.parametrize("viewer", ["GT001", "CH002"])
+def test_six_impact_figures_exactly_as_the_function_returns_them(fresh_db, viewer):
+    at = screen(viewer)
+    real_figures = executive.impact_figures(viewer)
+    drawn_cards = impact_cards(at)
+    assert len(drawn_cards) == len(real_figures) == 6
+    for html, figure in zip(drawn_cards, real_figures):
+        text = unescape(re.sub(r"<[^>]+>", " ", html))
+        assert f"{figure['value']:,}" in text and figure["unit"] in text and figure["caption"] in text
+        assert f">{figure['kind']}</span>" in html
+    assert "demo values" in drawn(at)
+
+
+def test_a_cluster_head_gets_their_own_impact_figures(fresh_db):
+    company, mine = executive.impact_figures("GT001"), executive.impact_figures("CH002")
+    assert [f["value"] for f in mine] != [f["value"] for f in company]
+    assert ">20,000<" in impact_cards(screen("CH002"))[0] and ">25,000<" not in impact_cards(screen("CH002"))[0]
+
+
+@pytest.mark.parametrize("viewer", ["GT001", "CH002"])
+def test_with_no_real_tasks_yet_the_block_shows_one_grey_line(fresh_db, viewer):
+    assert actions.assigned_tasks(viewer) == []                  # the seed database holds no tasks
+    at = screen(viewer)
+    assert "Tasks you assigned" in [s.value for s in at.subheader] and not task_lines(at)
+    assert [c.value for c in at.caption].count(exec_blocks.NO_TASKS) == 1
+
+
+def test_assigned_tasks_are_listed_without_an_empty_comment_line(stand_in):
+    at = screen("CH002")
+    rows = mock.assigned_tasks("CH002")
+    text = task_lines(at)
+    assert rows and "Tasks you assigned" in [s.value for s in at.subheader]
+    for row in rows:
+        assert row["title"] in text and row["assigned_to_name"] in text and row["status"] in text
+    assert text.count('<div class="x-note">') == sum(bool(r["latest_comment"]) for r in rows) < len(rows)
+    assert not [c for c in at.caption if c.value == exec_blocks.NO_TASKS]
+
+
+def test_a_cluster_head_sees_only_their_own_assigned_tasks(stand_in):
+    theirs = [r["title"] for r in mock.assigned_tasks("CH002")]
+    mine, other = screen("CH002"), screen("CH001")
+    assert theirs and all(title in task_lines(mine) for title in theirs)
+    assert not [title for title in theirs if title in task_lines(other)]
+    assert exec_blocks.NO_TASKS in [c.value for c in other.caption]
+
+
+def test_a_latest_comment_is_shown_when_there_is_one(stand_in, monkeypatch):
+    row = {**mock.assigned_tasks("CH002")[0], "latest_comment": {
+        "text": "Meeting <set>", "author": "AS004", "author_name": "Meena Krishnan", "at": "2026-12-10 14:20:00"}}
+    monkeypatch.setattr(mock, "assigned_tasks", lambda viewer: [row])
+    assert "Meena Krishnan: Meeting <set>" in task_lines(screen("CH002"))
+
+
+def test_no_assigned_tasks_gives_one_grey_line(fresh_db, monkeypatch):
+    monkeypatch.setattr(actions, "assigned_tasks", lambda viewer: [])
+    at = screen("GT001")
+    assert not at.exception and exec_blocks.NO_TASKS in [c.value for c in at.caption] and not task_lines(at)
+
+
+@pytest.mark.parametrize("viewer", ["GT001", "CH002"])
+def test_method_and_assumptions_is_one_closed_expander(fresh_db, viewer):
+    at = method_screen(viewer)
+    method = executive.method_and_assumptions(viewer)
+    assert not at.exception and [e.label for e in at.expander] == ["Method and assumptions"]
+    assert not at.expander[0].proto.expanded
+    assert method["text"] in [m.value for m in at.markdown]
+    lines = [x.value for x in at.text]
+    assert len(lines) == len(method["settings"]) == 11
+    assert all(line.startswith(f"{s['name']} = {s['value']}") and s["note"] in line
+               for line, s in zip(lines, method["settings"]))
+    assert not at.dataframe and not at.table
+
+
+# ---- status colours on the root cause cards ----------------------------------------------------------------------
+COLOURS = {"green": "#1F7A4D", "amber": "#8A6500", "red": "#C0392B"}
+NO_STATUS = object()                                    # the card has no "status" key at all
+
+
+def with_status(status) -> dict:
+    """The first stand-in card (it has all three coloured parts) with this status."""
+    card = mock.cards("GT001")[0]
+    return card if status is NO_STATUS else {**card, "status": status}
+
+
+def tone_of(body: str) -> list:
+    """The status classes on a drawn card, its style block left out."""
+    return re.findall(r"x-st-(\w+)", re.sub(r"<style>.*?</style>", "", body, flags=re.S))
+
+
+@pytest.mark.parametrize("status,colour", COLOURS.items())
+def test_a_status_colours_the_title_the_value_and_the_change_line(status, colour):
+    html = exec_blocks.card_html(with_status(status))
+    assert all(f'class="{part} x-st-{status}"' in html for part in ("x-title", "x-value", "x-change"))
+    assert tone_of(html) == [status] * 3
+    rule = f".x-st-{status}{{color:{colour}}}"
+    assert rule in exec_blocks.CSS                       # after the grey rules, or they would win
+    assert exec_blocks.CSS.index(rule) > max(exec_blocks.CSS.index(".x-title{"), exec_blocks.CSS.index(".x-change{"))
+
+
+@pytest.mark.parametrize("status", [None, NO_STATUS, "purple", "Red"], ids=["null", "missing", "unknown", "wrong-case"])
+def test_no_or_unknown_status_leaves_the_card_as_it_was(status):
+    html = exec_blocks.card_html(with_status(status))
+    assert html == exec_blocks.card_html(with_status(NO_STATUS)) and not tone_of(html)
+
+
+@pytest.mark.parametrize("status", COLOURS)
+def test_a_status_changes_no_wording_badge_background_or_border(status):
+    coloured, plain = (exec_blocks.card_html(with_status(s)) for s in (status, NO_STATUS))
+    assert coloured.replace(f" x-st-{status}", "") == plain
+    rules = re.findall(r"\.x-st-\w+\{([^}]*)\}", exec_blocks.CSS)
+    assert len(rules) == 3 and all(re.fullmatch(r"color:#[0-9A-F]{6}", body) for body in rules)
+
+
+# made-up statuses: red, amber, green, null, and none at all on the forecast card
+TEST_STATUS = {"not_working_share": "red", "field_cost": "amber", "no_tse_outlets": "green", "mjp_adherence": None}
+
+
+def cards_with_status(viewer: str) -> list:
+    """Copies of the stand-in cards with a status added to some; core/mock.py stays as the sheet has it."""
+    return [{**c, "status": TEST_STATUS[c["id"]]} if c["id"] in TEST_STATUS else dict(c) for c in mock.cards(viewer)]
+
+
+@pytest.mark.parametrize("viewer", ["GT001", "CH002"])
+def test_the_screen_colours_the_cards_that_have_a_status(stand_in, monkeypatch, viewer):
+    coloured = cards_with_status(viewer)
+    monkeypatch.setattr(mock, "cards", lambda who, as_of=None: coloured)
+    at = screen(viewer)
+    assert not at.exception
+    assert [set(tone_of(b)) for b in card_blocks(at)] == [{"red"}, {"amber"}, {"green"}, set(), set()]
+
+
+# what engine.executive.cards() sends on the seed data, in the order of CARD_IDS
+REAL_STATUS = {"GT001": ["red", None, "amber", "amber", "amber"], "CH002": ["red", None, "amber", "amber", "green"]}
+
+
+@pytest.mark.parametrize("viewer", REAL_STATUS)
+def test_the_real_cards_send_these_statuses(fresh_db, viewer):
+    cards = executive.cards(viewer)
+    assert [c["id"] for c in cards] == CARD_IDS
+    assert [c["status"] for c in cards] == REAL_STATUS[viewer]
+
+
+@pytest.mark.parametrize("viewer", REAL_STATUS)
+def test_the_screen_colours_the_real_cards_by_their_status(fresh_db, viewer):
+    blocks = card_blocks(screen(viewer))
+    cards = executive.cards(viewer)
+    assert len(blocks) == len(cards) == 5
+    for body, card, status in zip(blocks, cards, REAL_STATUS[viewer]):
+        parts = ["x-title", "x-value"] + (["x-change"] if card["change_pts"] is not None else [])
+        tone = f" x-st-{status}" if status else ""
+        assert all(f'class="{part}{tone}"' in body for part in parts), (card["id"], status)
+        assert tone_of(body) == ([status] * len(parts) if status else []), card["id"]
+        if status:
+            assert f".x-st-{status}{{color:{COLOURS[status]}}}" in body    # the rule travels with the card
+
+
+def test_the_three_blocks_on_the_stand_in(stand_in):
+    gt, ch2, ch1 = screen("GT001"), screen("CH002"), screen("CH001")
+    assert len(impact_cards(gt)) == 6 and not impact_cards(ch2)          # the sheet has no Cluster Head figures
+    assert "Meeting set for Friday" in task_lines(ch2) and "Confirm DS006 leave record" in task_lines(ch2)
+    assert exec_blocks.NO_TASKS in [c.value for c in ch1.caption]
+    assert [e.label for e in method_screen("CH001").expander] == ["Method and assumptions"]
+
+
+def flat(node) -> list:
+    """Every element of a page, top to bottom."""
+    found = []
+    for child in getattr(node, "children", {}).values():
+        found += [child] + flat(child)
+    return found
+
+
+@pytest.mark.parametrize("login_name,shown", [("gt001", True), ("ch002", True), ("rs003", False), ("ds005", False)])
+def test_the_page_order_for_gt_and_ch(fresh_db, login_name, shown):
+    app = dashboard(login_name)
+    assert not app.exception and not app.error
+    marks = []
+    for element in flat(app.main):
+        body = getattr(getattr(element, "proto", None), "body", "") if element.type == "html" else ""
+        if 'class="hero"' in body:
+            marks.append("banner")
+        elif 'class="x-imps"' in body:
+            marks.append("impact")
+        elif element.type == "subheader":
+            marks.append(element.value)
+        elif element.type == "expander" and element.label == "Method and assumptions":
+            marks.append("method")
+    if shown:
+        assert marks == ["banner", "impact", "Root causes", "Top 5 next best actions", "Tasks you assigned",
+                         "Today so far", "This month", "method"]
+    else:
+        assert not {"impact", "Root causes", "Tasks you assigned", "method"} & set(marks)
+
+
 # ---- on the dashboard page ----------------------------------------------------------------------------------------
 def dashboard(login_name: str) -> AppTest:
     app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=60)

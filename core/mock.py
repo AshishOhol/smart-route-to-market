@@ -63,6 +63,28 @@ ACTIONS_GT001 = r"""
   "chips":[{"text":"40 A-class outlets","kind":"FACT"},{"text":"16 of 250 outlets reached","kind":"FACT"},{"text":"ESTIMATE: 63,984 a month at risk","kind":"ESTIMATE"}],"assignable":true}]
 """
 
+IMPACT_GT001 = r"""
+[{"key":"field_cost_no_market_work","value":25000,"unit":"INR","kind":"ESTIMATE","label":"ESTIMATE","method":"10 present-not-market person-days x 2,500 per person-day (DEMO value); leave days not counted","caption":"Paid days with no market work, 1-9 Dec","parts":[{"key":"present_not_market_days","value":10,"unit":"person-days","kind":"FACT","label":null,"method":null,"caption":"TS004 7, TS001 1, TS002 1, TS003 1"}],"period_start":"2026-12-01","period_end":"2026-12-09"},
+ {"key":"field_cost_forecast","value":78571,"unit":"INR","kind":"ESTIMATE","label":"ESTIMATE","method":"10 days / 7 completed working days x 22 working days in Dec x 2,500 (DEMO value); rate held; December only","caption":"Month-end if the rate holds","parts":[],"period_start":"2026-12-01","period_end":"2026-12-09"},
+ {"key":"market_days_lost","value":19,"unit":"person-days","kind":"FACT","label":null,"method":null,"caption":"9 absent or leave + 10 present, not in market","parts":[{"key":"absent_or_leave_days","value":9,"unit":"person-days","kind":"FACT","label":null,"method":null,"caption":""},{"key":"present_not_market_days","value":10,"unit":"person-days","kind":"FACT","label":null,"method":null,"caption":""}],"period_start":"2026-12-01","period_end":"2026-12-09"},
+ {"key":"outlet_visits_not_made","value":331,"unit":"visits","kind":"FACT","label":null,"method":null,"caption":"Planned visits not made","parts":[{"key":"dsr_visits_not_made","value":229,"unit":"visits","kind":"FACT","label":null,"method":null,"caption":""},{"key":"tse_visits_not_made","value":102,"unit":"visits","kind":"FACT","label":null,"method":null,"caption":""}],"period_start":"2026-12-01","period_end":"2026-12-09"},
+ {"key":"outlets_no_tse_in_market","value":250,"unit":"outlets","kind":"FACT","label":null,"method":null,"caption":"Outlets whose TSE had no market day this month","parts":[{"key":"monthly_potential","value":2742740,"unit":"INR","kind":"FACT","label":null,"method":null,"caption":"Potential per month of those outlets"}],"period_start":"2026-12-01","period_end":"2026-12-09"},
+ {"key":"secondary_sales_at_risk","value":164564,"unit":"INR","kind":"ESTIMATE","label":"ESTIMATE","method":"2,742,740 potential x 0.6 realisation x 0.10 share lost without a TSE (DEMO values); per month","caption":"A risk, not a loss: billing in these patches has not fallen so far","parts":[],"period_start":"2026-12-01","period_end":"2026-12-09"}]
+"""
+
+TASKS_CH002 = r"""
+[{"task_id":"TK000007","title":"Meet TS004 about the office-work days","assigned_to":"AS004","assigned_to_name":"Meena Krishnan","due_at":"2026-12-14 17:00:00","status":"Accepted","latest_comment":{"text":"Meeting set for Friday","author":"AS004","author_name":"Meena Krishnan","at":"2026-12-10 14:20:00"},"is_overdue":false},
+ {"task_id":"TK000004","title":"Confirm DS006 leave record","assigned_to":"AS003","assigned_to_name":"Arjun Singh","due_at":"2026-12-09 17:00:00","status":"Open","latest_comment":null,"is_overdue":true}]
+"""
+
+METHOD = r"""
+{"text":"A person-day is a market day when the person was present and made 10 or more genuine visits (same number for DSR and TSE). Field people are DSRs and TSEs. Figures cover completed working days of the month. The month-end forecast is the pace of those days x the month's working days; it covers this month only. Counts and days are facts. Rupee figures use demo values and are labelled ESTIMATE.",
+ "settings":[{"name":"MIN_VISITS_MARKET_DAY_DSR","value":10,"is_demo":false,"note":"working assumption, not confirmed"},
+             {"name":"MIN_VISITS_MARKET_DAY_TSE","value":10,"is_demo":false,"note":"working assumption, not confirmed"},
+             {"name":"FIELD_COST_PER_PERSON_DAY","value":2500,"is_demo":true,"note":"DEMO VALUE, replace when the manager confirms"},
+             {"name":"INTERVENTION_RECOVERY_PCT","value":0.5,"is_demo":true,"note":"DEMO VALUE, replace when the manager confirms"}]}
+"""
+
 
 def _row(name: str, value, unit: str, kind: str = "FACT") -> dict:
     return {"name": name, "value": value, "unit": unit, "kind": kind}
@@ -250,3 +272,19 @@ def mark_action_done(viewer_code: str, action_id: str) -> dict:
         raise InvalidState(f"The action is already {action['status']}")
     _state()["actions"].setdefault(action_id, {}).update(status="Done")
     return {"action_id": action_id, "status": "Done", "task_id": action["task_id"], "done_at": NOW}
+
+
+def impact_figures(viewer_code: str, as_of=None) -> list:
+    """The sheet's six figures. It has no Cluster Head example, so a Cluster Head gets none (never the GT figures)."""
+    return json.loads(IMPACT_GT001) if _cluster(viewer_code) is None else []
+
+
+def assigned_tasks(viewer_code: str, status=None, as_of=None) -> list:
+    """The sheet's example is CH002's; the other viewers have no stand-in tasks."""
+    _cluster(viewer_code)
+    return json.loads(TASKS_CH002) if viewer_code == "CH002" else []
+
+
+def method_and_assumptions(viewer_code: str) -> dict:
+    _cluster(viewer_code)
+    return json.loads(METHOD)

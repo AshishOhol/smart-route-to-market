@@ -1,4 +1,5 @@
-"""Executive screen blocks for the Head of GT and Cluster Heads (CONTRACT 3.12): five cards and the Top 5 next actions.
+"""Executive screen blocks for the Head of GT and Cluster Heads (CONTRACT 3.12): impact figures, five cards, the Top 5 next
+actions, the tasks you assigned, and Method and assumptions.
 
 Drawing only. The figures, texts, chips and scope come from engine.executive and engine.actions (or core/mock.py).
 Assign, comment and done have no write functions yet, so they are kept in st.session_state only.
@@ -18,6 +19,12 @@ ROLES = ("GT", "CH")
 TOP = 5
 CACHE_SECONDS = 300            # the cards cover completed days only; the key also holds the demo time
 SCREEN_ONLY_NOTE = "Saved on this screen only until the action tables are added"
+NO_TASKS = "No tasks assigned yet."
+STATUSES = ("green", "amber", "red")       # optional card["status"]; engine.executive.cards() does not send it yet
+IMPACT_TITLES = {"field_cost_no_market_work": "Field cost, no market work", "field_cost_forecast": "Field cost, month-end",
+                 "market_days_lost": "Market days lost", "outlet_visits_not_made": "Outlet visits not made",
+                 "outlets_no_tse_in_market": "Outlets with no TSE in market",
+                 "secondary_sales_at_risk": "Secondary sales at risk"}          # the function returns no title of its own
 DEMO_NOTE = "Rupee estimates use demo values that the manager has not confirmed."
 
 CSS = """<style>
@@ -27,6 +34,7 @@ CSS = """<style>
 .x-title{font:500 12px "IBM Plex Mono",ui-monospace,monospace;text-transform:uppercase;letter-spacing:.04em;color:#5B6577}
 .x-value{font:700 30px/1.15 "Space Grotesk",Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums}
 .x-change{font-size:13px;color:#43506A}
+.x-st-green{color:#1F7A4D}.x-st-amber{color:#8A6500}.x-st-red{color:#C0392B}
 .x-badge{font:600 10px "IBM Plex Mono",ui-monospace,monospace;border-radius:999px;padding:2px 8px;letter-spacing:.05em}
 .x-fact{background:#E4F3EA;color:#1F7A4D}.x-est{background:#FCF3D0;color:#8A6500}
 .x-three{display:flex;flex-wrap:wrap;gap:16px;margin-top:8px}
@@ -43,11 +51,18 @@ background:#0F2A6B;color:#FFFFFF;font:700 14px "Space Grotesk",Inter,sans-serif;
 .x-tab th{font:600 10px "IBM Plex Mono",ui-monospace,monospace;text-transform:uppercase;text-align:left;color:#5B6577;
 background:#F1F5F9;padding:6px 8px}
 .x-tab td{border-top:1px solid #DDE3EC;padding:6px 8px}
+.x-imps{display:flex;flex-wrap:wrap;gap:12px}
+.x-imp{flex:1 1 180px;min-width:0;box-sizing:border-box;background:#FFFFFF;border:1px solid #DDE3EC;border-radius:10px;
+padding:12px 14px}
+.x-num{font:700 24px/1.2 "Space Grotesk",Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;margin:6px 0 4px}
+.x-unit{font:500 12px Inter,system-ui,sans-serif;color:#5B6577;margin-left:5px}
+.x-task{border-top:1px solid #DDE3EC;padding:8px 2px;font-size:14px}.x-task:first-child{border-top:0}
+.x-meta{color:#43506A;font-size:13px}.x-late{color:#C0392B;font-weight:600}
 </style>"""
 
 
 def cards_source():
-    """Where cards() comes from."""
+    """Where cards(), impact_figures() and method_and_assumptions() come from."""
     if USE_STAND_IN:
         return mock
     from engine import executive
@@ -55,7 +70,7 @@ def cards_source():
 
 
 def actions_source():
-    """Where top_actions, assign_action, comment_action and mark_action_done come from."""
+    """Where top_actions, assigned_tasks, assign_action, comment_action and mark_action_done come from."""
     if USE_STAND_IN:
         return mock
     from engine import actions
@@ -64,18 +79,18 @@ def actions_source():
 
 @st.cache_data(ttl=CACHE_SECONDS, show_spinner="Working out the figures...")
 def real_data(viewer: str, demo_now: str) -> tuple:
-    """(cards, actions) from the engine; cached briefly so a click does not recompute them."""
-    return cards_source().cards(viewer), actions_source().top_actions(viewer)
+    """(impact figures, cards, actions) from the engine; cached so a click does not recompute them."""
+    return cards_source().impact_figures(viewer), cards_source().cards(viewer), actions_source().top_actions(viewer)
 
 
 def screen_data(viewer: str) -> tuple:
-    """(cards, at most TOP actions) with what this screen has done to them."""
+    """(impact figures, cards, at most TOP actions) with what this screen has done to the actions."""
     if USE_STAND_IN:                                  # the stand-in reads the session itself
-        return mock.cards(viewer), mock.top_actions(viewer)[:TOP]
-    cards, ranked = real_data(viewer, str(clock.now_dt()))
+        return mock.impact_figures(viewer), mock.cards(viewer), mock.top_actions(viewer)[:TOP]
+    figures, cards, ranked = real_data(viewer, str(clock.now_dt()))
     if REAL_WRITES:
-        return cards, ranked[:TOP]
-    return cards, [{**a, "status": st.session_state.get(saved_key(viewer, a, "status"), a["status"])} for a in ranked[:TOP]]
+        return figures, cards, ranked[:TOP]
+    return figures, cards, [{**a, "status": st.session_state.get(saved_key(viewer, a, "status"), a["status"])} for a in ranked[:TOP]]
 
 
 # ---------------------------------------------------------------- writes (on this screen only until REAL_WRITES)
@@ -147,11 +162,74 @@ def rupee_estimate(rows: list) -> bool:
     return any(r.get("unit") == "INR" and r.get("kind") == "ESTIMATE" for r in rows)
 
 
+# ---------------------------------------------------------------- impact figures
+def as_sent(value) -> str:
+    """A figure as the function returned it: thousands separators only, nothing computed or rounded."""
+    if value is None:
+        return "-"
+    if isinstance(value, float) and not value.is_integer():
+        return str(value)
+    return f"{int(value):,}" if isinstance(value, (int, float)) else str(value)
+
+
+def impact_html(figures: list) -> str:
+    """One small card per figure: title, value and unit, FACT or ESTIMATE, caption (the method is on hover)."""
+    cards = "".join(
+        f'<div class="x-imp" title="{escape(f.get("method") or "")}">'
+        f'<div class="x-title">{escape(IMPACT_TITLES.get(f["key"], f["key"].replace("_", " ")))}</div>'
+        f'<div class="x-num">{escape(as_sent(f["value"]))}<span class="x-unit">{escape(f["unit"])}</span></div>'
+        f'{badge(f["kind"])}<div class="x-note">{escape(f.get("caption") or "")}</div></div>' for f in figures)
+    note = f'<div class="x-note">{escape(DEMO_NOTE)}</div>' if rupee_estimate(figures) else ""
+    return f'<div class="x"><div class="x-imps">{cards}</div>{note}</div>'
+
+
+# ---------------------------------------------------------------- tasks you assigned
+def task_html(task: dict) -> str:
+    """Title, owner, due date and status; the latest comment only when there is one."""
+    late = ' · <span class="x-late">overdue</span>' if task.get("is_overdue") else ""
+    said = task.get("latest_comment")
+    comment_line = (f'<div class="x-note">{escape(said["author_name"])}: {escape(said["text"])}</div>') if said else ""
+    due = f"{day(task['due_at'])} {task['due_at'][11:16]}"
+    return (f'<div class="x-task"><b>{escape(task["title"])}</b><div class="x-meta">{escape(task["assigned_to_name"])} '
+            f'({escape(task["assigned_to"])}) · due {escape(due)} · {escape(task["status"])}{late}</div>{comment_line}</div>')
+
+
+def draw_tasks(viewer: str) -> None:
+    """Read on every draw (not cached), so a task made a moment ago shows."""
+    st.subheader("Tasks you assigned")
+    rows = actions_source().assigned_tasks(viewer)
+    if not rows:
+        st.caption(NO_TASKS)
+        return
+    with st.container(border=True, key="execcard_tasks"):
+        st.html(CSS + '<div class="x">' + "".join(task_html(t) for t in rows) + "</div>")
+
+
+# ---------------------------------------------------------------- method and assumptions
+def draw_method(viewer: str) -> None:
+    """One closed expander: the method in words, then each setting with its value and note."""
+    try:
+        method = cards_source().method_and_assumptions(viewer)
+    except ContractError as error:
+        st.error(str(error))
+        return
+    with st.expander("Method and assumptions"):
+        st.write(method["text"])
+        for row in method["settings"]:
+            st.text(f"{row['name']} = {row['value']}\n    {row['note']}")
+
+
 # ---------------------------------------------------------------- cards
 def card_html(card: dict) -> str:
-    """Title, big figure with its badge, then WHY / SO WHAT / NOW WHAT."""
+    """Title, big figure with its badge, then WHY / SO WHAT / NOW WHAT.
+
+    An optional card["status"] in STATUSES colours the title, the big figure and the change line; anything else (null,
+    missing, unknown) leaves them as they are. The screen never works a status out itself.
+    """
+    status = card.get("status")
+    tone = f" x-st-{status}" if status in STATUSES else ""
     change = card.get("change_pts")
-    moved = f'<span class="x-change">{change:+.1f} points vs last month</span>' if change is not None else ""
+    moved = f'<span class="x-change{tone}">{change:+.1f} points vs last month</span>' if change is not None else ""
     three = "".join(f'<div><div class="x-k">{label}</div><div class="x-t">{escape(card[key])}</div></div>'
                     for label, key in (("WHY", "why"), ("SO WHAT", "so_what"), ("NOW WHAT", "now_what")))
     notes = []
@@ -160,8 +238,8 @@ def card_html(card: dict) -> str:
     if rupee_estimate(card["detail"]):
         notes.append(DEMO_NOTE)
     note = f'<div class="x-note">{escape(" ".join(notes))}</div>' if notes else ""
-    return (f'<div class="x"><div class="x-title">{escape(card["headline"])}</div><div class="x-head">'
-            f'<span class="x-value">{escape(headline(card["headline_value"], card["headline_unit"]))}</span>'
+    return (f'<div class="x"><div class="x-title{tone}">{escape(card["headline"])}</div><div class="x-head">'
+            f'<span class="x-value{tone}">{escape(headline(card["headline_value"], card["headline_unit"]))}</span>'
             f'{badge(card["kind"])}{moved}</div><div class="x-three">{three}</div>{note}</div>')
 
 
@@ -278,7 +356,7 @@ def draw_action(action: dict, viewer: str) -> None:
 
 @st.fragment
 def draw(viewer: str) -> None:
-    """Both blocks for a GT or CH viewer. Its own fragment: a click here redraws these blocks, not the whole dashboard."""
+    """The executive blocks for a GT or CH viewer. Its own fragment: a click here redraws these blocks, not the whole dashboard."""
     try:
         blocks(viewer)
     except ContractError as error:
@@ -286,8 +364,10 @@ def draw(viewer: str) -> None:
 
 
 def blocks(viewer: str) -> None:
-    """The five cards, then the ranked actions."""
-    cards, ranked = screen_data(viewer)
+    """Impact figures, the five cards, the ranked actions, then the tasks you assigned."""
+    figures, cards, ranked = screen_data(viewer)
+    if figures:
+        st.html(CSS + impact_html(figures))
     st.subheader("Root causes")
     if cards and cards[0]["period_end"]:
         period = f"Completed working days, {day(cards[0]['period_start'])} to {day(cards[0]['period_end'])}."
@@ -299,8 +379,8 @@ def blocks(viewer: str) -> None:
     st.subheader("Top 5 next best actions")
     if not ranked:
         st.caption("No actions for your cluster.")
-        return
-    if not REAL_WRITES:
+    elif not REAL_WRITES:
         st.caption(SCREEN_ONLY_NOTE)
     for action in ranked:
         draw_action(action, viewer)
+    draw_tasks(viewer)
