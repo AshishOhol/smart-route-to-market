@@ -625,6 +625,8 @@ def main() -> None:
     st.title("Dashboard")
     ui.dashboard_css()
     live_sections(user["persona_code"], user["role"])
+    if user["role"] in exec_blocks.ROLES:
+        exec_blocks.draw_method(user["persona_code"])          # last on the page
 
 
 main()
