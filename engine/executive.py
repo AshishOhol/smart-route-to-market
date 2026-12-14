@@ -4,6 +4,8 @@ Every figure is computed from person-day, plan-line and invoice rows read throug
 leader roll-up rows. Text comes from fixed templates (no model). No Streamlit here. All meanings are working
 assumptions, not confirmed by the manager (docs/working_assumptions.md).
 """
+from datetime import timedelta
+
 from engine import clock, signal_rules
 from engine._util import config_value, fetch, fetch_one, parse_date
 from engine.errors import BadInput, NotAllowed, NotFound
@@ -24,7 +26,9 @@ FALLBACKS = {
     "TOP_ACTIONS_W_FEASIBILITY": "10",
     "TOP_ACTIONS_W_EVIDENCE": "5",
     "TOP_ACTIONS_DUE_DAYS": "2",               # due date = as_of plus this many working days
+    "OFFICE_WORK_SINCE": "2026-11-17",         # DEMO ANCHOR from the audit (docs/poc_assessment.md), replace when the manager confirms
 }
+TEXT_SETTINGS = ["OFFICE_WORK_SINCE"]          # fallbacks that are dates, not numbers (read with text_value_of)
 DEMO_NAMES = ["FIELD_COST_PER_PERSON_DAY", "SALES_REALISATION_RATE", "SALES_LOSS_WITHOUT_TSE", "INTERVENTION_RECOVERY_PCT"]
 DEMO_NOTE = "DEMO VALUE, replace when the manager confirms"
 _MISSING = "__no_table_row__"
@@ -41,6 +45,11 @@ def setting(name: str) -> tuple:
     if name in FALLBACKS:
         return float(FALLBACKS[name]), "fallback"
     raise KeyError(f"CONFIG_THRESHOLD has no '{name}' and there is no fallback")
+
+
+def text_value_of(name: str) -> str:
+    """A text setting (a date): the CONFIG_THRESHOLD row when it exists, else the FALLBACKS value."""
+    return config_value(name, FALLBACKS[name])
 
 
 def value_of(name: str) -> float:
@@ -71,9 +80,10 @@ def period_for(as_of=None) -> dict:
                  [first.isoformat()])
     working = [parse_date(r["cal_date"]) for r in rows]
     done = [d for d in working if d < day]
-    if not done:
-        raise BadInput(f"No completed working day before {day.isoformat()} in its month yet")
-    return {"as_of": day, "month_start": first, "start": first.isoformat(), "end": done[-1].isoformat(),
+    # No completed working day yet: end is None for the output, q_end is an empty range for the queries (counts 0, ratios None).
+    end = done[-1].isoformat() if done else None
+    q_end = end or (first - timedelta(days=1)).isoformat()
+    return {"as_of": day, "month_start": first, "start": first.isoformat(), "end": end, "q_end": q_end,
             "completed": len(done), "month_days": len(working), "working_dates": working}
 
 
@@ -180,7 +190,7 @@ def day_counts(person_days: list, sig_settings: dict) -> dict:
 def no_tse_patch(viewer_code: str, person_days: list, counts: dict) -> dict:
     """Outlets whose TSE had 0 market days in the period: {tses, outlets, potential, a_class, a_potential}."""
     tses = [p["persona_code"] for p in scope_people(viewer_code) if p["role"] == "TSE"]
-    zero = sorted(t for t in tses if counts["market"].get(t, 0) == 0)
+    zero = sorted(t for t in tses if counts["market"].get(t, 0) == 0) if person_days else []
     outlets = [o for o in outlet_rows(viewer_code) if o["tse_code"] in zero]
     a_class = [o for o in outlets if o["outlet_class"] == "A"]
     return {"tses": zero, "outlets": outlets, "count": len(outlets),
@@ -226,10 +236,10 @@ def context(viewer_code: str, as_of=None) -> dict:
     viewer = viewer_row(viewer_code)
     period = period_for(as_of)
     sig = signal_rules.load_settings()
-    days = person_day_rows(viewer_code, period["start"], period["end"])
+    days = person_day_rows(viewer_code, period["start"], period["q_end"])
     counts = day_counts(days, sig)
     return {"viewer": viewer, "period": period, "sig": sig, "person_days": days, "counts": counts,
-            "plans": plan_rows(viewer_code, period["start"], period["end"]),
+            "plans": plan_rows(viewer_code, period["start"], period["q_end"]),
             "patch": no_tse_patch(viewer_code, days, counts)}
 
 
@@ -247,8 +257,8 @@ def field_cost_numbers(ctx: dict) -> dict:
     """Present-not-market days, their cost so far and the month-end forecast (rate held)."""
     cost = value_of("FIELD_COST_PER_PERSON_DAY")
     days, per = ctx["counts"]["pnm_total"], ctx["period"]
-    return {"days": days, "cost": cost, "so_far": rupees(days * cost),
-            "forecast": rupees(days / per["completed"] * per["month_days"] * cost)}
+    forecast = rupees(days / per["completed"] * per["month_days"] * cost) if per["completed"] else None
+    return {"days": days, "cost": cost, "so_far": rupees(days * cost), "forecast": forecast}
 
 
 # ---------------------------------------------------------------- A. impact figures
@@ -256,7 +266,8 @@ def impact_figures(viewer_code: str, as_of=None) -> list:
     """The six impact figures of block A, in order, each with parts and the period."""
     ctx = context(viewer_code, as_of)
     per, c, patch = ctx["period"], ctx["counts"], ctx["patch"]
-    text, cost = span(per["start"], per["end"]), field_cost_numbers(ctx)
+    text = span(per["start"], per["end"]) if per["end"] else "no completed working day yet"
+    cost = field_cost_numbers(ctx)
     lost = visits_not_made(ctx["plans"])
     loss, real = value_of("SALES_LOSS_WITHOUT_TSE"), value_of("SALES_REALISATION_RATE")
     pnm = figure("present_not_market_days", c["pnm_total"], "person-days", caption=by_person_text(c["pnm"]))
@@ -267,7 +278,8 @@ def impact_figures(viewer_code: str, as_of=None) -> list:
         {**figure("field_cost_forecast", cost["forecast"], "INR", "ESTIMATE", "Month-end if the rate holds",
                   f"{c['pnm_total']} days / {per['completed']} completed working days x {per['month_days']} working days "
                   f"in {per['month_start'].strftime('%b')} x {n(cost['cost'])} (DEMO value); rate held; "
-                  f"{per['month_start'].strftime('%B')} only"), "parts": []},
+                  f"{per['month_start'].strftime('%B')} only" if per["completed"]
+                  else "No completed working day yet, so there is no pace to hold"), "parts": []},
         {**figure("market_days_lost", c["absent_total"] + c["pnm_total"], "person-days", caption=
                   f"{c['absent_total']} absent or leave + {c['pnm_total']} present, not in market"),
          "parts": [figure("absent_or_leave_days", c["absent_total"], "person-days"),
@@ -320,3 +332,468 @@ def method_and_assumptions(viewer_code: str) -> dict:
             "month's working days; it covers this month only. Counts and days are facts. Rupee figures use demo values "
             "and are labelled ESTIMATE.")
     return {"text": text, "settings": [_setting_row(name, sig) for name in SETTING_ORDER]}
+
+
+# ================================================================ B. the five cards
+# All text is a fixed template over the card's own numbers (text_source "template", no model). The numbers a template may
+# print are the card's "facts" (card_facts); guard_input(facts, codes) turns them into the input for ai/guard.unknown_pairs.
+ASSUMPTIONS = {
+    "not_working_share": ["MIN_VISITS_MARKET_DAY_DSR", "MIN_VISITS_MARKET_DAY_TSE", "TARGET_NOT_WORKING_PCT",
+                          "CLUSTER_NOT_WORKING_MAX", "NOT_WORKING_TREND_PTS"],
+    "field_cost": ["FIELD_COST_PER_PERSON_DAY", "MIN_VISITS_MARKET_DAY_DSR", "MIN_VISITS_MARKET_DAY_TSE"],
+    "no_tse_outlets": ["MIN_VISITS_MARKET_DAY_TSE", "SALES_REALISATION_RATE", "SALES_LOSS_WITHOUT_TSE"],
+    "mjp_adherence": ["ADHERENCE_MIN"],
+    "month_end_forecast": ["INTERVENTION_RECOVERY_PCT"],
+}
+OFFICE_REASON = "Office / review work"      # JOURNEY_PLAN.miss_reason text for a plan line spent on office work
+
+
+def ratio(a, b):
+    """a / b, or None on a zero denominator or a missing numerator."""
+    return a / b if b and a is not None else None
+
+
+def r4(x):
+    """Round a ratio to 4 decimals (None stays None)."""
+    return None if x is None else round(x, 4)
+
+
+def pct(x) -> str:
+    """0.2262 -> '22.6%'."""
+    return "n/a" if x is None else f"{x * 100:.1f}%"
+
+
+def pct_whole(x: float) -> str:
+    """0.15 -> '15%' (a setting)."""
+    return f"{x * 100:g}%"
+
+
+def est(x) -> str:
+    """The one helper that prints a DEMO rupee figure in text: 'ESTIMATE 25,000'."""
+    return f"ESTIMATE {n(x)}"
+
+
+def dm(day) -> str:
+    """'9 Dec' from a date or ISO text."""
+    d = parse_date(day)
+    return f"{d.day} {d.strftime('%b')}"
+
+
+def words_span(start: str, end: str) -> str:
+    """'1 Dec to 9 Dec' (written so that every day number sits next to its month for the number guard)."""
+    return f"{dm(start)} to {dm(end)}"
+
+
+def row(name, value, unit, kind="FACT") -> dict:
+    """One Detail row."""
+    return {"name": name, "value": value, "unit": unit, "kind": kind}
+
+
+def join_and(items: list) -> str:
+    """'a, b and c'."""
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
+
+
+def add_working_days(as_of, days: int) -> str:
+    """as_of plus `days` working days (CALENDAR); when the calendar ends first, the last working day it has."""
+    rows = fetch("SELECT cal_date FROM CORE.CALENDAR WHERE is_working_day = TRUE AND cal_date > CAST(? AS DATE) "
+                 "ORDER BY cal_date LIMIT ?", [parse_date(as_of).isoformat(), int(days)])
+    return rows[-1]["cal_date"] if rows else parse_date(as_of).isoformat()
+
+
+def due_date(as_of) -> str:
+    """as_of plus TOP_ACTIONS_DUE_DAYS working days (a fallback setting, working assumption)."""
+    return add_working_days(as_of, int(value_of("TOP_ACTIONS_DUE_DAYS")))
+
+
+def make_card(card_id, headline, value, unit, kind, method, parts, detail, texts, per, change_pts=None) -> dict:
+    """Assemble one card in the key order of block B; an ESTIMATE card carries label and method."""
+    why, so_what, now_what = texts
+    if kind == "ESTIMATE" and not method:
+        raise ValueError(f"ESTIMATE card {card_id} needs a method note")
+    return {"id": card_id, "headline": headline, "headline_value": value, "headline_unit": unit, "change_pts": change_pts,
+            "kind": kind, "label": "ESTIMATE" if kind == "ESTIMATE" else None,
+            "method": method if kind == "ESTIMATE" else None, "parts": parts, "detail": detail, "why": why,
+            "so_what": so_what, "now_what": now_what, "text_source": "template", "assumptions": ASSUMPTIONS[card_id],
+            "period_start": per["start"], "period_end": per["end"]}
+
+
+def no_data_texts(per: dict) -> tuple:
+    """Texts when the month has no completed working day yet."""
+    month = per["month_start"].strftime("%B")
+    return (f"No working day has been completed yet in {month}, so there is nothing to report.",
+            "Figures start after the first completed working day.", "Check again after the first completed working day.")
+
+
+# ---------------------------------------------------------------- extra queries for the cards
+def streak_signal(viewer_code: str, ctx: dict):
+    """The longest run of Present days under the market-day minimum (history up to the period end), or None."""
+    rows = person_day_rows(viewer_code, "1900-01-01", ctx["period"]["q_end"])
+    sigs = signal_rules.no_market_day_streak(rows, ctx["sig"])
+    return min(sigs, key=lambda s: (-s["numbers"]["streak_days"], s["subject_code"])) if sigs else None
+
+
+def office_lines(person: str, start: str, end: str) -> int:
+    """Plan lines of one person with miss_reason 'Office / review work' from start to end (both days included)."""
+    got = fetch_one("SELECT COUNT(*) AS n FROM CORE.JOURNEY_PLAN WHERE persona_code = ? AND miss_reason = ? "
+                    "AND plan_date BETWEEN CAST(? AS DATE) AND CAST(? AS DATE)", [person, OFFICE_REASON, start, end])
+    return int(got["n"])
+
+
+def previous_month_counts(viewer_code: str, ctx: dict):
+    """Counts of the whole previous month from the same person-day rows, or None when it has no days."""
+    last = ctx["period"]["month_start"] - timedelta(days=1)
+    first = last.replace(day=1)
+    days = fetch("SELECT cal_date FROM CORE.CALENDAR WHERE month_start = ? AND is_working_day = TRUE ORDER BY cal_date",
+                 [first.isoformat()])
+    if not days:
+        return None
+    rows = person_day_rows(viewer_code, first.isoformat(), days[-1]["cal_date"])
+    return day_counts(rows, ctx["sig"]) if rows else None
+
+
+def previous_month_name(per: dict) -> str:
+    """'Nov' for a December period."""
+    return (per["month_start"] - timedelta(days=1)).strftime("%b")
+
+
+def patch_invoicing(viewer_code: str, start: str, end: str, tses: list) -> tuple:
+    """(value invoiced, outlets billed) for the outlets of the given TSEs, start to end."""
+    rows = fetch("SELECT o.outlet_code, o.tse_code, SUM(i.line_value) AS v FROM CORE.INVOICE_LINE i "
+                 "JOIN CORE.OUTLET_MASTER o ON o.outlet_code = i.outlet_code "
+                 "JOIN APP.V_SCOPE s ON s.persona_code = o.tse_code AND s.viewer_code = ? "
+                 "WHERE i.invoice_date BETWEEN CAST(? AS DATE) AND CAST(? AS DATE) GROUP BY o.outlet_code, o.tse_code",
+                 [viewer_code, start, end])
+    mine = [r for r in rows if r["tse_code"] in tses]
+    return sum(float(r["v"]) for r in mine), len(mine)
+
+
+def outlets_reached(viewer_code: str, outlets: list, start: str, end: str) -> int:
+    """Distinct outlets of the list that a TSE visited genuinely from start to end (end may be the open day)."""
+    codes = {o["outlet_code"] for o in outlets}
+    rows = fetch("SELECT DISTINCT v.outlet_code FROM CORE.VISIT_LOG v JOIN CORE.OUTLET_MASTER o ON o.outlet_code = v.outlet_code "
+                 "JOIN APP.V_SCOPE s ON s.persona_code = o.tse_code AND s.viewer_code = ? "
+                 "WHERE v.role = 'TSE' AND v.is_genuine = TRUE AND v.visit_date BETWEEN CAST(? AS DATE) AND CAST(? AS DATE)",
+                 [viewer_code, start, end])
+    return len({r["outlet_code"] for r in rows} & codes)
+
+
+def not_working_by(person_days: list, sig: dict, key_of) -> dict:
+    """{group: [not-working person-days, person-days]}: Absent or Leave, or Present under the role's market-day minimum."""
+    out = {}
+    for r in person_days:
+        bad = r["status"] != "Present" or r["genuine_visits"] < signal_rules.market_day_min(sig, r["role"])
+        g = out.setdefault(key_of(r), [0, 0])
+        g[0] += 1 if bad else 0
+        g[1] += 1
+    return out
+
+
+def top_of(per_person: dict):
+    """(person, count) with the largest count, ties by code; None when empty."""
+    return min(per_person.items(), key=lambda kv: (-kv[1], kv[0])) if per_person else None
+
+
+# ---------------------------------------------------------------- card 1: share of people not working
+def card_not_working(viewer_code: str, ctx: dict, people: dict) -> tuple:
+    """Card 1 and its facts."""
+    per, c, sig = ctx["period"], ctx["counts"], ctx["sig"]
+    mon = per["month_start"].strftime("%b")
+    lost = c["absent_total"] + c["pnm_total"]
+    share = ratio(lost, c["all_days"])
+    prev = previous_month_counts(viewer_code, ctx)
+    prev_share = ratio(prev["absent_total"] + prev["pnm_total"], prev["all_days"]) if prev else None
+    change = round((share - prev_share) * 100, 1) if share is not None and prev_share is not None else None
+    groups = not_working_by(ctx["person_days"], sig, lambda r: people[r["persona_code"]]["cluster_code"])
+    clusters = sorted(((cl, ratio(a, b)) for cl, (a, b) in groups.items()), key=lambda kv: (-kv[1], kv[0]))   # unrounded
+    absent_sigs = signal_rules.absent_days(ctx["person_days"], sig)
+    top_abs = min(absent_sigs, key=lambda s: (-s["numbers"]["absent_days"], s["subject_code"])) if absent_sigs else None
+    top_pnm = top_of(c["pnm"])
+    target, cl_max, trend = (value_of(k) for k in ("TARGET_NOT_WORKING_PCT", "CLUSTER_NOT_WORKING_MAX", "NOT_WORKING_TREND_PTS"))
+    facts = {"share": share, "prev_share": prev_share, "change": change,        # unrounded: texts print them as percentages
+             "change_abs": abs(change) if change is not None else None, "clusters": dict(clusters),
+             "absent": c["absent_total"], "pnm": c["pnm_total"], "lost": lost,
+             "top_pnm_days": top_pnm[1] if top_pnm else 0,
+             "top_absent_days": top_abs["numbers"]["absent_days"] if top_abs else 0,
+             "target": target, "cluster_max": cl_max, "trend_pts": trend}
+    detail = [row(f"Not working, {mon}", r4(share), "share")]
+    if prev_share is not None:
+        detail.append(row(f"Not working, {previous_month_name(per)}", r4(prev_share), "share"))
+    detail += [row(f"Not working, {cl}, {mon}", r4(v), "share") for cl, v in clusters]
+    detail += [row("Absent or leave", c["absent_total"], "person-days"), row("Present, not in market", c["pnm_total"], "person-days")]
+    if top_pnm:
+        detail.append(row(f"Present, not in market: {top_pnm[0]}", top_pnm[1], "person-days"))
+    if top_abs:
+        detail.append(row(f"Absent: {top_abs['subject_code']}", top_abs["numbers"]["absent_days"], "person-days"))
+    parts = [figure("absent_or_leave_days", c["absent_total"], "person-days"),
+             figure("present_not_market_days", c["pnm_total"], "person-days"), figure("market_days_lost", lost, "person-days")]
+    texts = no_data_texts(per) if not per["completed"] else not_working_texts(facts, mon, per, clusters, top_pnm, top_abs, people)
+    return make_card("not_working_share", "Share of people not working", r4(share), "share", "FACT", None, parts,
+                     detail[:8], texts, per, change), facts
+
+
+def not_working_texts(f, mon, per, clusters, top_pnm, top_abs, people) -> tuple:
+    """why / so_what / now_what of card 1."""
+    why = f"{pct(f['share'])} of person-days in {mon} ({words_span(per['start'], per['end'])}) were not working"
+    if f["change"] is not None:
+        prev_mon = previous_month_name(per)
+        way = "up" if f["change"] > 0 else "down" if f["change"] < 0 else "level"
+        why += (f", {way} {f['change_abs']} points on {prev_mon} ({pct(f['prev_share'])})" if way != "level"
+                else f", level with {prev_mon} ({pct(f['prev_share'])})")
+    why += ". " + join_and([f"{cl} is at {pct(v)}" if i == 0 else f"{cl} at {pct(v)}" for i, (cl, v) in enumerate(clusters)]) + "."
+    why += f" {f['absent']} person-days were absent or leave and {f['pnm']} were present but not in the market."
+    clauses = [f"The share is {'above' if f['share'] > f['target'] else 'within'} the {pct_whole(f['target'])} target"]
+    clauses += [f"{cl} is above the {pct_whole(f['cluster_max'])} cluster limit" for cl, v in clusters if v > f["cluster_max"]]
+    if f["change"] is not None and f["change"] > f["trend_pts"]:
+        clauses.append(f"the rise of {f['change_abs']} points is above the {f['trend_pts']:g}-point limit")
+    so_what = f"{f['lost']} market days were lost. " + "; ".join(clauses) + "."
+    steps, who = [], []
+    if top_pnm:
+        steps.append(f"{top_pnm[0]} ({top_pnm[1]} of the {f['pnm']} present-not-market days)")
+        who.append(top_pnm[0])
+    if top_abs:
+        steps.append(f"{top_abs['subject_code']} ({f['top_absent_days']} absent days)")
+        who.append(top_abs["subject_code"])
+    if not steps:
+        return why, so_what, "No person stands out; no follow-up is suggested for this card."
+    owners = join_and(list(dict.fromkeys(people[p]["reports_to"] for p in who)))
+    return why, so_what, f"Start with {join_and(steps)}: {owners} to follow up this week."
+
+
+# ---------------------------------------------------------------- card 2: field cost with no market work
+def card_field_cost(viewer_code: str, ctx: dict, people: dict) -> tuple:
+    """Card 2 and its facts."""
+    per, c = ctx["period"], ctx["counts"]
+    cost = field_cost_numbers(ctx)
+    top = top_of(c["pnm"])
+    streak = streak_signal(viewer_code, ctx)
+    s_person = streak["subject_code"] if streak else None
+    since = text_value_of("OFFICE_WORK_SINCE")
+    lines = office_lines(s_person, since, per["q_end"]) if streak else 0
+    facts = {"pnm": c["pnm_total"], "top_days": top[1] if top else 0,
+             "streak_days": streak["numbers"]["streak_days"] if streak else 0, "office_lines": lines,
+             "cost_per_day": cost["cost"], "so_far": cost["so_far"], "forecast": cost["forecast"]}
+    method = f"{c['pnm_total']} person-days x {n(cost['cost'])} (DEMO value)"
+    parts = [figure("present_not_market_days", c["pnm_total"], "person-days", caption=by_person_text(c["pnm"])),
+             figure("field_cost_forecast", cost["forecast"], "INR", "ESTIMATE", "Month-end if the rate holds",
+                    f"{c['pnm_total']} days / {per['completed']} completed working days x {per['month_days']} working days x "
+                    f"{n(cost['cost'])} (DEMO value); rate held" if per["completed"] else "No completed working day yet")]
+    detail = [row("Present, not in market", c["pnm_total"], "person-days")]
+    if top:
+        detail.append(row(f"of which {top[0]}", top[1], "person-days"))
+    if streak:
+        detail.append(row(f"{s_person} working days without a market day", facts["streak_days"], "days"))
+        if lines:
+            detail.append(row(f"{s_person} plan lines '{OFFICE_REASON}' since {dm(since)}, to {dm(per['q_end'])}", lines, "lines"))
+    detail += [row("Cost per person-day (DEMO value)", cost["cost"], "INR", "ESTIMATE"),
+               row("Field cost so far", cost["so_far"], "INR", "ESTIMATE"),
+               row(f"Field cost by end of {per['month_start'].strftime('%B')}, rate held", cost["forecast"], "INR", "ESTIMATE")]
+    if not per["completed"]:
+        texts = no_data_texts(per)
+    else:
+        who = s_person or (top[0] if top else None)
+        why = (f"{c['pnm_total']} person-days were paid but not in the market"
+               + (f", {top[1]} of them {top[0]}'s" if top else "") + ".")
+        if streak:
+            why += f" {s_person} has had no market day for {facts['streak_days']} working days"
+            why += (f"; the plan shows '{OFFICE_REASON}' on {lines} lines since {dm(since)}, to {dm(per['q_end'])}." if lines else ".")
+        so_what = (f"{est(cost['so_far'])} so far this month at the demo cost of {n(cost['cost'])} per person-day, and "
+                   f"{est(cost['forecast'])} by the end of {per['month_start'].strftime('%B')} if the rate holds.")
+        due = due_date(per["as_of"])
+        now_what = (f"{people[who]['reports_to']} to review with {who} why the days are office work and report by {dm(due)}."
+                    if who else "No person-day was spent outside the market; no follow-up is suggested.")
+        texts = (why, so_what, now_what)
+    return make_card("field_cost", "Field cost with no market work", cost["so_far"], "INR", "ESTIMATE", method, parts,
+                     detail, texts, per), facts
+
+
+# ---------------------------------------------------------------- card 3: outlets with no TSE in market
+def card_no_tse(viewer_code: str, ctx: dict, people: dict) -> tuple:
+    """Card 3 and its facts."""
+    per, patch = ctx["period"], ctx["patch"]
+    real, loss = value_of("SALES_REALISATION_RATE"), value_of("SALES_LOSS_WITHOUT_TSE")
+    risk = rupees(patch["potential"] * real * loss)
+    open_day = per["as_of"].isoformat()
+    reached = outlets_reached(viewer_code, patch["outlets"], per["start"], open_day) if patch["count"] else 0
+    tses = patch["tses"]
+    invoiced, billed = patch_invoicing(viewer_code, per["start"], per["q_end"], tses) if patch["count"] else (0.0, 0)
+    facts = {"outlets": patch["count"], "potential": rupees(patch["potential"]), "a_class": patch["a_count"],
+             "a_potential": rupees(patch["a_potential"]), "reached": reached, "at_risk": risk, "invoiced": rupees(invoiced),
+             "billed": billed, "market_days": 0, "completed": per["completed"]}
+    parts = [figure("monthly_potential", rupees(patch["potential"]), "INR", caption="Potential per month of those outlets"),
+             figure("a_class_outlets", patch["a_count"], "outlets", caption=f"A-class potential {n(patch['a_potential'])} a month"),
+             figure("outlets_reached", reached, "outlets", caption=f"Reached by a TSE visit, {span(per['start'], open_day)}"),
+             figure("secondary_sales_at_risk", risk, "INR", "ESTIMATE", "A risk, not a loss",
+                    f"{n(patch['potential'])} potential x {real:g} realisation x {loss:.2f} share lost without a TSE "
+                    "(DEMO values); per month")]
+    win = span(per["start"], per["q_end"]) if per["end"] else "no completed day"
+    detail = [row("Outlets with no TSE in market", patch["count"], "outlets"),
+              row("Monthly potential of those outlets", rupees(patch["potential"]), "INR"),
+              row("A-class outlets", patch["a_count"], "outlets"),
+              row(f"Outlets reached by a TSE visit, {span(per['start'], open_day)}", reached, "outlets")]
+    if tses:
+        detail.append(row(f"{', '.join(tses)} market days, {win}", f"0 of {per['completed']}", "days"))
+    detail += [row(f"Invoiced in the patch, {win}", rupees(invoiced), "INR"),
+               row(f"Outlets billed in the patch, {win}", billed, "outlets"),
+               row("Secondary sales at risk", risk, "INR", "ESTIMATE")]
+    if not per["completed"]:
+        texts = no_data_texts(per)
+    elif not patch["count"]:
+        texts = ("Every TSE in scope had at least one market day in the period, so no outlet is without cover.",
+                 "No sales are at risk from missing TSE cover.", "No action is needed for this card.")
+    else:
+        owners = join_and(list(dict.fromkeys(people[t]["reports_to"] for t in tses)))
+        why = (f"The {patch['count']} outlets belong to {join_and(tses)}, who had 0 market days of {per['completed']}. "
+               f"A TSE visit reached {reached} of the {patch['count']} from {words_span(per['start'], open_day)} "
+               f"(includes the open day); {patch['a_count']} are A-class.")
+        so_what = (f"Their potential is {n(patch['potential'])} a month. Sales at risk: {est(risk)}. This is a risk, not a loss: "
+                   f"the patch invoiced {n(invoiced)} from {words_span(per['start'], per['q_end'])}, and no loss has been measured.")
+        now_what = (f"Cover the {patch['a_count']} A-class outlets first: {owners}, or a neighbouring TSE through the ASM, "
+                    f"by {dm(due_date(per['as_of']))}.")
+        texts = (why, so_what, now_what)
+    return make_card("no_tse_outlets", "Outlets with no TSE in market", patch["count"], "outlets", "FACT", None, parts,
+                     detail, texts, per), facts
+
+
+# ---------------------------------------------------------------- card 4: MJP adherence
+def card_adherence(viewer_code: str, ctx: dict, people: dict) -> tuple:
+    """Card 4 and its facts."""
+    per, sig, plans = ctx["period"], ctx["sig"], ctx["plans"]
+    dsr = [r for r in plans if r["role"] == "DSR"]
+    tse = [r for r in plans if r["role"] == "TSE"]
+    d_pl, d_vis = sum(r["planned"] for r in dsr), sum(r["visited"] for r in dsr)
+    t_pl, t_vis = sum(r["planned"] for r in tse), sum(r["visited"] for r in tse)
+    t_gen, t_no_plan = sum(r["genuine"] for r in tse), sum(r["genuine_no_plan"] for r in tse)
+    lost = visits_not_made(plans)
+    head, d_adh, t_adh = ratio(d_vis + t_vis, d_pl + t_pl), ratio(d_vis, d_pl), ratio(t_vis, t_pl)
+    floor = sorted(signal_rules.adherence_floor(plans, sig, (per["start"], per["q_end"])),
+                   key=lambda s: (-(s["breach_ratio"] or float("inf")), s["subject_code"]))
+    low, worst = sig["ADHERENCE_MIN"], (floor[0] if floor else None)
+    facts = {"made": d_vis + t_vis, "planned": d_pl + t_pl, "head": head, "dsr": d_adh, "tse": t_adh,
+             "tse_in_plan": t_gen - t_no_plan, "tse_not_in_plan": t_no_plan, "tse_genuine": t_gen, "not_made": lost["total"],
+             "dsr_not_made": lost["DSR"], "tse_not_made": lost["TSE"], "min": low}
+    parts = [figure("dsr_adherence", r4(d_adh), "share"), figure("tse_adherence", r4(t_adh), "share"),
+             figure("tse_visits_in_plan", t_gen - t_no_plan, "visits"), figure("tse_visits_not_in_plan", t_no_plan, "visits"),
+             figure("tse_genuine_visits", t_gen, "visits"), figure("outlet_visits_not_made", lost["total"], "visits")]
+    detail = [row("DSR adherence", r4(d_adh), "share"), row("TSE adherence", r4(t_adh), "share"),
+              row("TSE visits in plan", t_gen - t_no_plan, "visits"), row("TSE visits not in plan", t_no_plan, "visits"),
+              row(f"Genuine TSE visits, {span(per['start'], per['q_end'])}", t_gen, "visits"),
+              row("Visits not made", lost["total"], "visits"), row("Visits not made: DSR", lost["DSR"], "visits"),
+              row("Visits not made: TSE", lost["TSE"], "visits")]
+    if not per["completed"]:
+        texts = no_data_texts(per)
+    else:
+        why = (f"{n(d_vis + t_vis)} of {n(d_pl + t_pl)} planned visits were made in plan ({pct(head)}): DSR {pct(d_adh)}, "
+               f"TSE {pct(t_adh)}.")
+        if worst:
+            p, nums = worst["subject_code"], worst["numbers"]
+            low_share = nums["visited"] / nums["planned"]                      # the signal's own value is rounded to 4 places
+            facts["lowest"] = {"visited": nums["visited"], "planned": nums["planned"], "adherence": low_share}
+            why += f" {p} made {nums['visited']} of {nums['planned']} ({pct(low_share)})"
+            others = [r for r in tse if r["persona_code"] != p and r["planned"]] if people[p]["role"] == "TSE" else []
+            if others:
+                facts["others"] = {r["persona_code"]: r["visited"] / r["planned"] for r in others}
+                why += f"; the other TSEs {join_and([pct(r['visited'] / r['planned']) for r in others])}"
+            why += "."
+        why += f" Of {t_gen} genuine TSE visits, {t_gen - t_no_plan} were in plan and {t_no_plan} were not in plan."
+        weak = [f"{role} adherence is {pct(v)}" for role, v in (("DSR", d_adh), ("TSE", t_adh)) if v is not None and v < low]
+        so_what = (f"{lost['total']} planned visits were not made (DSR {lost['DSR']}, TSE {lost['TSE']}). "
+                   + (f"{join_and(weak)}, under the {pct_whole(low)} minimum." if weak
+                      else f"DSR and TSE adherence are at or above the {pct_whole(low)} minimum."))
+        now_what = f"The {t_no_plan} visits not in plan are shown as a count only."
+        if worst:
+            p = worst["subject_code"]
+            since = text_value_of("OFFICE_WORK_SINCE")
+            k = office_lines(p, since, per["q_end"])
+            facts["office_lines"] = k
+            fix = (f"Fix {p}'s plan: {k} plan lines since {dm(since)}, to {dm(per['q_end'])}, are office work."
+                   if k else f"Review {p}'s plan with {people[p]['reports_to']}.")
+            now_what = f"{fix} {now_what}"
+        texts = (why, so_what, now_what)
+    return make_card("mjp_adherence", "MJP adherence: in plan and not in plan", r4(head), "share", "FACT", None, parts,
+                     detail, texts, per), facts
+
+
+# ---------------------------------------------------------------- card 5: month-end forecast
+def card_forecast(viewer_code: str, ctx: dict, people: dict) -> tuple:
+    """Card 5 and its facts."""
+    per, c, patch = ctx["period"], ctx["counts"], ctx["patch"]
+    recovery = value_of("INTERVENTION_RECOVERY_PCT")
+    sales = dsr_sales_rows(viewer_code, per["start"], per["q_end"])
+    invoiced = sum(r["invoiced"] for r in sales)
+    target = rupees(sum(r["target_value"] for r in sales))
+    done, month = per["completed"], per["month_days"]
+    run = rupees(invoiced / done * month) if done else None
+    open_in = per["as_of"] in per["working_dates"] and done > 0
+    with_open = sum(r["invoiced"] for r in dsr_sales_rows(viewer_code, per["start"], per["as_of"].isoformat()))
+    base_open = rupees(with_open / (done + 1) * month) if open_in else None
+    tses = patch["tses"]
+    lost_days = sum(c["days"].get(t, 0) - c["market"].get(t, 0) for t in tses)
+    patch_billed = patch_invoicing(viewer_code, per["start"], per["q_end"], tses)[0] if tses else 0.0
+    daily = ratio(patch_billed, done)
+    inter = rupees(run + lost_days * daily * recovery) if run is not None and daily is not None else run
+    attain, attain_open = ratio(run, target), ratio(base_open, target)               # unrounded for the texts
+    gap = None if run is None else target - run
+    facts = {"invoiced": rupees(invoiced), "completed": done, "month_days": month, "run_rate": run, "base_open": base_open,
+             "target": target, "attain": attain, "attain_open": attain_open, "gap": None if gap is None else abs(rupees(gap)),
+             "intervention": inter, "recovery": recovery, "lost_days": lost_days}
+    mon = per["month_start"].strftime("%B")
+    method = (f"{n(invoiced)} invoiced / {done} completed working days x {month} working days in "
+              f"{per['month_start'].strftime('%b')}; {mon} only") if done else "No completed working day yet"
+    parts = [figure("baseline_with_open_day", base_open, "INR", "ESTIMATE", "Counting the open day",
+                    f"{n(with_open)} invoiced to the open day / {done + 1} working days x {month}" if open_in
+                    else "The reporting day is not a working day, or no day is completed"),
+             figure("target", target, "INR"), figure("attainment", r4(attain), "share", "ESTIMATE", "Baseline / target", method),
+             figure("intervention", inter, "INR", "ESTIMATE", "Could reach about",
+                    f"baseline + {lost_days} lost days x {n(daily or 0)} a day in the patch x {recovery:g} recovery (DEMO value)")]
+    detail = [row(f"Baseline month-end billing ({done} completed days)", run, "INR", "ESTIMATE"),
+              row("Baseline counting the open day", base_open, "INR", "ESTIMATE"), row("Target", target, "INR"),
+              row("Attainment of target", r4(attain), "share", "ESTIMATE"),
+              row("Gap to target", None if gap is None else rupees(gap), "INR", "ESTIMATE"),
+              row("Intervention: could reach about", inter, "INR", "ESTIMATE"),
+              row(f"Invoiced, {span(per['start'], per['q_end'])}" if done else "Invoiced", rupees(invoiced), "INR"),
+              row("Completed working days", done, "days")]
+    if not done:
+        texts = no_data_texts(per)
+    else:
+        why = (f"At the pace of the {done} completed working days, {mon} billing would reach about {est(run)} against a target "
+               f"of {n(target)} ({pct(attain)}).")
+        if base_open is not None:
+            why += f" Counting the open day it would be about {est(base_open)} ({pct(attain_open)})."
+        so_what = (f"The baseline is above the target by about {est(-gap)}. " if gap < 0
+                   else f"The gap to target is about {est(gap)}. ") + f"The month may not behave like its first {done} days."
+        if lost_days and daily:
+            now_what = (f"If {pct_whole(recovery)} of the billing of the {lost_days} days lost in {join_and(tses)}'s patch is "
+                        f"recovered, the month could reach about {est(inter)}.")
+        else:
+            now_what = f"No patch lost days, so the intervention line equals the baseline of about {est(run)}."
+        texts = (why, so_what, now_what)
+    return make_card("month_end_forecast", "Month-end forecast: baseline, target, intervention", run, "INR", "ESTIMATE", method,
+                     parts, detail, texts, per), facts
+
+
+# ---------------------------------------------------------------- the entry points
+def build_cards(viewer_code: str, as_of=None) -> list:
+    """[(card, facts)] for the five cards, in the order of block B."""
+    ctx = context(viewer_code, as_of)
+    people = {p["persona_code"]: p for p in scope_people(viewer_code)}
+    return [card_not_working(viewer_code, ctx, people), card_field_cost(viewer_code, ctx, people),
+            card_no_tse(viewer_code, ctx, people), card_adherence(viewer_code, ctx, people),
+            card_forecast(viewer_code, ctx, people)]
+
+
+def cards(viewer_code: str, as_of=None) -> list:
+    """The five cards of block B for the viewer's scope, in order."""
+    return [card for card, _facts in build_cards(viewer_code, as_of)]
+
+
+def card_facts(viewer_code: str, as_of=None) -> dict:
+    """{card id: facts}: the numbers each card's templates may print."""
+    return {card["id"]: facts for card, facts in build_cards(viewer_code, as_of)}
+
+
+def guard_input(facts: dict, codes: list) -> dict:
+    """Input for ai/guard.unknown_pairs: the facts, each share (a ratio under 3) also as a percentage, and the people codes the text may name."""
+    from ai.guard import numbers_in
+    pcts = {f"pct_{i}": round(v * 100, 1) for i, v in enumerate(numbers_in(facts)) if 0 < v < 3}
+    return {"team": {**facts, "as_percent": pcts}, "reports": {c: {} for c in codes}}

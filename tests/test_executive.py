@@ -3,6 +3,8 @@
 Real cases from the committed CSV files through the throw-away CSV-built test_db (never data/srtm.duckdb, never a model,
 never the open demo check-in). as_of '2026-12-10' means 1-9 Dec 2026: 7 of 22 working days (docs/poc_assessment.md).
 """
+import re
+
 import pytest
 
 from core import db
@@ -29,10 +31,12 @@ def test_period_skips_a_weekend_to_the_last_completed_working_day(test_db):
     assert (p["end"], p["completed"]) == ("2026-12-11", 9)
 
 
-@pytest.mark.parametrize("bad", ["2026-13-45", "yesterday", "2026-12-01"])
-def test_a_bad_as_of_or_a_month_with_no_completed_day_is_bad_input(test_db, bad):
+@pytest.mark.parametrize("bad", ["2026-13-45", "yesterday", "26-12-01", "2026/12/01"])
+def test_a_bad_as_of_is_bad_input(test_db, bad):
     with pytest.raises(BadInput):
         ex.impact_figures("GT001", as_of=bad)
+    with pytest.raises(BadInput):
+        ex.cards("GT001", as_of=bad)
 
 
 def test_unknown_viewer_is_not_found_and_other_roles_are_not_allowed(test_db):
@@ -154,9 +158,13 @@ def test_the_function_is_pure_same_call_same_list(test_db):
 
 
 # ---------------------------------------------------------------- settings: fallbacks and table values
+NUMERIC = sorted(set(ex.FALLBACKS) - set(ex.TEXT_SETTINGS))
+
+
 def test_every_fallback_is_used_when_the_table_has_no_row(test_db):
-    for name, raw in ex.FALLBACKS.items():
-        assert ex.setting(name) == (float(raw), "fallback")
+    for name in NUMERIC:
+        assert ex.setting(name) == (float(ex.FALLBACKS[name]), "fallback")
+    assert ex.text_value_of("OFFICE_WORK_SINCE") == "2026-11-17"
 
 
 def test_the_four_demo_values_are_the_agreed_ones(test_db):
@@ -165,10 +173,17 @@ def test_the_four_demo_values_are_the_agreed_ones(test_db):
         "INTERVENTION_RECOVERY_PCT": 0.5}
 
 
-@pytest.mark.parametrize("name", sorted(ex.FALLBACKS))
+@pytest.mark.parametrize("name", NUMERIC)
 def test_a_table_row_replaces_each_fallback(fresh_db, name):
     db.execute("INSERT INTO CORE.CONFIG_THRESHOLD (param_name, value) VALUES (?, ?)", [name, "7"])
     assert ex.setting(name) == (7.0, "table")
+
+
+def test_a_table_row_replaces_the_office_work_anchor(fresh_db):
+    db.execute("INSERT INTO CORE.CONFIG_THRESHOLD (param_name, value) VALUES ('OFFICE_WORK_SINCE', '2026-11-23')")
+    assert ex.text_value_of("OFFICE_WORK_SINCE") == "2026-11-23"
+    card = next(c for c in ex.cards("GT001", AS_OF) if c["id"] == "field_cost")
+    assert "132 lines since 23 Nov, to 9 Dec" in card["why"]
 
 
 def test_a_table_value_changes_the_figures_with_no_code_change(fresh_db):
@@ -220,3 +235,300 @@ def test_method_text_states_the_rules_in_words(test_db):
                    "this month only", "ESTIMATE", "demo values"):
         assert phrase in text
     assert signal_rules.market_day_min(signal_rules.load_settings(), "DSR") == 10
+
+
+# ================================================================ no completed working day in the month (as_of 1 Dec)
+NO_DAY = "2026-12-01"
+
+
+def test_no_completed_day_impact_figures_return_zero_counts_and_no_forecast(test_db):
+    rows = ex.impact_figures("GT001", NO_DAY)
+    assert [r["key"] for r in rows] == ["field_cost_no_market_work", "field_cost_forecast", "market_days_lost",
+                                        "outlet_visits_not_made", "outlets_no_tse_in_market", "secondary_sales_at_risk"]
+    assert by(rows, "field_cost_forecast")["value"] is None and by(rows, "field_cost_forecast")["label"] == "ESTIMATE"
+    for key in ("field_cost_no_market_work", "market_days_lost", "outlet_visits_not_made", "outlets_no_tse_in_market",
+                "secondary_sales_at_risk"):
+        assert by(rows, key)["value"] == 0
+    assert all(p["value"] == 0 for r in rows for p in r["parts"])
+    assert all(r["period_start"] == "2026-12-01" and r["period_end"] is None for r in rows)
+
+
+def test_no_completed_day_cards_return_without_error_ratios_none_counts_zero(test_db):
+    cards = {c["id"]: c for c in ex.cards("GT001", NO_DAY)}
+    assert cards["not_working_share"]["headline_value"] is None and cards["mjp_adherence"]["headline_value"] is None
+    assert cards["month_end_forecast"]["headline_value"] is None and cards["no_tse_outlets"]["headline_value"] == 0
+    assert cards["field_cost"]["headline_value"] == 0
+    for c in cards.values():
+        assert "No working day has been completed yet" in c["why"] and c["period_end"] is None
+
+
+def test_no_completed_day_through_the_default_date_and_method_and_assumptions(fresh_db):
+    from engine import clock
+    clock.set_now("2026-12-01 09:00:00")
+    assert ex.impact_figures("CH002")[2]["value"] == 0               # as_of None -> the demo date, which has no completed day
+    out = ex.method_and_assumptions("GT001")
+    assert [s["name"] for s in out["settings"]] == ex.SETTING_ORDER and "market day" in out["text"]
+
+
+# ================================================================ B. the five cards
+CARD_KEYS = ["id", "headline", "headline_value", "headline_unit", "change_pts", "kind", "label", "method", "parts", "detail",
+             "why", "so_what", "now_what", "text_source", "assumptions", "period_start", "period_end"]
+CARD_IDS = ["not_working_share", "field_cost", "no_tse_outlets", "mjp_adherence", "month_end_forecast"]
+
+
+@pytest.fixture(scope="module")
+def gt_cards(test_db):
+    return {c["id"]: c for c in ex.cards("GT001", AS_OF)}
+
+
+def vals(rows, key="key"):
+    return {r[key]: r["value"] for r in rows}
+
+
+def test_five_cards_in_order_with_exactly_the_sheets_keys(gt_cards):
+    assert list(gt_cards) == CARD_IDS
+    for c in gt_cards.values():
+        assert list(c) == CARD_KEYS and "detail_key" not in c
+        assert c["text_source"] == "template" and (c["period_start"], c["period_end"]) == ("2026-12-01", "2026-12-09")
+        assert all(FIGURE_KEYS == set(p) for p in c["parts"])
+        assert 4 <= len(c["detail"]) <= 8 and all({"name", "value", "unit", "kind"} == set(d) for d in c["detail"])
+
+
+def test_card_1_not_working_share(gt_cards):
+    c = gt_cards["not_working_share"]
+    assert c["headline_value"] == 0.2262 and c["kind"] == "FACT" and c["label"] is None and c["method"] is None
+    assert c["change_pts"] == 7.2                                                       # Nov 37 of 240 = 15.4 %
+    assert vals(c["parts"]) == {"absent_or_leave_days": 9, "present_not_market_days": 10, "market_days_lost": 19}
+    d = vals(c["detail"], "name")
+    assert d["Not working, Dec"] == 0.2262 and d["Not working, Nov"] == 0.1542
+    assert d["Not working, CL002, Dec"] == 0.3095 and d["Not working, CL001, Dec"] == 0.1429
+    assert d["Present, not in market: TS004"] == 7 and d["Absent: DS006"] == 3
+    assert c["assumptions"] == ["MIN_VISITS_MARKET_DAY_DSR", "MIN_VISITS_MARKET_DAY_TSE", "TARGET_NOT_WORKING_PCT",
+                                "CLUSTER_NOT_WORKING_MAX", "NOT_WORKING_TREND_PTS"]
+    assert "TS004" in c["now_what"] and "DS006" in c["now_what"] and "AS004" in c["now_what"] and "TS003" in c["now_what"]
+
+
+def test_card_1_the_nov_share_is_recomputed_from_the_csv_rows(test_db):
+    rows = ex.person_day_rows("GT001", "2026-11-01", "2026-11-30")
+    sig = signal_rules.load_settings()
+    c = ex.day_counts(rows, sig)
+    assert (c["all_days"], c["absent_total"] + c["pnm_total"]) == (240, 37)
+
+
+def test_percentages_in_the_texts_come_from_the_unrounded_ratio(gt_cards):
+    """0.3095 (4 places) would print 30.9%: the text must print 31.0% (30.95 of the unrounded 13 of 42)."""
+    c1 = gt_cards["not_working_share"]
+    assert "CL002 is at 31.0% and CL001 at 14.3%" in c1["why"]
+    assert vals(c1["detail"], "name")["Not working, CL002, Dec"] == 0.3095
+    assert "22.6%" in c1["why"] and "15.4%" in c1["why"]
+    assert "(79.2%): DSR 81.8%, TSE 69.6%" in gt_cards["mjp_adherence"]["why"]
+    assert "(96.4%)" in gt_cards["month_end_forecast"]["why"] and "(92.2%)" in gt_cards["month_end_forecast"]["why"]
+
+
+def test_card_2_field_cost(gt_cards):
+    c = gt_cards["field_cost"]
+    assert (c["headline_value"], c["kind"], c["label"]) == (25_000, "ESTIMATE", "ESTIMATE") and "DEMO" in c["method"]
+    assert vals(c["parts"]) == {"present_not_market_days": 10, "field_cost_forecast": 78_571}
+    assert [p["kind"] for p in c["parts"]] == ["FACT", "ESTIMATE"]
+    d = vals(c["detail"], "name")
+    assert d["of which TS004"] == 7 and d["TS004 working days without a market day"] == 13
+    lines = [r for r in c["detail"] if "Office / review work" in r["name"]]
+    assert len(lines) == 1 and lines[0]["value"] == 146 and "since 17 Nov, to 9 Dec" in lines[0]["name"]
+    assert "'Office / review work' on 146 lines since 17 Nov, to 9 Dec." in c["why"]
+    assert d["Field cost so far"] == 25_000 and d["Cost per person-day (DEMO value)"] == 2500
+    assert {r["name"]: r["kind"] for r in c["detail"]}["Field cost so far"] == "ESTIMATE"
+
+
+def test_card_2_office_lines_are_146_to_9_dec_and_156_with_the_open_day(test_db):
+    """The audit's 156 includes the open day (10 Dec); the card stops at the last completed working day."""
+    sql = ("SELECT COUNT(*) AS n FROM CORE.JOURNEY_PLAN WHERE persona_code = 'TS004' AND miss_reason = 'Office / review work' "
+           "AND plan_date BETWEEN DATE '2026-11-17' AND DATE '{}'")
+    assert db.query(sql.format("2026-12-09"))["n"][0] == 146 and db.query(sql.format("2026-12-10"))["n"][0] == 156
+    assert ex.office_lines("TS004", "2026-11-17", "2026-12-09") == 146 and ex.office_lines("TS004", "2026-11-17", "2026-12-10") == 156
+
+
+def test_card_2_leaves_the_office_row_out_when_there_are_no_lines_since_the_anchor(fresh_db):
+    db.execute("INSERT INTO CORE.CONFIG_THRESHOLD (param_name, value) VALUES ('OFFICE_WORK_SINCE', '2026-12-11')")
+    c = next(x for x in ex.cards("GT001", AS_OF) if x["id"] == "field_cost")
+    assert not any("Office / review work" in r["name"] for r in c["detail"]) and "Office" not in c["why"]
+    assert "13 working days." in c["why"] and 4 <= len(c["detail"]) <= 8
+
+
+def test_card_3_no_tse_outlets(gt_cards):
+    c = gt_cards["no_tse_outlets"]
+    assert (c["headline_value"], c["kind"], c["label"], c["method"]) == (250, "FACT", None, None)
+    assert vals(c["parts"]) == {"monthly_potential": 2_742_740, "a_class_outlets": 40, "outlets_reached": 16,
+                                "secondary_sales_at_risk": 164_564}
+    assert [p["kind"] for p in c["parts"]] == ["FACT", "FACT", "FACT", "ESTIMATE"]
+    assert by(c["parts"], "a_class_outlets")["caption"] == "A-class potential 1,066,401 a month"
+    d = vals(c["detail"], "name")
+    assert d["Invoiced in the patch, 1-9 Dec"] == 1_087_732 and d["Outlets billed in the patch, 1-9 Dec"] == 163
+    assert d["TS004 market days, 1-9 Dec"] == "0 of 7" and d["Outlets reached by a TSE visit, 1-10 Dec"] == 16
+
+
+def test_card_4_mjp_adherence(gt_cards):
+    c = gt_cards["mjp_adherence"]
+    assert (c["headline_value"], c["kind"]) == (0.7923, "FACT")
+    assert vals(c["parts"]) == {"dsr_adherence": 0.818, "tse_adherence": 0.6964, "tse_visits_in_plan": 234,
+                                "tse_visits_not_in_plan": 30, "tse_genuine_visits": 264, "outlet_visits_not_made": 331}
+    assert [(r["name"], r["value"]) for r in c["detail"]] == [
+        ("DSR adherence", 0.818), ("TSE adherence", 0.6964), ("TSE visits in plan", 234), ("TSE visits not in plan", 30),
+        ("Genuine TSE visits, 1-9 Dec", 264), ("Visits not made", 331), ("Visits not made: DSR", 229),
+        ("Visits not made: TSE", 102)]                                                    # the sheet's rows, no person rows
+    assert "TS004" not in " ".join(r["name"] for r in c["detail"])
+    assert "1,263 of 1,594" in c["why"] and "TS004 made 15 of 84 (17.9%)" in c["why"]
+    assert "Fix TS004's plan: 146 plan lines since 17 Nov, to 9 Dec, are office work." in c["now_what"]
+    assert "83.3%, 84.5% and 92.9%" in c["why"] and "234 were in plan and 30 were not in plan" in c["why"]
+
+
+def test_card_5_month_end_forecast(gt_cards):
+    c = gt_cards["month_end_forecast"]
+    assert (c["kind"], c["label"]) == ("ESTIMATE", "ESTIMATE") and abs(c["headline_value"] - 11_611_464) <= 5
+    p = vals(c["parts"])
+    assert [x["key"] for x in c["parts"]] == ["baseline_with_open_day", "target", "attainment", "intervention"]
+    assert abs(p["baseline_with_open_day"] - 11_108_051) <= 5 and p["target"] == 12_048_600
+    assert p["attainment"] == 0.9637 and abs(p["intervention"] - 12_155_330) <= 5
+    assert [x["kind"] for x in c["parts"]] == ["ESTIMATE", "FACT", "ESTIMATE", "ESTIMATE"]
+    d = vals(c["detail"], "name")
+    assert abs(d["Gap to target"] - 437_136) <= 5 and d["Completed working days"] == 7
+    assert "7 completed working days x 22 working days in Dec" in c["method"]
+
+
+def test_card_5_baseline_with_the_open_day_uses_8_days(test_db):
+    from engine import executive
+    sales = executive.dsr_sales_rows("GT001", "2026-12-01", "2026-12-10")
+    assert abs(sum(r["invoiced"] for r in sales) / 8 * 22 - 11_108_051) <= 5
+
+
+def test_card_5_intervention_follows_the_recovery_setting_in_the_table(fresh_db):
+    db.execute("INSERT INTO CORE.CONFIG_THRESHOLD (param_name, value) VALUES ('INTERVENTION_RECOVERY_PCT', '1')")
+    c = next(x for x in ex.cards("GT001", AS_OF) if x["id"] == "month_end_forecast")
+    assert abs(vals(c["parts"])["intervention"] - (c["headline_value"] + 1_087_732)) <= 5
+
+
+def test_facts_and_estimates_are_labelled_on_every_card(gt_cards):
+    for c in gt_cards.values():
+        assert (c["label"] == "ESTIMATE") == (c["kind"] == "ESTIMATE") and (c["method"] is not None) == (c["kind"] == "ESTIMATE")
+        for fig in c["parts"]:
+            assert (fig["label"] == "ESTIMATE") == (fig["kind"] == "ESTIMATE")
+            assert (fig["method"] is not None) == (fig["kind"] == "ESTIMATE")
+        assert all(d["kind"] in ("FACT", "ESTIMATE") for d in c["detail"])
+
+
+# ---------------------------------------------------------------- scope
+def test_a_ch_sees_only_their_cluster_on_every_card(test_db):
+    c1 = {c["id"]: c for c in ex.cards("CH001", AS_OF)}
+    c2 = {c["id"]: c for c in ex.cards("CH002", AS_OF)}
+    assert c1["no_tse_outlets"]["headline_value"] == 0 and c2["no_tse_outlets"]["headline_value"] == 250
+    for cid, other in (("CH001", "CL002"), ("CH002", "CL001")):
+        for c in ex.cards(cid, AS_OF):
+            text = " ".join([c["why"], c["so_what"], c["now_what"]] + [d["name"] for d in c["detail"]])
+            assert other not in text
+    names = [d["name"] for d in c1["not_working_share"]["detail"]]
+    assert "Not working, CL001, Dec" in names and not any("CL002" in x for x in names)
+    for cid in ("not_working_share", "mjp_adherence"):
+        assert c1[cid]["headline_value"] != c2[cid]["headline_value"]
+    assert abs(c1["month_end_forecast"]["parts"][1]["value"] + c2["month_end_forecast"]["parts"][1]["value"] - 12_048_600) <= 1
+    gt_target = next(p for p in ex.cards("GT001", AS_OF)[4]["parts"] if p["key"] == "target")["value"]
+    assert gt_target == 12_048_600
+    assert c1["month_end_forecast"]["parts"][1]["value"] == 6_747_700 and c2["month_end_forecast"]["parts"][1]["value"] == 5_300_900
+
+
+def test_card_errors_match_block_a(test_db):
+    with pytest.raises(NotFound):
+        ex.cards("XX999", AS_OF)
+    for code in ("RS004", "AS004", "TS004", "DS008"):
+        with pytest.raises(NotAllowed):
+            ex.cards(code, AS_OF)
+
+
+def test_cards_are_pure_same_call_same_list(test_db):
+    assert ex.cards("GT001", AS_OF) == ex.cards("GT001", AS_OF)
+
+
+# ---------------------------------------------------------------- wording rules
+def text_of(c):
+    return " ".join([c["why"], c["so_what"], c["now_what"]])
+
+
+def test_card_3_says_risk_not_a_loss_and_states_the_patch_invoiced_figure(gt_cards):
+    t = gt_cards["no_tse_outlets"]["so_what"]
+    assert "a risk, not a loss" in t and "1,087,732" in t and "no loss has been measured" in t
+    assert "lost" not in t.lower() and "ESTIMATE 164,564" in t
+
+
+def test_card_4_uses_no_good_or_bad_wording_and_no_all_time_count(gt_cards):
+    t = text_of(gt_cards["mjp_adherence"]).lower()
+    for word in ("good", "bad", "poor", "worse", "better", "excellent", "wrong", "problem", "concern", "fault", "weak", "strong"):
+        assert not re.search(rf"\b{word}\b", t), word
+    assert "all time" not in t and "264 all" not in t and "30 were not in plan" in t
+    assert all("all time" not in d["name"].lower() for d in gt_cards["mjp_adherence"]["detail"])
+
+
+def test_card_5_says_could_reach_about_and_never_will(gt_cards):
+    c = gt_cards["month_end_forecast"]
+    t = text_of(c)
+    assert "could reach about" in c["now_what"] and not re.search(r"\bwill\b", t.lower())
+    assert "would reach about" in c["why"]
+
+
+def test_cards_1_and_5_never_refer_to_each_other(gt_cards):
+    t1, t5 = text_of(gt_cards["not_working_share"]).lower(), text_of(gt_cards["month_end_forecast"]).lower()
+    for word in ("forecast", "billing", "invoiced", "run rate", "month-end", "target of", "baseline"):
+        assert word not in t1, word
+    for word in ("not working", "absent", "leave", "present", "attendance", "market day", "card 1", "because", "caused", "due to"):
+        assert word not in t5, word
+
+
+@pytest.mark.parametrize("viewer", ["GT001", "CH001", "CH002"])
+def test_every_demo_rupee_figure_in_the_text_carries_the_word_estimate(test_db, viewer):
+    for c in ex.cards(viewer, AS_OF):
+        text = text_of(c)
+        est_values = [c["headline_value"]] + [p["value"] for p in c["parts"] if p["kind"] == "ESTIMATE" and p["unit"] == "INR"]
+        for v in est_values:
+            if c["kind"] == "FACT" and v is c["headline_value"] or not v or v < 1000:
+                continue
+            for m in re.finditer(rf"(?<![\d,]){re.escape(f'{v:,.0f}')}(?![\d,])", text):
+                assert text[:m.start()].endswith("ESTIMATE "), (c["id"], v)
+
+
+# ---------------------------------------------------------------- number guard on the template text
+@pytest.mark.parametrize("viewer", ["GT001", "CH001", "CH002"])
+def test_template_text_passes_the_number_guard(test_db, viewer):
+    from ai.guard import unknown_pairs
+    people = ex.scope_people(viewer)
+    codes = [p["persona_code"] for p in people] + sorted({p["cluster_code"] for p in people})     # people and clusters
+    facts = ex.card_facts(viewer, AS_OF)
+    for c in ex.cards(viewer, AS_OF):
+        problems = unknown_pairs([c["why"], c["so_what"], c["now_what"]], ex.guard_input(facts[c["id"]], codes))
+        assert problems == [], (viewer, c["id"], problems)
+
+
+def test_the_guard_does_reject_a_number_that_is_not_in_the_facts(test_db):
+    from ai.guard import unknown_pairs
+    facts = ex.card_facts("GT001", AS_OF)["field_cost"]
+    bad = unknown_pairs(["10 person-days were paid but not in the market, 8 of them TS004's."],
+                        ex.guard_input(facts, ["TS004"]))
+    assert bad and "8" in bad[0]
+
+
+# ---------------------------------------------------------------- due date (fallback setting)
+def test_due_date_is_two_working_days_after_as_of(test_db):
+    assert ex.due_date("2026-12-10") == "2026-12-14"                       # Thursday -> Friday 11, Monday 14
+    assert ex.due_date("2026-12-11") == "2026-12-15"
+    assert ex.due_date("2026-12-31") == "2026-12-31"                       # the calendar ends: the last day it has
+
+
+def test_a_table_value_changes_the_due_days(fresh_db):
+    db.execute("INSERT INTO CORE.CONFIG_THRESHOLD (param_name, value) VALUES ('TOP_ACTIONS_DUE_DAYS', '1')")
+    assert ex.due_date("2026-12-10") == "2026-12-11"
+
+
+# ---------------------------------------------------------------- the committed real sample for the CH screen
+def test_the_ch002_sample_is_the_real_output_and_names_no_table_or_view(test_db):
+    import json
+    from pathlib import Path
+    raw = (Path(__file__).resolve().parent.parent / "docs" / "samples" / "cards_CH002.json").read_text(encoding="utf-8")
+    assert json.loads(raw) == json.loads(json.dumps(ex.cards("CH002", AS_OF)))          # regenerate the file if the figures change
+    assert not re.search(r"(?i)\b(CORE|APP)\.|\bV_[A-Z_]+|HIERARCHY_MASTER|VISIT_LOG|JOURNEY_PLAN|ATTENDANCE_LOG|INVOICE_LINE|"
+                         r"OUTLET_MASTER|CONFIG_THRESHOLD|\bSELECT\b", raw)
