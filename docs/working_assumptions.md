@@ -106,3 +106,23 @@ Do not read them as one number, and do not add or compare them. Only the 30 not-
 6. **The ranking weights** for the Top 5 actions (audit section 9).
 7. **What the 264 no-plan TSE visits mean** (section 4).
 8. **Next-month forecast and January calendar**, if the manager later wants them (section 2).
+
+---
+
+## Added 14 Dec 2026 (working assumptions, not confirmed by the manager)
+
+These cover open items 1, 3 and 4 of the signature sheet (`docs/executive_signatures.md`, section 3.12 of `CONTRACT.md`). They use the sheet's current definitions. All are illustrative demo choices.
+
+### Open item 1: settings that are new
+- `MIN_VISITS_MARKET_DAY_DSR` and `MIN_VISITS_MARKET_DAY_TSE` (10 each) and the four rupee demo values (`FIELD_COST_PER_PERSON_DAY` 2500, `SALES_REALISATION_RATE` 0.6, `SALES_LOSS_WITHOUT_TSE` 0.10, `INTERVENTION_RECOVERY_PCT` 0.5, each "DEMO VALUE, replace when the manager confirms") are already in sections 1 and 3 above and are not repeated. Not confirmed.
+- `TOP_ACTIONS_N` = 5: the number of next best actions shown on the executive screen (a new `CONFIG_THRESHOLD` row). Not confirmed.
+
+### Open item 3: Card 5 intervention rule (illustrative, ESTIMATE)
+- Intervention = baseline + days lost x the patch's average daily billing per completed working day x `INTERVENTION_RECOVERY_PCT`. Not confirmed.
+- Stand-in example: TS004's patch, 7 days x 155,390 a day (1,087,732 invoiced / 7 completed working days) x 0.5 = 543,866 added to the baseline of 11,611,462, which gives about 12,155,328. Illustrative only. Not confirmed.
+- It is an ESTIMATE with a method note, and the wording is "could reach about", never "will". Whether lost days can still be recovered, and whose days count, is not defined. Not confirmed.
+
+### Open item 4: secondary sales at risk
+- Secondary sales at risk = potential x `SALES_REALISATION_RATE` x `SALES_LOSS_WITHOUT_TSE` (stand-in: 2,742,740 x 0.6 x 0.10 = about 164,564 a month). Not confirmed.
+- The "share of the month without cover" that the audit mentions is **not used**. Not confirmed.
+- It is an ESTIMATE, a risk and not a loss (the patch's billing has not fallen so far). Not confirmed.
