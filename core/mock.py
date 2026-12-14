@@ -55,10 +55,12 @@ CARDS_GT001 = r"""
 """
 
 ACTIONS_GT001 = r"""
-[{"rank":1,"action_id":"AC000001","title":"Meet TS004 about the office-work days","problem":"TS004 had 0 market days of 7 and is present every day.","evidence":"0 of 7 market days; 4 genuine visits on 9 Dec; 156 plan lines 'Office / review work' since 17 Nov","action":"AS004 meets TS004, agrees a plan back into the market and reports back.","owner_code":"AS004","owner_name":"Meena Krishnan","priority":1,"due_date":"2026-12-14",
-  "expected_impact":{"key":"field_cost_no_market_work","value":17500,"unit":"INR","kind":"ESTIMATE","label":"ESTIMATE","method":"7 present-not-market person-days x 2,500 (DEMO value)","caption":"Cost of TS004's days so far"},"kpi":"not_working_share","status":"Open","task_id":null,"assignable":true},
+[{"rank":1,"action_id":"AC000001","title":"Meet TS004 about the office-work days","problem":"TS004 had 0 market days of 7 and is present every day.","evidence":"0 of 7 market days; 13 working days with no market day; 7 present-not-market days of 84 person-days; 4 genuine visits on 9 Dec; 156 plan lines 'Office / review work' since 17 Nov","action":"AS004 meets TS004, agrees a plan back into the market and reports back.","owner_code":"AS004","owner_name":"Meena Krishnan","priority":1,"due_date":"2026-12-14",
+  "expected_impact":{"key":"field_cost_no_market_work","value":17500,"unit":"INR","kind":"ESTIMATE","label":"ESTIMATE","method":"7 present-not-market person-days x 2,500 (DEMO value)","caption":"Cost of TS004's days so far"},"kpi":"not_working_share","status":"Open","task_id":null,
+  "chips":[{"text":"Biggest gap","kind":"FACT"},{"text":"13 working days with no market day","kind":"FACT"},{"text":"ESTIMATE: -4.2 pts if half recover","kind":"ESTIMATE"}],"assignable":true},
  {"rank":2,"action_id":"AC000002","title":"Cover TS004's 40 A-class outlets this week","problem":"250 outlets have no TSE in market; 40 are A-class.","evidence":"250 outlets, potential 2,742,740 a month; A-class 40, potential 1,066,401; 16 of 250 reached","action":"AS004, or a neighbouring TSE through the ASM, visits the 40 A-class outlets first.","owner_code":"AS004","owner_name":"Meena Krishnan","priority":2,"due_date":"2026-12-11",
-  "expected_impact":{"key":"secondary_sales_at_risk","value":63984,"unit":"INR","kind":"ESTIMATE","label":"ESTIMATE","method":"1,066,401 A-class potential x 0.6 x 0.10 (DEMO values), per month","caption":"Sales at risk on the A-class outlets"},"kpi":"no_tse_outlets","status":"Open","task_id":null,"assignable":true}]
+  "expected_impact":{"key":"secondary_sales_at_risk","value":63984,"unit":"INR","kind":"ESTIMATE","label":"ESTIMATE","method":"1,066,401 A-class potential x 0.6 x 0.10 (DEMO values), per month","caption":"Sales at risk on the A-class outlets"},"kpi":"no_tse_outlets","status":"Open","task_id":null,
+  "chips":[{"text":"40 A-class outlets","kind":"FACT"},{"text":"16 of 250 outlets reached","kind":"FACT"},{"text":"ESTIMATE: 63,984 a month at risk","kind":"ESTIMATE"}],"assignable":true}]
 """
 
 
@@ -133,12 +135,12 @@ def _cl002_cards() -> list:
               [_row("Not working, CL002, Dec (1-9 Dec)", 0.3095, "share"), _row("Not working, CL002, Nov", 0.2083, "share"),
                _row("Absent or leave", 5, "person-days"), _row("Present, not in market", 8, "person-days"),
                _row("Market days lost", 13, "person-days"), _row("Present, not in market: TS004", 7, "person-days")],
-              "31.0% of person-days in CL002 (1-9 Dec) were not working, up 10.2 points on Nov (20.8%). 5 person-days were "
+              "31.0% of person-days in CL002 (1-9 Dec) were not working, up 10.1 points on Nov (20.8%). 5 person-days were "
               "absent or leave and 8 were present but not in the market.",
-              "13 market days were lost. The share is above the 15% target and the 20% cluster limit; the rise of 10.2 points "
+              "13 market days were lost. The share is above the 15% target and the 20% cluster limit; the rise of 10.1 points "
               "is above the 5-point limit.",
               "Start with TS004 (7 of the 8 present-not-market days) and DS006 (3 absent days): AS004 and TS003 to follow up "
-              "this week.", change=10.2),
+              "this week.", change=10.1),
         _card("field_cost", 20000, "INR",
               [_row("Present, not in market", 8, "person-days"), _row("of which TS004", 7, "person-days"),
                _row("TS004 working days without a market day", 13, "days"),
