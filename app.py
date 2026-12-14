@@ -48,10 +48,11 @@ def main() -> None:
     if user is None:
         st.navigation([st.Page(auth.login_form, title="Log in")], position="hidden").run()
         return
-    page = st.navigation(build_menu(user))
+    pages = build_menu(user)
+    page = st.navigation(pages, position="hidden")      # the tab row in ui.header replaces the sidebar menu
     if page.title != auth.PAGES["my_day"][1]:
         st.session_state.pop("confirm_close", None)  # leaving My Day cancels "Close the day?"
-    ui.header(user)
+    ui.header(user, pages, page)
     page.run()
 
 

@@ -407,3 +407,29 @@ def test_dsr_today_cards_are_not_called_certified(lines_on):
                           ("Open tasks", "app table TASKS"), ("Today's target", "view V_DSR_DAY")):
         text = " ".join(shown[title][1].split())
         assert source in text and "not a certified KPI" in text, title
+
+
+# ---------------------------------------------------------------- the hero band (leaders): values the page already reads
+def hero_text(app: AppTest) -> str:
+    body = next((h.proto.body for h in app.get("html") if 'class="hero"' in h.proto.body), "")
+    return " ".join(unescape(re.sub(r"<[^>]+>", " ", body)).split())
+
+
+def test_gt001_hero_shows_the_team_score_target_and_three_small_cards():
+    jobs.run_job("0730", "GT001")
+    text = hero_text(dashboard("gt001"))
+    assert "All clusters score 81.5% above the 66% target" in text and "since the previous day" in text
+    assert "Lowest cluster 63.1% Priya Nair (CH002)" in text and "Lowest DSR 16.7% Basava Raj (DS008)" in text
+    assert "Invalid visits 6% 64 of 1153 visits" in text
+
+
+@pytest.mark.parametrize("login_name, label", [("ch002", "Cluster score"), ("rs003", "Region score"), ("as003", "Area score")])
+def test_leader_heroes_use_their_own_title(login_name, label):
+    jobs.run_job("0730", "GT001")
+    assert label.upper() in hero_text(dashboard(login_name)).upper() and "target" in hero_text(dashboard(login_name))
+
+
+@pytest.mark.parametrize("login_name", ["ts003", "ds005"])
+def test_tse_and_dsr_have_no_hero(login_name):
+    jobs.run_job("0730", "GT001")
+    assert hero_text(dashboard(login_name)) == ""

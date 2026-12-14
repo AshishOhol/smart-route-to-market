@@ -557,6 +557,46 @@ def asm_month(me: str) -> None:
         dsr_heat_map(me, [r for r in rows if r["role"] == "DSR"])
 
 
+# ---------------------------------------------------------------- hero band (leaders): only values this page already reads
+HERO = {"GT": ("All clusters score", "Lowest cluster"), "CH": ("Cluster score", "Lowest region"),
+        "RSM": ("Region score", "Lowest ASM"), "ASM": ("Area score", "Lowest TSE")}
+
+
+def lowest(rows: list):
+    """The row with the lowest score (ties: the lower code); None when nobody has a score."""
+    scored = [r for r in rows if r["score_pct"] is not None]
+    return min(scored, key=lambda r: (r["score_pct"], r["persona_code"])) if scored else None
+
+
+def person_line(row: dict) -> str:
+    """'Priya Nair (CH002)'."""
+    return f"{row['persona_name']} ({row['persona_code']})"
+
+
+def hero(me: str, role: str) -> None:
+    """The big team score with the target and the change since the previous day, then the lowest unit, the lowest DSR and the
+    invalid-visit share. A small card is left out when its figure is not there; no hero without a score."""
+    title, lowest_label = HERO[role]
+    row = kpi.kpi_summary(me)
+    if row["score_pct"] is None:
+        return
+    target = row["score_target_pct"]
+    lines = [f"{'above' if row['score_pct'] >= target else 'below'} the {target:.0%} target"]
+    if row["score_trend"]:
+        lines.append(f"{ARROWS[row['score_trend']]} {row['score_trend_pts']:+.1f} pts since the previous day")
+    small = []
+    unit = lowest(kpi.kpi_by_report(me))
+    if unit:
+        small.append((lowest_label, percent(unit["score_pct"]), person_line(unit)))
+    dsr = lowest(dsr_rows(me))
+    if dsr:
+        small.append(("Lowest DSR", percent(dsr["score_pct"]), person_line(dsr)))
+    quality = kpi.kpi_quality(me, me)
+    if quality and quality[0]["visits"]:
+        small.append(("Invalid visits", f"{quality[0]['invalid_pct']:.0%}", f"{quality[0]['invalid']} of {quality[0]['visits']} visits"))
+    ui.hero_band(title, percent(row["score_pct"]), lines, small)
+
+
 # ---------------------------------------------------------------- page
 SECTIONS = {"DSR": (dsr_today, dsr_month), "TSE": (tse_today, tse_month), "ASM": (asm_today, asm_month),
             "RSM": (rsm_today, rsm_month), "CH": (ch_today, ch_month), "GT": (gt_today, gt_month)}
@@ -567,6 +607,8 @@ def live_sections(me: str, role: str) -> None:
     """Both sections; refreshes by itself."""
     today, month = SECTIONS[role]
     try:
+        if role in HERO:
+            hero(me, role)
         st.subheader("Today so far")
         today(me)
         st.subheader("This month")
