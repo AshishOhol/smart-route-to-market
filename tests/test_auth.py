@@ -251,7 +251,8 @@ def test_the_assistant_body_is_called_with_the_user_and_the_asst_key_prefix(monk
     import types
     seen = []
     stub = types.ModuleType("ai.assistant_panel")
-    stub.render_assistant_body = lambda user, key_prefix: seen.append((user["persona_code"], key_prefix))
+    stub.render_assistant_body = lambda user, key_prefix, chat_only: seen.append(
+        (user["persona_code"], key_prefix, chat_only))
     monkeypatch.setitem(sys.modules, "ai.assistant_panel", stub)
     ui._assistant_body({"persona_code": "GT001"})
-    assert seen == [("GT001", "asst")]
+    assert seen == [("GT001", "asst", True)]                # the floating button asks for the chat-only panel

@@ -793,7 +793,7 @@ def _assistant_body(user: dict) -> None:
             raise                                   # a missing library inside the panel is a real error, not "not connected yet"
         st.caption(ASSISTANT_PENDING)
         return
-    render_assistant_body(user, key_prefix="asst")
+    render_assistant_body(user, key_prefix="asst", chat_only=True)
 
 
 def assistant_button(user: dict) -> None:
