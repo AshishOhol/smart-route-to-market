@@ -145,3 +145,62 @@ All eight settings already exist in `CONFIG_THRESHOLD`; no new rows. `engine/sig
 - People are ordered by the headline's breach ratio, largest first, then person code. `HEADLINE_ORDER` is a rule in code, not a `CONFIG_THRESHOLD` setting. Not confirmed.
 - An unknown signal code or a missing subject code raises a ValueError. Not confirmed.
 - Outside-app is a distributor signal today; it would head a person only if a per-person version were produced. Not confirmed.
+
+## Executive engine: fallback settings and working definitions, 14 Dec 2026 (not confirmed by the manager)
+Written for the team and the manager. Every item here is a **working assumption, not confirmed**. None of these settings has a `CONFIG_THRESHOLD` row yet: `engine/executive.py` holds them in one `FALLBACKS` dict and reads each through `config_value(name, default)`, so a table row, when it exists, wins and no code changes. `method_and_assumptions` says for each setting whether its value comes from the table or the fallback.
+
+### Fallback settings (all not confirmed)
+| Name | Fallback | Used for |
+|---|---|---|
+| `FIELD_COST_PER_PERSON_DAY` | 2500 | DEMO VALUE, replace when the manager confirms. Field cost with no market work |
+| `SALES_REALISATION_RATE` | 0.6 | DEMO VALUE, replace when the manager confirms. Secondary sales at risk |
+| `SALES_LOSS_WITHOUT_TSE` | 0.10 | DEMO VALUE, replace when the manager confirms. Secondary sales at risk |
+| `INTERVENTION_RECOVERY_PCT` | 0.5 | DEMO VALUE, replace when the manager confirms. Card 5 intervention and the "pts if half recover" chip |
+| `TOP_ACTIONS_N` | 5 | Default number of next best actions |
+| `TOP_ACTIONS_W_IMPACT` | 25 | Ranking weight, financial impact (audit section 9, proposed) |
+| `TOP_ACTIONS_W_SEVERITY` | 20 | Ranking weight, severity |
+| `TOP_ACTIONS_W_URGENCY` | 15 | Ranking weight, urgency |
+| `TOP_ACTIONS_W_RECOVERABILITY` | 15 | Ranking weight, recoverability |
+| `TOP_ACTIONS_W_NUMBER_AFFECTED` | 10 | Ranking weight, number affected |
+| `TOP_ACTIONS_W_FEASIBILITY` | 10 | Ranking weight, feasibility |
+| `TOP_ACTIONS_W_EVIDENCE` | 5 | Ranking weight, evidence confidence |
+| `TOP_ACTIONS_DUE_DAYS` | 2 | Due date of an action = reporting day plus this many working days |
+| `OFFICE_WORK_SINCE` | 2026-11-17 | DEMO ANCHOR from the audit (docs/poc_assessment.md), replace when the manager confirms. Start date of the office-work line count |
+
+`MIN_VISITS_MARKET_DAY_DSR` and `MIN_VISITS_MARKET_DAY_TSE` have no fallback of their own: `engine/signal_rules.py` falls back to `MIN_VISITS_MARKET_DAY` (10) when the role key is absent.
+
+### Office-work lines (card 2 and card 4)
+- The count is the person's plan lines with `miss_reason` "Office / review work" from `OFFICE_WORK_SINCE` through the **last completed working day**: 146 for TS004 for 1 to 9 Dec. The audit's 156 includes the open day (10 Dec); the engine does not count the open day. Both numbers are pinned in tests. The text says "since 17 Nov, to 9 Dec". Not confirmed.
+- A fixed anchor is used because no rule on the data gives 17 Nov: the first "Office / review work" line of TS004 is 2 Sep (374 lines in all, 364 up to 9 Dec), and TS004 had earlier days under 10 genuine visits. If the person has no such lines since the anchor, the card leaves the row out. Not confirmed.
+
+### Top next best actions: ranking (all working definitions, not confirmed)
+- Score = sum of weight x criterion; each criterion is scaled to 0-1 as the value divided by the largest value among the day's candidates (0 when the largest is 0). Ties: due date, then `action_id`.
+- **Impact:** the ESTIMATE rupee amount of the action's expected impact (field cost of the person's present-not-market days; the run-rate gap in rupees; sales at risk on A-class outlets). 0 when the expected impact is a FACT count (absent days, visits not made, invalid visits, outside-app value).
+- **Severity:** the headline signal's `breach_ratio`. A ratio of None (a value of 0 under a floor) counts as the largest finite ratio of the day. The patch action takes the severity of its TSE's own headline signal (1.0 when the TSE has none).
+- **Urgency:** 1.0 for a loss that grows with every working day (no-market-day streak, patch action); for every other rule 1 / (1 + working days left in the month from the reporting day).
+- **Recoverability:** 0 for a day that has passed (absent days, invalid-visit day); otherwise working days left in the month (reporting day included) / working days in the month.
+- **Number affected:** people (or DSRs of the cluster or distributor, or outlets of the patch) in the candidate / people (DSRs, outlets) in the viewer's scope.
+- **Feasibility:** 1 when the preliminary owner (reports_to of the affected person) is in the viewer's scope, else 0.
+- **Evidence confidence:** 1.0 for a signal counted from rows; 0.5 for a projection (run-rate gap) or an assumption (the patch action).
+
+### Top next best actions: candidates and owners (not confirmed)
+- One action per person, from the headline signal of `group_by_person`; the person's other signals are named in the evidence as "also flagged" (the first 3, then "and N more").
+- The run-rate rule is applied at **cluster** level only (CL001 is an action); a run-rate action for a single DSR is not produced. The outside-app rule is per distributor. Pooled-role signals (for example the pooled TSE adherence) are never actions.
+- The card-3 patch action: one per TSE with 0 market days that has at least one A-class outlet, with its own rule code `NO_TSE_PATCH` (TS004 can have both this and the streak action).
+- Owner = `reports_to` of the affected person (TS004 to AS004). A distributor alert goes to the ASM above the TSE of its DSRs; a cluster alert to that cluster's Cluster Head. The owner moves one up while it is the subject of a higher-ranked action (DS008's owner TS004 is the subject of the streak action, so DS008's action goes to AS004).
+- A CH sees the person alerts in their V_SCOPE, their own cluster alert (owner: themselves, so `assignable` is false) and distributor alerts whose DSRs are in scope.
+
+### Due date (not confirmed)
+Reporting day plus `TOP_ACTIONS_DUE_DAYS` working days (10 Dec gives 14 Dec), counted on `CALENDAR`; every action of a day has the same due date. When the calendar ends before the count is reached (it ends on 31 Dec), the last working day in the calendar is used.
+
+### Derived action_id (not confirmed)
+`AC` + 6 digits from a stable hash (SHA-256) of `as_of|rule_code|entity_code`, so the same data and day always give the same id and nothing is stored. A collision inside one day's list moves to the next free number, in the order of rule code then entity code. The proposal is that this derived id stays as the stored id when the action tables exist (`status` is always "Open" and `task_id` null until then).
+
+### Chips (not confirmed)
+Fixed templates per rule code (docs/executive_signatures.md, section C), built only from numbers in the action's evidence and expected impact. "Biggest gap" goes to the candidate with the largest breach ratio of the day (the patch action has none). The "pts if half recover" chip is ESTIMATE: present-not-market days of the person x `INTERVENTION_RECOVERY_PCT` / all field person-days in the viewer's scope x 100.
+
+### Cards, other readings (not confirmed)
+- Card 3 "outlets reached" counts outlets of the patch with a genuine TSE visit from the 1st of the month to the reporting day, the open day included (16 of 250), as the audit does.
+- Card 5 intervention adds, for each TSE with 0 market days, that TSE's days that were not market days x the patch's invoiced value per completed working day x `INTERVENTION_RECOVERY_PCT`. "Baseline counting the open day" uses the open day as an extra working day when it is one.
+- Percentages in texts are printed from the unrounded ratio (CL002 31.0%); the card fields round to 4 places.
+- When the month has no completed working day yet, counts are 0, ratios and forecasts are None and `top_actions` returns an empty list.
