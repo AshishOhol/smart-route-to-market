@@ -255,3 +255,6 @@ Each card has an optional `status` ("green", "amber", "red" or none), made by th
 - **Coverage = outlets reached / outlets owned.** To confirm with the manager. "Reached" means at least one genuine visit this month; coverage is not billing coverage (billed outlets).
 - **The six-part answer is template text with no model on the question path.** Code fills What happened, Why, Business impact, Recommended action, Owner and Evidence from the figures of the fixed function and from the existing cards and top actions (GT and CH). Every number is checked against the facts; a part that fails the check is dropped. A reworded Why or Recommended action is not part of the first build.
 - **beat_adherence is dropped** (no view lists a beat's visits). **sales_variance_drivers is a stretch item**, built only after the six agreed functions are done and tested.
+
+### Executive report (15 Dec 2026, not confirmed)
+- **The demo_note comes out when the manager confirms the rupee values.** Until then every executive report carries "Rupee estimates use demo values that the manager has not confirmed." (CONTRACT 3.15).
