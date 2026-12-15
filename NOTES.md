@@ -616,3 +616,8 @@ Built against docs/executive_signatures.md and CONTRACT.md section 3.12 (Ashish'
 ## Executive report (Lane A, 15 Dec 2026, CONTRACT 3.15)
 - **Built:** `engine/report.py: executive_report(viewer_code, as_of=None)`: one read-only dict from `impact_figures`, `cards`, `top_actions` (default limit) and `method_and_assumptions`; GT and CH only; `as_of` None or the demo date, else `BadInput`. Titles and the demo note are pinned equal to `core/exec_blocks.py` by a test. Spec: `docs/report_signatures.md`.
 - **Test:** `pytest tests/test_report.py`. **Left:** the file (PDF or HTML) and the Download button (Lane B); the real sample `docs/samples/report_GT001.json` exists and is guarded by `tests/test_report.py`.
+
+## Candidate cache for the save functions (Lane A, 15 Dec 2026)
+- **Built:** `engine/actions.py: candidates()` caches the list `ranked_candidates` builds, for 30 s (`time.monotonic`), keyed on database mode, database path, viewer, `as_of` and the demo time. `top_actions` and `find_action` (so `assign_action`, `comment_action`, `mark_action_done`, `assignable_people`, `action_comments`) use it; `ranked_candidates` itself is not cached. `clear_candidate_cache()` is called after every successful save. No signature changed; `saved_latest()` and `saved_by_id()` are still read fresh. `finish()` now copies the chips, so a caller changing a returned row cannot change the cache.
+- **Test:** `pytest tests/test_action_cache.py` (16 tests, private CSV-built databases).
+- **Known gap:** a check-in, a job or an Admin settings change that happens inside the same demo minute can show the old list for up to 30 s (the list reads CORE tables and settings only; the demo clock moving always gives a new list). Nothing clears the cache for those writes.
