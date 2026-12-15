@@ -5,6 +5,7 @@ Drawing only. The figures, texts, chips and scope come from engine.executive and
 Assign, comment, done, remind and task comments are the real save functions of engine.actions (CONTRACT 3.12); after each
 successful write the cached reads are cleared, and the click reruns this block, so the screen never shows an old status.
 """
+import time
 from datetime import date
 from html import escape
 
@@ -16,6 +17,10 @@ from engine.errors import ContractError
 
 USE_STAND_IN = False           # THE SWITCH: True draws core/mock.py instead of engine.executive and engine.actions
 REAL_WRITES = True             # the save functions of engine.actions exist (CONTRACT 3.12); the screen always calls them
+
+TIMING_LOG = True              # prints the seconds of each engine call after an Assign / Done / Comment / Remind click to the
+                               # terminal (never on the screen). SWITCH IT OFF (False) BEFORE THE DEMO.
+CLICK_KEY = "exec_click"       # the click being timed (session_state)
 
 ROLES = ("GT", "CH")
 TOP = 5
@@ -79,36 +84,43 @@ def actions_source():
 
 
 @st.cache_data(ttl=CACHE_SECONDS, show_spinner="Working out the figures...")
-def real_data(viewer: str, demo_now: str) -> tuple:
-    """(impact figures, cards, actions) from the engine; cached so a click does not recompute them."""
-    return cards_source().impact_figures(viewer), cards_source().cards(viewer), actions_source().top_actions(viewer)
+def real_figures_cards(viewer: str, demo_now: str) -> tuple:
+    """(impact figures, cards) from the engine. A save does not change them, so a save never clears this cache."""
+    return (engine_call("impact_figures", cards_source().impact_figures, viewer),
+            engine_call("cards", cards_source().cards, viewer))
+
+
+@st.cache_data(ttl=CACHE_SECONDS, show_spinner=False)
+def real_actions(viewer: str, demo_now: str) -> list:
+    """The ranked actions. Assign and Done change them (status, who moves up), so those two clear this cache."""
+    return engine_call("top_actions", actions_source().top_actions, viewer)
 
 
 @st.cache_data(ttl=CACHE_SECONDS, show_spinner=False)
 def real_people(viewer: str, action_id: str, demo_now: str) -> list:
-    """Who the viewer may assign the action to (cached: the engine rebuilds the day's list for an unsaved action)."""
-    return actions_source().assignable_people(viewer, action_id)
+    """Who the viewer may assign the action to. Not cleared by a write: who sits below the viewer does not change."""
+    return engine_call("assignable_people", actions_source().assignable_people, viewer, action_id)
 
 
-@st.cache_data(ttl=CACHE_SECONDS, show_spinner=False)
-def real_comments(viewer: str, action_id: str, demo_now: str) -> list:
-    """The comments of one action (cached for the same reason)."""
-    return actions_source().action_comments(viewer, action_id)
+def refresh_actions() -> None:
+    """After Assign or Done: forget only the ranked actions (the tasks list is read fresh on every draw)."""
+    real_actions.clear()
 
 
 def refresh() -> None:
-    """After a successful write: forget every cached read, so the next draw shows the stored state."""
-    real_data.clear()
+    """Forget every cached read (the tests use it to start clean)."""
+    real_figures_cards.clear()
+    real_actions.clear()
     real_people.clear()
-    real_comments.clear()
 
 
 def screen_data(viewer: str) -> tuple:
     """(impact figures, cards, at most TOP actions); the engine already drops Done actions, so the next one moves up."""
     if USE_STAND_IN:                                  # the stand-in reads the session itself
         return mock.impact_figures(viewer), mock.cards(viewer), mock.top_actions(viewer)[:TOP]
-    figures, cards, ranked = real_data(viewer, str(clock.now_dt()))
-    return figures, cards, ranked[:TOP]
+    now = str(clock.now_dt())
+    figures, cards = real_figures_cards(viewer, now)
+    return figures, cards, real_actions(viewer, now)[:TOP]
 
 
 def people_for(viewer: str, action_id: str) -> list:
@@ -118,11 +130,40 @@ def people_for(viewer: str, action_id: str) -> list:
     return real_people(viewer, action_id, str(clock.now_dt()))
 
 
-def comments_of(viewer: str, action_id: str) -> list:
-    """action_comments: the comments on one action, oldest first."""
-    if USE_STAND_IN:
-        return mock.action_comments(viewer, action_id)
-    return real_comments(viewer, action_id, str(clock.now_dt()))
+def comments_of(viewer: str, action_id: str, reload: bool = False) -> list:
+    """The comments of one action, oldest first. Kept in this session, one entry per action: read once when the action is
+    first drawn, and read again only for the action that just got a comment."""
+    kept = st.session_state.setdefault(f"exec_comments_{viewer}", {})
+    if reload or action_id not in kept:
+        kept[action_id] = engine_call("action_comments", actions_source().action_comments, viewer, action_id)
+    return kept[action_id]
+
+
+# ---------------------------------------------------------------- timing log (terminal only)
+def engine_call(name: str, function, *args):
+    """Call an engine function; while a click is being timed, note how many seconds it took."""
+    started = time.perf_counter()
+    try:
+        return function(*args)
+    finally:
+        record = st.session_state.get(CLICK_KEY) if TIMING_LOG else None
+        if record is not None:
+            record["calls"].append((name, time.perf_counter() - started))
+
+
+def start_click(label: str) -> None:
+    """A click begins: from now on the engine calls are noted."""
+    if TIMING_LOG:
+        st.session_state[CLICK_KEY] = {"label": label, "started": time.perf_counter(), "calls": []}
+
+
+def finish_click() -> None:
+    """The block has been drawn after the click: print one line to the terminal."""
+    record = st.session_state.pop(CLICK_KEY, None) if TIMING_LOG else None
+    if record is not None:
+        parts = " | ".join(f"{name} {seconds:.2f}s" for name, seconds in record["calls"]) or "no engine call"
+        print(f"[exec timing] {record['label']}: {parts} | click to redrawn {time.perf_counter() - record['started']:.2f}s",
+              flush=True)
 
 
 # ---------------------------------------------------------------- writes (button callbacks)
@@ -131,25 +172,28 @@ def memo(viewer: str, ref_id: str, what: str) -> str:
     return f"exec_{what}_{viewer}_{ref_id}"
 
 
-def attempt(viewer: str, ref_id: str, call) -> None:
+def attempt(viewer: str, ref_id: str, label: str, call, clear=None) -> None:
     """Run one write from a button callback. A refusal (InvalidState, NotAllowed, BadInput, NotFound) is kept as a message for
-    st.error; a success clears the caches. The click reruns the block by itself, so nothing else is needed."""
+    st.error; a success runs `clear` (the caches this write makes stale). The click reruns the block by itself."""
     error_key = memo(viewer, ref_id, "error")
     st.session_state.pop(error_key, None)
+    start_click(f"{label} {ref_id}")
     try:
         call()
     except ContractError as error:
         st.session_state[error_key] = str(error)
         return
-    refresh()
+    if clear:
+        clear()
 
 
 def do_assign(viewer: str, action: dict, assigned_to=None, due_at=None, note=None) -> None:
     """Assign; assigned_to=None means the suggested owner."""
     def call():
-        result = actions_source().assign_action(viewer, action["action_id"], assigned_to, due_at, note)
+        result = engine_call("assign_action", actions_source().assign_action, viewer, action["action_id"],
+                             assigned_to, due_at, note)
         st.session_state[memo(viewer, action["action_id"], "assigned")] = result
-    attempt(viewer, action["action_id"], call)
+    attempt(viewer, action["action_id"], "Assign", call, refresh_actions)
 
 
 def do_assign_picked(viewer: str, action: dict) -> None:
@@ -164,27 +208,34 @@ def do_assign_picked(viewer: str, action: dict) -> None:
 def do_done(viewer: str, action: dict) -> None:
     """Mark the action done; it leaves the Top 5 on the next draw."""
     def call():
-        actions_source().mark_action_done(viewer, action["action_id"])
+        engine_call("mark_action_done", actions_source().mark_action_done, viewer, action["action_id"])
         st.session_state[memo(viewer, "flash", "done")] = f"Marked done: {action['title']}"
-    attempt(viewer, action["action_id"], call)
+    attempt(viewer, action["action_id"], "Done", call, refresh_actions)
 
 
 def do_comment(viewer: str, action: dict) -> None:
-    attempt(viewer, action["action_id"], lambda: actions_source().comment_action(
-        viewer, action["action_id"], st.session_state.get(f"exec_text_{action['action_id']}", "")))
+    """Comment; only this action's comments are read again. The ranked actions do not change, so nothing is cleared."""
+    key = action["action_id"]
+
+    def call():
+        engine_call("comment_action", actions_source().comment_action, viewer, key,
+                    st.session_state.get(f"exec_text_{key}", ""))
+        comments_of(viewer, key, reload=True)
+    attempt(viewer, key, "Comment", call)
 
 
 def do_remind(viewer: str, task: dict) -> None:
     """Remind the assignee of a task (a nudge)."""
     def call():
-        actions_source().remind_task(task["task_id"], viewer)
+        engine_call("remind_task", actions_source().remind_task, task["task_id"], viewer)
         st.session_state[memo(viewer, task["task_id"], "reminded")] = f"Reminder sent to {task['assigned_to_name']}."
-    attempt(viewer, task["task_id"], call)
+    attempt(viewer, task["task_id"], "Remind", call)
 
 
 def do_task_comment(viewer: str, task: dict) -> None:
-    attempt(viewer, task["task_id"], lambda: actions_source().comment_task(
-        task["task_id"], viewer, st.session_state.get(f"exec_ttext_{task['task_id']}", "")))
+    attempt(viewer, task["task_id"], "Task comment", lambda: engine_call(
+        "comment_task", actions_source().comment_task, task["task_id"], viewer,
+        st.session_state.get(f"exec_ttext_{task['task_id']}", "")))
 
 
 # ---------------------------------------------------------------- formatting
@@ -284,7 +335,7 @@ def task_row(viewer: str, task: dict) -> None:
 def draw_tasks(viewer: str) -> None:
     """Read on every draw (not cached), so a task made a moment ago shows."""
     st.subheader("Tasks you assigned")
-    rows = actions_source().assigned_tasks(viewer)
+    rows = engine_call("assigned_tasks", actions_source().assigned_tasks, viewer)
     if not rows:
         st.caption(NO_TASKS)
         return
@@ -465,6 +516,8 @@ def draw(viewer: str) -> None:
         blocks(viewer)
     except ContractError as error:
         st.error(str(error))
+    finally:
+        finish_click()
 
 
 def blocks(viewer: str) -> None:

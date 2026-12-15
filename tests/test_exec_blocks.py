@@ -400,6 +400,132 @@ def test_each_refusal_of_the_picker_and_the_reads_shows_its_message(fresh_db, mo
     assert not at.exception and [e.value for e in at.error].count(str(error)) >= 1
 
 
+# ---- what a click recomputes and what it does not ------------------------------------------------------------------
+class Counter:
+    """Counts the calls to engine functions (and, per first argument, the calls with an action id)."""
+
+    def __init__(self, monkeypatch):
+        self.monkeypatch, self.calls, self.by_id = monkeypatch, {}, {}
+
+    def watch(self, module, name, id_position=None):
+        original = getattr(module, name)
+
+        def counted(*args, **kwargs):
+            self.calls[name] = self.calls.get(name, 0) + 1
+            if id_position is not None and len(args) > id_position:
+                self.by_id[(name, args[id_position])] = self.by_id.get((name, args[id_position]), 0) + 1
+            return original(*args, **kwargs)
+        self.monkeypatch.setattr(module, name, counted)
+
+    def __getitem__(self, name):
+        return self.calls.get(name, 0)
+
+
+@pytest.fixture
+def counter(fresh_db, monkeypatch):
+    seen = Counter(monkeypatch)
+    for module, name, position in [(executive, "impact_figures", None), (executive, "cards", None), (actions, "top_actions", None),
+                                   (actions, "assigned_tasks", None), (actions, "action_comments", 1),
+                                   (actions, "assignable_people", 1)]:
+        seen.watch(module, name, position)
+    return seen
+
+
+def test_assign_refreshes_the_top_5_and_the_tasks_but_not_the_figures_and_cards(counter):
+    key = first_assignable("CH002")["action_id"]
+    counter.calls.clear()
+    at = screen("CH002")
+    assert (counter["impact_figures"], counter["cards"], counter["top_actions"], counter["assigned_tasks"]) == (1, 1, 1, 1)
+    at.button(key=f"exec_assign_{key}").click().run()
+    assert not at.exception and not at.error
+    assert (counter["impact_figures"], counter["cards"]) == (1, 1)                 # not computed again
+    assert (counter["top_actions"], counter["assigned_tasks"]) == (2, 2)           # the Top 5 and the tasks list were read again
+    assert any(s.value.startswith("Assigned to") for s in at.success) and key not in " ".join(buttons(at, "exec_assign_"))
+    assert "Tasks you assigned" in [s.value for s in at.subheader] and exec_blocks.NO_TASKS not in [c.value for c in at.caption]
+
+
+def test_done_refreshes_the_top_5_but_not_the_figures_and_cards(counter):
+    ids = [a["action_id"] for a in actions.top_actions("GT001", limit=6)]
+    counter.calls.clear()
+    at = screen("GT001")
+    at.button(key=f"exec_done_{ids[0]}").click().run()
+    assert not at.exception and not at.error and buttons(at, "exec_done_") == ids[1:6]
+    assert (counter["impact_figures"], counter["cards"], counter["top_actions"]) == (1, 1, 2)
+
+
+def test_a_comment_on_one_action_does_not_read_the_others_or_recompute_anything(counter):
+    ids = [a["action_id"] for a in actions.top_actions("GT001")]
+    counter.calls.clear(), counter.by_id.clear()
+    at = screen("GT001")
+    assert [counter.by_id[("action_comments", i)] for i in ids] == [1] * len(ids)      # each read once, when first drawn
+    at.text_input(key=f"exec_text_{ids[0]}").set_value("A note")
+    at.button(key=f"exec_save_{ids[0]}").click().run()
+    assert not at.exception and not at.error and any("A note" in x.value for x in at.text)
+    assert counter.by_id[("action_comments", ids[0])] == 2                             # only the commented action again
+    assert [counter.by_id[("action_comments", i)] for i in ids[1:]] == [1] * (len(ids) - 1)
+    assert (counter["impact_figures"], counter["cards"], counter["top_actions"]) == (1, 1, 1)
+    at.run()                                                                         # a plain rerun reads nothing again
+    assert counter["action_comments"] == len(ids) + 1
+
+
+def test_assign_and_done_read_no_comments_except_for_an_action_that_moves_up(counter):
+    ids = [a["action_id"] for a in actions.top_actions("GT001", limit=6)]
+    counter.calls.clear()
+    at = screen("GT001")
+    first_reads = counter["action_comments"]
+    key = next(i for i in ids[:5] if f"exec_assign_{i}" in [b.key for b in at.button])
+    at.button(key=f"exec_assign_{key}").click().run()
+    assert counter["action_comments"] == first_reads                                 # an assignment reads no comment
+    at.button(key=f"exec_done_{ids[0]}").click().run()
+    assert counter["action_comments"] == first_reads + 1                             # only the sixth, now drawn for the first time
+
+
+def test_a_write_does_not_clear_the_people_list(counter):
+    key = first_assignable("CH002")["action_id"]
+    counter.calls.clear()
+    at = screen("CH002")
+    at.button(key=f"exec_other_{key}").click().run()
+    assert counter["assignable_people"] == 1 and at.selectbox(key=f"exec_pick_{key}")
+    at.text_input(key=f"exec_text_{key}").set_value("A note")
+    at.button(key=f"exec_save_{key}").click().run()                                  # a write on the same action
+    assert at.selectbox(key=f"exec_pick_{key}") and counter["assignable_people"] == 1
+
+
+def test_the_timing_log_goes_to_the_terminal_and_never_to_the_screen(fresh_db, capsys):
+    assert exec_blocks.TIMING_LOG is True
+    at = screen("CH002")
+    key = first_assignable("CH002")["action_id"]
+    at.button(key=f"exec_assign_{key}").click().run()
+    out = capsys.readouterr().out
+    line = next(l for l in out.splitlines() if l.startswith("[exec timing] Assign"))
+    assert key in line and "assign_action " in line and "top_actions " in line and "impact_figures" not in line
+    assert "click to redrawn" in line
+    assert not [e for e in at.get("html") if "exec timing" in e.proto.body] and not [m for m in at.markdown if "exec timing" in m.value]
+    assert not [c for c in at.caption if "exec timing" in c.value] and not [t for t in at.text if "exec timing" in t.value]
+
+
+@pytest.mark.parametrize("click", ["comment", "remind"])
+def test_comment_and_remind_clicks_are_logged_too(fresh_db, capsys, click):
+    task = assigned_task()
+    at = screen("CH002")
+    capsys.readouterr()
+    if click == "comment":
+        at.text_input(key=f"exec_ttext_{task['task_id']}").set_value("Soon")
+        at.button(key=f"exec_tsave_{task['task_id']}").click().run()
+    else:
+        at.button(key=f"exec_remind_{task['task_id']}").click().run()
+    label = "Task comment" if click == "comment" else "Remind"
+    assert any(l.startswith(f"[exec timing] {label} {task['task_id']}") for l in capsys.readouterr().out.splitlines())
+
+
+def test_the_timing_log_can_be_switched_off(fresh_db, capsys, monkeypatch):
+    monkeypatch.setattr(exec_blocks, "TIMING_LOG", False)
+    at = screen("CH002")
+    key = first_assignable("CH002")["action_id"]
+    at.button(key=f"exec_assign_{key}").click().run()
+    assert not at.exception and "[exec timing]" not in capsys.readouterr().out
+
+
 def assigned_task(viewer: str = "CH002") -> dict:
     """Assign the viewer's first assignable action (a real write) and return the task it made."""
     actions.assign_action(viewer, first_assignable(viewer)["action_id"])
