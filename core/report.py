@@ -1,9 +1,11 @@
-"""Download report for the Head of GT and the Cluster Heads (CONTRACT 3.15): one self-contained HTML file built from what
-engine.report.executive_report returns. Its wording and numbers are printed as they come; nothing is computed here, and
-numbers are only formatted the way the executive blocks already do (core/exec_blocks.py).
+"""Download report for the Head of GT and the Cluster Heads (CONTRACT 3.15), built from what engine.report.executive_report
+returns. Its wording and numbers are printed as they come; nothing is computed here, and numbers are only formatted the way
+the executive blocks already do (core/exec_blocks.py).
 
-Format: HTML, because no PDF library (reportlab, fpdf2) is installed. Inline styles, no external links; it prints to A4.
+Format: a PDF (core/report_pdf.py, fpdf2). When fpdf2 or a Unicode font is missing the button gives the self-contained HTML
+file instead (inline styles, no external links, prints to A4), which this module also builds.
 """
+import logging
 from html import escape
 
 import streamlit as st
@@ -15,6 +17,7 @@ from engine.errors import BadInput, NotAllowed, NotFound
 ROLES = exec_blocks.ROLES                           # only the Head of GT and the Cluster Heads
 CACHE_SECONDS = 300                                 # four engine calls: read once per five minutes, like the other blocks
 REPORT_ERRORS = (NotAllowed, NotFound, BadInput)    # what executive_report raises (CONTRACT 3.15)
+LOG = logging.getLogger(__name__)
 BUTTON_LABEL = "Download report"
 NO_DATA = "No data"
 NO_ACTIONS = "No actions need attention"
@@ -60,9 +63,9 @@ def report_data(viewer: str, demo_now: str) -> dict:
     return report.executive_report(viewer)
 
 
-def file_name(data: dict) -> str:
-    """Smart-RTM-report-<viewer code>-<as-of date>.html"""
-    return f"Smart-RTM-report-{data['viewer']['persona_code']}-{data['as_of']}.html"
+def file_name(data: dict, extension: str = "pdf") -> str:
+    """Smart-RTM-report-<viewer code>-<as-of date>.pdf (or .html for the fallback file)"""
+    return f"Smart-RTM-report-{data['viewer']['persona_code']}-{data['as_of']}.{extension}"
 
 
 # ---------------------------------------------------------------- the pieces of the page
@@ -138,15 +141,31 @@ def html_document(data: dict) -> str:
             f'{escape(viewer["persona_code"])} {escape(data["as_of"])}</title><style>{CSS}</style></head><body>{body}</body></html>')
 
 
-# ---------------------------------------------------------------- the button
+# ---------------------------------------------------------------- the file and the button
+def download_file(data: dict) -> tuple:
+    """(bytes, file name, mime type): the PDF; the HTML file when fpdf2 or a usable font is missing (logged, never a crash)."""
+    from core import report_pdf
+    try:
+        return report_pdf.build_pdf(data), file_name(data, "pdf"), "application/pdf"
+    except report_pdf.PdfUnavailable as why:
+        LOG.warning("PDF report not available (%s); giving the HTML file", why)
+        return html_document(data).encode("utf-8"), file_name(data, "html"), "text/html"
+
+
+@st.cache_data(ttl=CACHE_SECONDS, show_spinner=False)
+def report_file(viewer: str, demo_now: str) -> tuple:
+    """The file to download, built once per five minutes from the cached report."""
+    return download_file(report_data(viewer, demo_now))
+
+
 def draw_download(viewer: str, role: str) -> None:
     """The Download report button for a Head of GT or a Cluster Head; a refusal is one short grey line."""
     if role not in ROLES:
         return
     try:
-        data = report_data(viewer, str(clock.now_dt()))
+        body, name, mime = report_file(viewer, str(clock.now_dt()))
     except REPORT_ERRORS as error:
         st.caption(str(error) or "The report is not available.")
         return
-    st.download_button(BUTTON_LABEL, data=html_document(data).encode("utf-8"), file_name=file_name(data), mime="text/html",
-                       key="report_download", help="One page for A4: open the file and print it, or save it as PDF.")
+    st.download_button(BUTTON_LABEL, data=body, file_name=name, mime=mime, key="report_download",
+                       help="A4 report with the figures, root causes and top actions.")
