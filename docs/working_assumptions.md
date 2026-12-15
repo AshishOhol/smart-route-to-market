@@ -248,3 +248,10 @@ Each card has an optional `status` ("green", "amber", "red" or none), made by th
 - **Windows:** the score, completion, plan adherence and billing use completed days (`period_end`); market days, absent days, invalid visits and "today" figures include the open day, and every caption says which, with dates taken from the data.
 - **TSE market days** count the open day as a working day in the denominator (the view does), so a TSE can look low early on a day that is not over.
 - **No KPI is invented:** an unavailable KPI keeps its key with value null, status null and a caption with the reason.
+
+
+### Assistant fixed functions and the six-part answer (15 Dec 2026, not confirmed)
+- **Billing conversion = invoiced / ordered.** To confirm with the manager. Orders and invoices stay separate measures; the ratio is null when nothing was ordered.
+- **Coverage = outlets reached / outlets owned.** To confirm with the manager. "Reached" means at least one genuine visit this month; coverage is not billing coverage (billed outlets).
+- **The six-part answer is template text with no model on the question path.** Code fills What happened, Why, Business impact, Recommended action, Owner and Evidence from the figures of the fixed function and from the existing cards and top actions (GT and CH). Every number is checked against the facts; a part that fails the check is dropped. A reworded Why or Recommended action is not part of the first build.
+- **beat_adherence is dropped** (no view lists a beat's visits). **sales_variance_drivers is a stretch item**, built only after the six agreed functions are done and tested.
