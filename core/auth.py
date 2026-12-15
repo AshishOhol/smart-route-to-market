@@ -15,7 +15,6 @@ PAGES = {
     "tasks": ("pages/3_Tasks.py", "Tasks", EVERYONE),
     "team": ("pages/4_Team.py", "Team", LEADERS + ("TSE",)),
     "messages": ("pages/5_Messages.py", "Messages", EVERYONE),
-    "ai": ("pages/6_AI.py", "AI", ("GT", "CH", "RSM")),
     "admin": ("pages/7_Admin.py", "Admin", ("GT",)),
 }
 PLAN_ACTION_ROLES = ("TSE", "ASM")

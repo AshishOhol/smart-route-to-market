@@ -1,19 +1,24 @@
-"""Executive screen blocks for the Head of GT and Cluster Heads (CONTRACT 3.12): impact figures, five cards, the Top 5 next
-actions, the tasks you assigned, and Method and assumptions.
+"""Executive screen blocks for the Head of GT and Cluster Heads (CONTRACT 3.12): impact figures, the executive summary, five
+cards, the Top 5 next actions, the tasks you assigned, and Method and assumptions.
 
 Drawing only. The figures, texts, chips and scope come from engine.executive and engine.actions (or core/mock.py).
 Assign, comment, done, remind and task comments are the real save functions of engine.actions (CONTRACT 3.12); after each
 successful write the cached reads are cleared, and the click reruns this block, so the screen never shows an old status.
+The executive summary is read from ai.summary (saved copy only); the model is called only after a click on its button.
 """
+import logging
 import time
 from datetime import date
 from html import escape
 
 import streamlit as st
 
+from ai import assistant_panel, summary
 from core import mock
 from engine import clock
-from engine.errors import ContractError
+from engine.errors import ContractError, NotAllowed, NotFound
+
+log = logging.getLogger("exec_blocks")
 
 USE_STAND_IN = False           # THE SWITCH: True draws core/mock.py instead of engine.executive and engine.actions
 REAL_WRITES = True             # the save functions of engine.actions exist (CONTRACT 3.12); the screen always calls them
@@ -32,6 +37,9 @@ IMPACT_TITLES = {"field_cost_no_market_work": "Field cost, no market work", "fie
                  "outlets_no_tse_in_market": "Outlets with no TSE in market",
                  "secondary_sales_at_risk": "Secondary sales at risk"}          # the function returns no title of its own
 DEMO_NOTE = "Rupee estimates use demo values that the manager has not confirmed."
+NO_SUMMARY = "No summary has been written for today yet. Click the button to write one."      # the same words the AI tab used
+SUMMARY_UNAVAILABLE = "No summary is available for this account."
+SUMMARY_FAILED = "The summary could not be written. Try again in a moment."
 
 CSS = """<style>
 [class*="st-key-execcard_"],[class*="st-key-execact_"]{background:#FFFFFF;border-radius:10px}
@@ -290,6 +298,75 @@ def impact_html(figures: list) -> str:
     return f'<div class="x"><div class="x-imps">{cards}</div>{note}</div>'
 
 
+# ---------------------------------------------------------------- executive summary
+def sum_key(viewer: str, what: str) -> str:
+    """Session key of the summary block: 'run' = a click waiting to be carried out, 'error' = why the last write failed."""
+    return f"exec_sum_{what}_{viewer}"
+
+
+def ask_summary(viewer: str, refresh: bool) -> None:
+    """Button callback: only notes the click. The model is called in the draw (with a spinner), never here and never on a
+    plain redraw, so the dashboard's 30-second refresh cannot start it."""
+    st.session_state[sum_key(viewer, "run")] = {"refresh": refresh}
+    st.session_state.pop(sum_key(viewer, "error"), None)
+
+
+def write_summary(viewer: str) -> dict | None:
+    """Carry out the click noted by ask_summary (if any); return the fresh summary, or None when nothing was written.
+
+    The click is forgotten right after the call returns, with no st call in between. A refresh tick that stops this run before
+    the call (at the spinner) leaves the click pending, so the next run writes it; a tick that stops the run after the call
+    finds the summary already saved (ai.summary saves it itself). A refusal is kept as a message for st.error."""
+    run = st.session_state.get(sum_key(viewer, "run"))
+    if run is None:
+        return None
+    fresh = None
+    with st.spinner("Writing the summary..."):
+        try:
+            fresh = summary.ai_summary(viewer, refresh=run["refresh"])
+        except ContractError as error:
+            st.session_state[sum_key(viewer, "error")] = str(error)
+        except Exception:                          # a bug or a database problem: say so, keep the detail in the log, do not retry
+            log.exception("Executive summary for %s could not be written", viewer)
+            st.session_state[sum_key(viewer, "error")] = SUMMARY_FAILED
+        st.session_state.pop(sum_key(viewer, "run"), None)
+    return fresh
+
+
+def show_summary(slot, res: dict | None) -> None:
+    """Put the summary (or the empty-state text) into the slot, replacing what it held."""
+    with slot.container():
+        if res:
+            assistant_panel.draw_summary(res)
+        else:
+            st.info(NO_SUMMARY)
+
+
+def draw_summary_block(viewer: str) -> None:
+    """The saved summary exactly as the old AI tab drew it, with one button (Generate summary / Refresh summary).
+
+    Drawing only reads the saved copy; the model runs only after a click."""
+    st.subheader("Executive summary")
+    try:
+        saved = summary.ai_summary_cached(viewer)
+    except (NotFound, NotAllowed) as error:
+        log.info("No executive summary for %s: %s", viewer, error)
+        st.caption(SUMMARY_UNAVAILABLE)
+        return
+    button_box, slot = st.container(), st.empty()
+    show_summary(slot, saved)                       # the saved one stays on screen while the model runs
+    fresh = write_summary(viewer)
+    if fresh:
+        show_summary(slot, fresh)
+        saved = fresh
+    failed = st.session_state.get(sum_key(viewer, "error"))
+    if failed:
+        st.error(failed)
+    with button_box:
+        st.button("Refresh summary" if saved else "Generate summary", key="exec_sum_generate", on_click=ask_summary,
+                  args=(viewer, bool(saved)))
+
+
 # ---------------------------------------------------------------- tasks you assigned
 def task_html(task: dict) -> str:
     """Title, owner, due date and status; the latest comment only when there is one."""
@@ -521,10 +598,12 @@ def draw(viewer: str) -> None:
 
 
 def blocks(viewer: str) -> None:
-    """Impact figures, the five cards, the ranked actions, then the tasks you assigned."""
+    """Impact figures, the executive summary, the five cards, the ranked actions, then the tasks you assigned."""
     figures, cards, ranked = screen_data(viewer)
     if figures:
         st.html(CSS + impact_html(figures))
+    if not USE_STAND_IN:                              # the stand-in draws no database data; the summary is read from the database
+        draw_summary_block(viewer)
     st.subheader("Root causes")
     if cards and cards[0]["period_end"]:
         period = f"Completed working days, {day(cards[0]['period_start'])} to {day(cards[0]['period_end'])}."

@@ -12,9 +12,9 @@ ROOT = Path(__file__).resolve().parent.parent
 PASSWORD = "Demo@123"
 LEADER_PAGES = ["my_day", "dashboard", "plans", "tasks", "team", "messages"]
 MENUS = {
-    "gt001": LEADER_PAGES + ["ai", "admin"],
-    "ch002": LEADER_PAGES + ["ai"],
-    "rs003": LEADER_PAGES + ["ai"],
+    "gt001": LEADER_PAGES + ["admin"],
+    "ch002": LEADER_PAGES,
+    "rs003": LEADER_PAGES,
     "as003": LEADER_PAGES,
     "ts003": LEADER_PAGES,
     "ds005": ["my_day", "dashboard", "tasks", "messages"],
@@ -269,6 +269,37 @@ def test_the_assistant_body_is_called_with_the_user_and_the_asst_key_prefix(monk
     stub = types.ModuleType("ai.assistant_panel")
     stub.render_assistant_body = lambda user, key_prefix, chat_only: seen.append(
         (user["persona_code"], key_prefix, chat_only))
+    stub.reply_to = lambda viewer, question: seen.append(("reply_to", viewer, question))     # the suggested-question chips call this
     monkeypatch.setitem(sys.modules, "ai.assistant_panel", stub)
-    ui._assistant_body({"persona_code": "GT001"})
+    ui._assistant_body({"persona_code": "GT001"})                  # no role: no chips are drawn, nothing is asked
     assert seen == [("GT001", "asst", True)]                # the floating button asks for the chat-only panel
+
+
+def test_the_chips_are_drawn_before_the_chat_and_get_the_panels_reply_to(monkeypatch):
+    import sys
+    import types
+    seen = []
+    stub = types.ModuleType("ai.assistant_panel")
+    stub.render_assistant_body = lambda user, key_prefix, chat_only: seen.append("chat")
+    stub.reply_to = lambda viewer, question: None
+    monkeypatch.setitem(sys.modules, "ai.assistant_panel", stub)
+    monkeypatch.setattr(ui, "suggestion_chips", lambda user, reply_to: seen.append(("chips", user["role"], reply_to is stub.reply_to)))
+    ui._assistant_body({"persona_code": "GT001", "role": "GT"})
+    assert seen == [("chips", "GT", True), "chat"]
+
+
+def test_no_ai_tab_in_the_menu_or_the_tab_row_for_any_role():
+    assert "ai" not in auth.PAGES and not [t for _, t, _ in auth.PAGES.values() if t == "AI"]
+    for role in auth.EVERYONE:
+        assert "ai" not in auth.menu_for(role)
+    for login_name in ("gt001", "ch002", "rs003", "as003", "ts003", "ds005"):          # one login of each of the six roles
+        app = log_in(login_name)
+        assert not app.exception
+        links = [(link.proto.label, getattr(link.proto, "page", "")) for link in app.get("page_link")]
+        assert not [1 for label, page in links if label == "AI" or "6_AI" in page], login_name
+
+
+def test_no_lane_b_file_sends_people_to_the_ai_page():
+    files = [ROOT / "app.py", *sorted((ROOT / "core").glob("*.py")),
+             *[p for p in sorted((ROOT / "pages").glob("*.py")) if p.name not in ("6_AI.py", "7_Admin.py")]]
+    assert [f.name for f in files if "6_AI" in f.read_text(encoding="utf-8")] == []

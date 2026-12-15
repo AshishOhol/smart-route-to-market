@@ -788,10 +788,10 @@ def test_the_page_order_for_gt_and_ch(fresh_db, login_name, shown):
         elif element.type == "expander" and element.label == "Method and assumptions":
             marks.append("method")
     if shown:
-        assert marks == ["banner", "impact", "Root causes", "Top 5 next best actions", "Tasks you assigned",
+        assert marks == ["banner", "impact", "Executive summary", "Root causes", "Top 5 next best actions", "Tasks you assigned",
                          "Today so far", "This month", "method"]
     else:
-        assert not {"impact", "Root causes", "Tasks you assigned", "method"} & set(marks)
+        assert not {"impact", "Executive summary", "Root causes", "Tasks you assigned", "method"} & set(marks)
 
 
 # ---- on the dashboard page ----------------------------------------------------------------------------------------
@@ -809,6 +809,7 @@ def test_the_dashboard_shows_the_blocks_to_gt_and_ch_only(fresh_db, login_name, 
     assert not app.exception and not app.error
     headings = [s.value for s in app.subheader]
     assert ("Root causes" in headings) is shown and ("Top 5 next best actions" in headings) is shown
+    assert ("Executive summary" in headings) is shown
     assert "Today so far" in headings and "This month" in headings
 
 
