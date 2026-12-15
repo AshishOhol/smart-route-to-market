@@ -104,3 +104,12 @@ IF SOMETHING GOES WRONG
 Script blocked on Windows    -> click "More info" -> "Run anyway".
 CSV open in Excel while run  -> close Excel, then run again (Windows locks open files).
 Any other error              -> copy the red text and send it to Claude.
+
+
+----------------------------------------------------------------
+RESET THE SAVED ACTIONS ONLY (Lane A)
+----------------------------------------------------------------
+python -m loader.reset_actions
+It removes the tasks that were created from an action, together with the notifications, checklist items and escalations
+that point at them, then empties the two action tables (ACTION_ITEM, ACTION_EVENT).
+Seed tasks, messages and all CORE data stay. It prints the count removed per table. Run it on a copy if you are unsure.

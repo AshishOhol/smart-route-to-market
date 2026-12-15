@@ -161,7 +161,8 @@ def test_the_function_is_pure_same_call_same_list(test_db):
 NUMERIC = sorted(set(ex.FALLBACKS) - set(ex.TEXT_SETTINGS))
 
 
-def test_every_fallback_is_used_when_the_table_has_no_row(test_db):
+def test_every_fallback_is_used_when_the_table_has_no_row(fresh_db):
+    db.execute("DELETE FROM CORE.CONFIG_THRESHOLD WHERE param_name IN (" + ", ".join(f"'{n}'" for n in ex.FALLBACKS) + ")")   # sql/05 seeds some
     for name in NUMERIC:
         assert ex.setting(name) == (float(ex.FALLBACKS[name]), "fallback")
     assert ex.text_value_of("OFFICE_WORK_SINCE") == "2026-11-17"
@@ -175,7 +176,7 @@ def test_the_four_demo_values_are_the_agreed_ones(test_db):
 
 @pytest.mark.parametrize("name", NUMERIC)
 def test_a_table_row_replaces_each_fallback(fresh_db, name):
-    db.execute("INSERT INTO CORE.CONFIG_THRESHOLD (param_name, value) VALUES (?, ?)", [name, "7"])
+    set_config(**{name: "7"})                                                    # delete-then-insert: sql/05 seeds some of these names
     assert ex.setting(name) == (7.0, "table")
 
 
@@ -187,8 +188,7 @@ def test_a_table_row_replaces_the_office_work_anchor(fresh_db):
 
 
 def test_a_table_value_changes_the_figures_with_no_code_change(fresh_db):
-    for name, value in (("FIELD_COST_PER_PERSON_DAY", "1000"), ("SALES_LOSS_WITHOUT_TSE", "0.5")):
-        db.execute("INSERT INTO CORE.CONFIG_THRESHOLD (param_name, value) VALUES (?, ?)", [name, value])
+    set_config(FIELD_COST_PER_PERSON_DAY="1000", SALES_LOSS_WITHOUT_TSE="0.5")
     rows = ex.impact_figures("GT001", AS_OF)
     assert by(rows, "field_cost_no_market_work")["value"] == 10_000
     assert by(rows, "secondary_sales_at_risk")["value"] == rupees_of(2_742_740 * 0.6 * 0.5)
@@ -213,7 +213,25 @@ def test_method_lists_the_eleven_settings_in_order_with_demo_flags(test_db):
         assert ("DEMO VALUE, replace when the manager confirms" in s["note"]) == s["is_demo"]
 
 
-def test_method_notes_say_table_or_fallback(test_db):
+def test_method_notes_say_table_when_sql_05_has_seeded_the_rows(test_db):
+    notes = {s["name"]: s["note"] for s in ex.method_and_assumptions("GT001")["settings"]}
+    for name in ("ADHERENCE_MIN", "FIELD_COST_PER_PERSON_DAY", "TOP_ACTIONS_N", "MIN_VISITS_MARKET_DAY_DSR", "MIN_VISITS_MARKET_DAY_TSE"):
+        assert notes[name].endswith("from the table"), name
+
+
+def test_the_seeded_rows_equal_the_code_fallbacks_and_keep_the_demo_labelling(test_db):
+    rows = {s["name"]: s for s in ex.method_and_assumptions("GT001")["settings"]}
+    for name in ex.DEMO_NAMES:
+        assert rows[name]["is_demo"] and rows[name]["note"].startswith(ex.DEMO_NOTE)
+        assert db.query("SELECT value FROM CORE.CONFIG_THRESHOLD WHERE param_name = ?", [name]).value[0] == ex.FALLBACKS[name]
+    assert not any(rows[n]["is_demo"] for n in rows if n not in ex.DEMO_NAMES)
+    assert db.query("SELECT value FROM CORE.CONFIG_THRESHOLD WHERE param_name = 'TOP_ACTIONS_N'").value[0] == ex.FALLBACKS["TOP_ACTIONS_N"]
+    assert rows["MIN_VISITS_MARKET_DAY_DSR"]["value"] == rows["MIN_VISITS_MARKET_DAY_TSE"]["value"] == 10
+
+
+def test_method_notes_say_fallback_when_the_rows_are_missing(fresh_db):
+    db.execute("DELETE FROM CORE.CONFIG_THRESHOLD WHERE param_name IN ('FIELD_COST_PER_PERSON_DAY', 'TOP_ACTIONS_N', "
+               "'MIN_VISITS_MARKET_DAY_DSR', 'MIN_VISITS_MARKET_DAY_TSE')")
     notes = {s["name"]: s["note"] for s in ex.method_and_assumptions("GT001")["settings"]}
     assert "from the table" in notes["ADHERENCE_MIN"]
     assert "fallback in code" in notes["FIELD_COST_PER_PERSON_DAY"] and "fallback in code" in notes["TOP_ACTIONS_N"]
@@ -221,8 +239,7 @@ def test_method_notes_say_table_or_fallback(test_db):
 
 
 def test_method_note_switches_to_the_table_when_a_row_exists(fresh_db):
-    db.execute("INSERT INTO CORE.CONFIG_THRESHOLD (param_name, value) VALUES ('FIELD_COST_PER_PERSON_DAY', '3000')")
-    db.execute("INSERT INTO CORE.CONFIG_THRESHOLD (param_name, value) VALUES ('MIN_VISITS_MARKET_DAY_TSE', '8')")
+    set_config(FIELD_COST_PER_PERSON_DAY="3000", MIN_VISITS_MARKET_DAY_TSE="8")
     out = {s["name"]: s for s in ex.method_and_assumptions("CH001")["settings"]}
     assert out["FIELD_COST_PER_PERSON_DAY"]["value"] == 3000 and out["FIELD_COST_PER_PERSON_DAY"]["note"].endswith("from the table")
     assert out["MIN_VISITS_MARKET_DAY_TSE"]["value"] == 8 and out["MIN_VISITS_MARKET_DAY_TSE"]["note"].endswith("from the table")
@@ -401,7 +418,7 @@ def test_card_5_baseline_with_the_open_day_uses_8_days(test_db):
 
 
 def test_card_5_intervention_follows_the_recovery_setting_in_the_table(fresh_db):
-    db.execute("INSERT INTO CORE.CONFIG_THRESHOLD (param_name, value) VALUES ('INTERVENTION_RECOVERY_PCT', '1')")
+    set_config(INTERVENTION_RECOVERY_PCT="1")
     c = next(x for x in ex.cards("GT001", AS_OF) if x["id"] == "month_end_forecast")
     assert abs(vals(c["parts"])["intervention"] - (c["headline_value"] + 1_087_732)) <= 5
 

@@ -120,9 +120,11 @@ Edit only `config/config.yaml`, then repeat steps 3 and 4.
 
 ```
 python -m loader.build_duckdb      # 1. CSVs -> data/srtm.duckdb (CORE tables)
-python -m loader.apply_sql         # 2. APP tables and views
+python -m loader.apply_sql         # 2. APP tables and views (includes the action tables, sql/05)
 python -m generator.workflow_seed  # 3. demo history for 1-10 Dec (checklists, tasks, chat, nudges, escalations)
 ```
+
+To empty only the saved actions (the tasks made from actions, then `ACTION_EVENT` and `ACTION_ITEM`; seed tasks and CORE stay): `python -m loader.reset_actions`. It first removes the notifications, checklist items and escalations (with their later steps, notifications and emails) that point at those tasks, and prints the count removed per table.
 
 Run them in this order. `workflow_seed` is safe to run twice (it adds nothing the second time) and refuses to run
 if the demo clock is no longer 2026-12-10 12:00. It leaves DS005's 10 Dec plan Pending and does not fire rule R6

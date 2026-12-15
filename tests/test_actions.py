@@ -48,8 +48,14 @@ def test_the_default_limit_is_top_actions_n_and_limit_cuts_the_list(test_db):
     assert len(ac.top_actions("GT001", AS_OF, limit=50)) == 7                # the day's candidates for the company; was 10 before the INVALID_DAY recency rule dropped 3
 
 
+def put_setting(name, value):
+    """Replace one CONFIG_THRESHOLD row (sql/05 seeds TOP_ACTIONS_N and INTERVENTION_RECOVERY_PCT, so delete first)."""
+    db.execute("DELETE FROM CORE.CONFIG_THRESHOLD WHERE param_name = ?", [name])
+    db.execute("INSERT INTO CORE.CONFIG_THRESHOLD (param_name, value) VALUES (?, ?)", [name, value])
+
+
 def test_a_table_value_changes_the_default_limit(fresh_db):
-    db.execute("INSERT INTO CORE.CONFIG_THRESHOLD (param_name, value) VALUES ('TOP_ACTIONS_N', '3')")
+    put_setting("TOP_ACTIONS_N", "3")
     assert len(ac.top_actions("GT001", AS_OF)) == 3
 
 
@@ -362,7 +368,7 @@ def test_invalid_share_and_invalid_day_chips(test_db):
 def test_the_pts_chip_follows_the_scope_and_the_recovery_setting(test_db, fresh_db):
     ch2 = find(ac.top_actions("CH002", AS_OF, limit=20), "Meet TS004")
     assert ch2["chips"][2]["text"] == "ESTIMATE: -8.3 pts if half recover"              # 7 x 0.5 / 42 person-days of CL002
-    db.execute("INSERT INTO CORE.CONFIG_THRESHOLD (param_name, value) VALUES ('INTERVENTION_RECOVERY_PCT', '0.3')")
+    put_setting("INTERVENTION_RECOVERY_PCT", "0.3")
     gt = find(ac.top_actions("GT001", AS_OF, limit=20), "Meet TS004")
     assert gt["chips"][2] == {"text": "ESTIMATE: -2.5 pts if 30% recover", "kind": "ESTIMATE"}
 
