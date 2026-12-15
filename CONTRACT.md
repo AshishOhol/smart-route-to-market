@@ -827,6 +827,25 @@ assignable_people("GT001","AC495394") -> [{"code":"CH001","name":"...","role":"C
 assignable_people("CH001","AC495394") -> [{"code":"RSM1",...,"suggested":false}, ...]     # the owner is CH001 himself or herself
 ```
 
+**Task helpers `accepted_task_ids` and `latest_comments` (added 15 Dec 2026, additive; public).** The screen calls them as `engine.action_store.accepted_task_ids(...)` and `engine.action_store.latest_comments(...)` (`engine.actions` imports the module but does not re-export these two). `engine.tasks.list_tasks` is unchanged and does not carry them. Each fact below is tagged VERIFIED (read in the code, with file:line) or UNKNOWN (not checked).
+- **Signatures and layout.**
+  - `accepted_task_ids(task_ids: list[str]) -> set[str]`. VERIFIED `engine/action_store.py:101`. Layout: `accepted_task_ids(["<task id>", "<task id>"]) -> {"<task id>"}` (only the ids that were accepted).
+  - `latest_comments(task_ids: list[str]) -> dict[str, dict]`. VERIFIED `engine/action_store.py:89`. Layout: `latest_comments(["<task id>"]) -> {"<task id>": {"text": "<comment>", "author": "<persona code>", "author_name": "<name>", "at": "YYYY-MM-DD HH:MM:SS"}}`; the inner dict is the `latest_comment` of `assigned_tasks` (VERIFIED `engine/actions.py:597`). A task with no comment is not a key (use `.get(task_id)`, which gives `None`).
+  - Pass a list (a tuple or set also works). A generator must not be passed: the code walks the ids twice (VERIFIED by reading `engine/action_store.py:93` and `96`, `105` and `107`; not run).
+- **What is read, and how "latest" and "accepted" are decided.**
+  - Both read `APP.ACTION_EVENT` rows with `ref_type = 'Task'` (VERIFIED `engine/action_store.py:95-96`, `106`). Events on an action (`ref_type = 'Action'`) are not read.
+  - `latest_comments` reads `event_type = 'Comment'`, joined to `CORE.HIERARCHY_MASTER` on `actor` for `author_name` (an inner join), ordered by `created_at` then `event_id` ascending; the last row per task wins, so **latest = the highest `created_at`, ties by the highest `event_id`** (VERIFIED `engine/action_store.py:94-98`). A comment by any actor counts (the assignee, the assigner or the holder: `comment_task` allows those three, VERIFIED `engine/action_store.py:136-141`).
+  - `accepted_task_ids` reads `event_type = 'Accepted'`; **a task is accepted when at least one Accepted event exists for it** (VERIFIED `engine/action_store.py:106-108`). The actor is not checked when reading; `accept_task` only lets the assignee write one (VERIFIED `engine/action_store.py:147-148`).
+  - "Accepted" is a display status, not a stored one: `engine.actions.display_status(task, accepted)` returns "Accepted" for a stored Open task whose id is in the set; Snoozed, Escalated and Done win (VERIFIED `engine/actions.py:570-573`). `list_tasks` does not apply it (VERIFIED: `engine/tasks.py` has no Accepted), so a screen that shows a TSE's tasks applies `display_status` itself.
+- **Scope. Neither function takes a viewer and neither checks V_SCOPE** (VERIFIED: the signatures above, no scope query in `engine/action_store.py:89-108`). An id that does not exist or has no event is simply absent from the result; no error is raised. **The caller must pass only task ids the viewer can already see**, for example the ids returned by `list_tasks(...)` for that person or by `assigned_tasks`. `assigned_tasks` does this (the ids come from `list_tasks(viewer, "assigned_by_me")` filtered to people below the viewer, VERIFIED `engine/actions.py:595-597`). An id outside the viewer's team would return that task's comment text, author and time.
+- **Empty and batch cases.**
+  - An empty list returns `{}` / `set()` and runs no query (VERIFIED `engine/action_store.py:91-92`, `103-104`). Ids with no matching event are absent from the result.
+  - A call with many ids runs **one query** (an `IN (?, ...)` list with one bound parameter per id), not one per id (VERIFIED `engine/action_store.py:93-96`, `105-107`). UNKNOWN: the largest number of ids one call can take (a limit on bound parameters, on DuckDB or on Snowflake); not tested. Duplicate ids are harmless.
+- **Which writes create what these read, so the screen knows to refresh.**
+  - `comment_task(task_id, actor_code, body)` writes one Comment event with `ref_type = 'Task'` (VERIFIED `engine/action_store.py:136-141`, event written at line 140 through `add_event`, line 63). After it, `latest_comments` returns that comment.
+  - `accept_task(task_id, actor_code)` writes one Accepted event (VERIFIED `engine/action_store.py:144-154`, event written at line 153). A second accept writes nothing (VERIFIED line 151-152). After it, `accepted_task_ids` contains the task.
+  - Refresh the screen's cached task list after either call. `update_task` (done, snooze), `escalate_task`, `remind_task` and `comment_action` write no Task Comment or Accepted event, so they do not change what these two functions return.
+
 #### D. Tasks you assigned [engine/actions.py]
 **`assigned_tasks(viewer_code, status=None, as_of=None) -> list[dict]`** – tasks the viewer assigned (built on `engine.tasks.list_tasks(viewer, "assigned_by_me")`), in scope, ordered by `due_at`. `status` filter ∈ Open \| Accepted \| Snoozed \| Escalated \| Done (else `BadInput`). Keys: `task_id`, `title`, `assigned_to` (code), `assigned_to_name`, `due_at`, `status`, `latest_comment` (`{"text","author","author_name","at"}` or null), `is_overdue` (bool; same rule as `list_tasks`).
 **"Accepted"** is a display status: the stored `TASKS.status` keeps its four values (Part 1.3 and escalation rule R1 are unchanged); a task shows Accepted when its stored status is Open and the assignee has accepted it (`accept_task`). Snoozed, Escalated and Done win over Accepted.
@@ -870,7 +889,7 @@ accept_task("AS004","TK000007") -> {"task_id":"TK000007","status":"Accepted","at
 13. **Action tables and settings (added 15 Dec 2026, Lane A, additive).** `sql/05_action_tables.sql` (in `loader/apply_sql.py` FILES) adds `APP.ACTION_ITEM` and `APP.ACTION_EVENT` for `assign_action`, `comment_action`, `action_comments`, `mark_action_done`, `remind_task`, `comment_task` and `accept_task`; none of those functions is built yet. `ACTION_ITEM`: `action_id` (PK, the `top_actions` id), `action_date`, `rule_code`, `entity_code` (UNIQUE together), `title`, `owner_code`, `kpi`, `status` (Open, Assigned, Done, Dismissed), `assigned_by`, `assigned_to`, `due_at`, `task_id` (the task `assign_action` created), `created_at`, `updated_at`, `completed_at`. `ACTION_EVENT`: `event_id` ('AV' + 6 digits), `ref_type` ('Action' or 'Task'), `ref_id`, `event_type` (Comment, Reminder, Accepted, Assigned, Done), `actor`, `body`, `related_ref` (e.g. the nudge's `message_id`), `created_at`; UNIQUE (`ref_type`, `ref_id`, `event_type`, `actor`, `created_at`). Times are written from `engine/clock.py: now()` (the demo clock), never a column default; due times come from the as_of date. Scope check of an action: its `owner_code` (and `assigned_to` once set) must be in the viewer's V_SCOPE. `assign_action` always creates a new task and never links an existing one. Settings rows inserted if missing (values equal the code fallbacks): `MIN_VISITS_MARKET_DAY_DSR` 10, `MIN_VISITS_MARKET_DAY_TSE` 10, `FIELD_COST_PER_PERSON_DAY` 2500, `SALES_REALISATION_RATE` 0.6, `SALES_LOSS_WITHOUT_TSE` 0.10, `INTERVENTION_RECOVERY_PCT` 0.5 (the four rupee ones are DEMO VALUES, replace when the manager confirms), `TOP_ACTIONS_N` 5, `ASSISTANT_SQL_FALLBACK` 'on' (dormant: nothing reads it until `ai/ask.py` does). `CONFIG_THRESHOLD.value` is text, so the DEMO label stays in code (`engine/executive.py` DEMO_NAMES).
 
 ### 3.13 Role KPI strips for CH, RSM, ASM, TSE and DSR [engine/role_kpis.py] (NEW, proposed, additive)
-**Status: signatures only, not implemented.** Nothing in this section exists in code yet; the module name `engine/role_kpis.py` is proposed. Lane B builds the screens against the stand-in examples below. Every example is **"stand-in, not computed"**: invented values that follow the rules of this section and the real names of `data/hierarchy_master.csv`; none was produced by a function. Additions only: no existing line of `CONTRACT.md` was edited. GT and CH also use the executive blocks A to E of section 3.12 (impact figures, cards, top actions, tasks, method); this section does not redefine them. Pages never read tables or views; they call only the functions below.
+**Status: implemented (15 Dec 2026) in `engine/role_kpis.py`, tests in `tests/test_role_kpis.py`; see "G. As built" at the end of this section.** Lane B builds the screens against the stand-in examples below, which are still invented. Every example is **"stand-in, not computed"**: invented values that follow the rules of this section and the real names of `data/hierarchy_master.csv`; none was produced by a function. Additions only: no existing line of `CONTRACT.md` was edited. GT and CH also use the executive blocks A to E of section 3.12 (impact figures, cards, top actions, tasks, method); this section does not redefine them. Pages never read tables or views; they call only the functions below.
 
 **Rules for every function in this section**
 - **Viewer and target.** `viewer_code` is any person. `persona_code` (default: the viewer) is the person the strip is about. The target must be the viewer or below the viewer in `APP.V_SCOPE` (scope always through V_SCOPE, never the person's own cluster field); otherwise `NotAllowed`; an unknown code `NotFound`; a target whose role does not fit the function `BadInput`. (This differs from 3.12, where the viewer must be GT or CH.)
@@ -879,6 +898,7 @@ accept_task("AS004","TK000007") -> {"task_id":"TK000007","status":"Accepted","at
 - **KPI entry** (`kpis` holds exactly the entries named for the role, in order): `{"key": str, "label": str, "value": number or null, "unit": "visits"|"share"|"days"|"INR"|"outlets"|"people"|"points", "kind": "FACT"|"ESTIMATE", "change_pts": number or null, "status": "green"|"amber"|"red"|null, "caption": str}`. Here `label` is the name shown on the screen (it is **not** the ESTIMATE tag of the figure shape in 3.12: an ESTIMATE has `kind` "ESTIMATE" and a caption that starts with "ESTIMATE: " and states the method). Ratios are fractions (0.5714 = 57.1 %), `None` on a zero denominator; a difference of two shares is in points, 1 decimal. Rupees are whole numbers.
 - **Status** has the same convention as the cards of 3.12: `null` or a missing key means neutral, and the colour comes from the same comparison, on the same unrounded numbers, as the number it colours. A value that is `None` gets status `null`. "Day not closed" means the demo clock is before `KPI_DAY_CLOSE_TIME` (19:00): a "today" KPI that has not reached its target is **amber** while the day is open and **red** after the close. The amber/red choices marked (our choice) are not in the existing settings and are to confirm with the manager.
 - **Return envelope** (all five functions): `{"role": str, "persona_code": str, "persona_name": str, "as_of": "YYYY-MM-DD", "period_start": "YYYY-MM-DD", "period_end": "YYYY-MM-DD" or null, "kpis": list, "lowest": entry or null, "highest": entry or null}`. `lowest` and `highest` are filled for ASM and RSM only (null for DSR, TSE, CH). When the month has no completed working day, the KPIs that need one return `value` null and `status` null.
+- **Caption window (rule for every KPI, added 15 Dec 2026).** The `V_KPI_*` figures include the open day; the `executive` feeders stop at the last completed working day. Every KPI caption must say which window it uses, for example "to 9 Dec" (completed days) or "today, day open" (open day), so that two KPIs on one strip never disagree by a day without saying why.
 - **Sources** (existing only): the views `V_KPI_SUMMARY`, `V_KPI_TODAY`, `V_KPI_QUALITY`, `V_KPI_ATTENDANCE` and `V_KPI_SALES` through the functions of 3.11 (`kpi_summary`, `today_progress`, `kpi_quality`, `attendance_counts`, `kpi_people`, `behind_pace`), and the feeders of `engine/executive.py` (`plan_rows`, `dsr_sales_rows`, the card builders). A function of this section never sums the roll-up rows of two leader levels (the double-counting trap of 3.12).
 
 ```python
@@ -1002,3 +1022,124 @@ The first four KPIs are the headline figures of cards 1, 5, 3 and 4 of section 3
 5. **Lowest and highest** are DSRs of the team (above). The choice of direct reports instead, or of both TSEs and DSRs, is open.
 6. **Demo data shape.** Each RSM has one ASM, each ASM one TSE, each TSE two DSRs, so ASM and RSM strips are equal and a "lowest and highest" has two people.
 7. `role_kpis` and the module name `engine/role_kpis.py` are my proposal.
+8. **Every amber or red that no existing setting backs is "our choice, to confirm with the manager"** (as for cards 3, 4 and 5 of 3.12): amber while the day is open and red after it closes (`visits_today`, `own_visits_today`, `team_on_target_today` and the same rule on the CH strip), and green or amber only, with no red, for the month-end billing KPIs. Green and red that come from a named setting (`DSR_MIN_COMPLETION_PCT`, `KPI_SCORE_TARGET_PCT`, `INVALID_PCT_ALERT`, `ADHERENCE_MIN`, `KPI_TEAM_TARGET_PCT`, `MIN_MARKET_DAY_PCT`) are not in question.
+9. **Decided 15 Dec 2026 (team lead): lowest and highest are the team's DSRs.** An RSM has one ASM in the demo data, so the ASM and RSM strips are equal. This settles the open question in item 5 (direct reports, or TSEs and DSRs, are not used).
+10. **`MIN_MARKET_DAY_PCT` (0.66)** is in `CONFIG_THRESHOLD` but no code reads it today; `tse_kpis` (`market_days`) would be its first reader. It is separate from `MIN_VISITS_MARKET_DAY_TSE` (10 genuine visits make a market day).
+
+#### G. As built (added 15 Dec 2026; additions only, the text above is unchanged except the status line)
+- **Where.** `engine/role_kpis.py`: `dsr_kpis`, `tse_kpis`, `asm_kpis`, `rsm_kpis`, `ch_kpi_strip`, `role_kpis`, with the signatures and errors above. The shared formula of the month-end run rate is `engine/executive.py: month_end_pace(rows, done, month_days) -> (invoiced, target, run)`, used by card 5 and by the strips (the card output did not change).
+- **Not GT/CH-only.** The strips for DSR, TSE, ASM and RSM never call `viewer_row`, `context`, `cards`, `build_cards` or `top_actions` (those stay GT and CH only, unchanged). They read `engine/kpi.py` and the plain feeders `plan_rows`, `dsr_sales_rows` and `period_for`. The scope check is V_SCOPE of the viewer; the feeders are then read with the target as the scope person (the target is inside the viewer's scope, so its V_SCOPE is a subset). Only `ch_kpi_strip` calls `build_cards`, and only when the viewer is the Head of GT or a Cluster Head.
+- **Source of each KPI.** DSR: `visits_today` = `today_progress`; `month_score`, `month_completion` = `kpi_summary`; `invalid_visits` = `kpi_quality`; `absent_days` = `attendance_counts`; `month_end_billing` = `dsr_sales_rows` + `month_end_pace`. TSE: `market_days` = `kpi_summary` (`tse_market_days` of `tse_working_days`); `own_visits_today` and `team_on_target_today` = `today_progress`; `plan_adherence` = `plan_rows` (the TSE's own row); `team_score` = `kpi_summary`; `team_month_end_billing` = `dsr_sales_rows` of the DSRs below + `month_end_pace`. ASM and RSM: the person's own row of `today_progress`, `kpi_summary`, `kpi_quality`, plus `dsr_sales_rows`; `lowest` and `highest` = `kpi_people(person, "DSR")`. CH: `not_working_share`, `mjp_adherence`, `no_tse_outlets` copy the headline value, `change_pts` and `status` of cards 1, 4 and 3; **`month_end_attainment` copies the part `attainment` of card 5 (`month_end_forecast`), with that card's status (its headline is the run rate in rupees, not the share)**; `team_score` = `kpi_summary`; `team_on_target_today` = `today_progress`.
+- **Windows come from the data.** Completed-day captions use `period_for` (`period_end`) or `score_through`; open-day captions say "1 Dec to 10 Dec, day open" (or "day closed" after `KPI_DAY_CLOSE_TIME`) and "today, day open". The dates are built from the data, never typed. `market_days` and `absent_days` and `invalid_visits` include the open day (the views do); the score, completion, plan adherence and billing use completed days.
+- **Unavailable KPIs.** The key stays in the list with `value` null, `status` null and a caption that says why, for example "no completed working day yet", "no plan today (absent, on leave or not a working day)", "no sales target this month". No value is ever invented. `change_pts` is null except `month_score`, `team_score` and `not_working_share` (1 decimal).
+- **Lowest and highest.** The DSRs below the person that have a score, sorted by (`score_pct`, `persona_code`); `lowest` is the first, `highest` the last. They are the same person only when exactly one DSR is scored; none scored gives null for both.
+- **Our choice, to confirm with the manager** (as marked in item 8 of F; each has a `# our choice` comment in the code): amber while the day is open and red after `KPI_DAY_CLOSE_TIME` for `visits_today` (red earlier when behind the pace), `own_visits_today` and `team_on_target_today` (also on the CH strip); billing is green or amber only (green only above the target, as card 5); `team_absent_today` has status null.
+- **Settings read.** `MIN_MARKET_DAY_PCT` is now read by `tse_kpis` through `config_value` with the fallback 0.66 (it was unread before, see F item 3). The other thresholds are read the same way with their seeded values as fallbacks.
+- **Checked on the demo data (10 Dec 12:00).** `today_progress` for AS004 and RS004 gives `dsrs_on_target` 0 over `dsrs_working` 2, as one row each, as this section assumes; the ASM and RSM strips are equal.
+
+### 3.14 Assistant fixed functions and the six-part answer [ai/functions.py, ai/ask.py] (NEW, proposed, additive)
+**Status: signatures only, nothing in this section is implemented.** The module name `ai/functions.py` is proposed. Additions only: sections 3.12 and 3.13 are not touched. Lane B (Ashish) builds the panel against the shapes below; the layout example in G is **"layout only, not real figures"**. The first function (`sales_performance`) is pushed first; the others follow in the order of A.
+
+**Scope of the build (agreed with Ashish).** In this order: `sales_performance`, `cluster_performance`, `attendance_summary`, `outlet_coverage`, `recommended_actions`, `billing_conversion`. `beat_adherence` is dropped (not computable yet: no view lists a beat's visits). `sales_variance_drivers` is a stretch item, built only if everything above is done and tested; it is not promised and has no shape here. Every function reads existing `engine/` functions only (no new SQL) and only the viewer's V_SCOPE.
+
+---
+
+#### A. The fixed functions (shared signature and return)
+```python
+sales_performance(viewer_code, entity=None, as_of=None) -> dict
+cluster_performance(viewer_code, entity=None, as_of=None) -> dict
+attendance_summary(viewer_code, entity=None, as_of=None) -> dict
+outlet_coverage(viewer_code, entity=None, as_of=None) -> dict
+recommended_actions(viewer_code, entity=None, as_of=None) -> dict
+billing_conversion(viewer_code, entity=None, as_of=None) -> dict
+```
+- **Arguments.** `viewer_code` is any person. `entity` is a person code (default: the viewer); it must be the viewer or below the viewer in `APP.V_SCOPE`. `as_of` is `None` or the demo date ('YYYY-MM-DD'); any other date raises `BadInput`, because the KPI views read the demo clock.
+- **Errors.** `NotFound` (unknown viewer or entity), `NotAllowed` (entity outside the viewer's V_SCOPE), `BadInput` (as_of is not the demo date, or has the wrong format; for `recommended_actions` an entity other than the viewer).
+- **Return, the same keys for every function (exact):**
+
+| key | type | meaning |
+|---|---|---|
+| `function` | str | the function name, e.g. "sales_performance" |
+| `title` | str | a short heading for the answer |
+| `window` | str | the period the figures cover, written from the data, e.g. "1 Dec to 9 Dec" or "1 Dec to 10 Dec, day open"; never a fixed date in code |
+| `facts` | dict | every figure the answer may state: `{name: number or str or null}`. Shares are fractions (0.5714 = 57.1 %), rupees are whole numbers. Nothing outside `facts` may appear as a number in any text built from this result |
+| `rows` | list[dict] | the table behind the answer (may be empty) |
+| `unavailable` | list[str] | what the question asked for that cannot be answered today, one plain sentence each; `[]` when nothing is missing |
+
+- **What `facts` and `rows` hold per function** (keys are fixed as listed; later versions may add keys, never remove or rename):
+  - `sales_performance`: reads `kpi.sales_by_person`. `facts`: `invoiced_value`, `ordered_value`, `target_value`, `achievement_pct`, `bills`, `billed_outlets` (this month, for the entity's team). `rows`: one per person below (the DSRs, or the direct reports for a leader): `persona_code`, `persona_name`, `role`, `invoiced_value`, `ordered_value`, `target_value`, `achievement_pct`, `bills`. `unavailable`: a comparison with the previous month ("I can show this month only").
+  - `cluster_performance`: reads `kpi.kpi_by_report` and `kpi.sales_by_person(…, "reports")`. `facts`: `reports`, `invoiced_value`, `target_value`, `achievement_pct`, `score_pct`. `rows`: one per direct report: `persona_code`, `persona_name`, `role`, `invoiced_value`, `target_value`, `achievement_pct`, `score_pct`. With nobody below to compare: `rows` is `[]` and `unavailable` says so.
+  - `attendance_summary`: reads `kpi.attendance_counts` and `kpi.today_progress`. `facts`: `absent_days`, `leave_days`, `late_days` (this month, whole team), `dsrs_absent_today`, `dsrs_on_leave_today`, `dsrs_working_today`. `rows`: one per person with a record: `persona_code`, `persona_name`, `role`, `absent_days`, `leave_days`, `late_days`. `unavailable`: leave after the demo date (not in the data).
+  - `outlet_coverage`: reads `executive.outlet_rows` and `executive.outlets_reached`. **Coverage = outlets reached / outlets owned (to confirm with the manager).** `facts`: `outlets_owned`, `outlets_reached`, `outlets_not_reached`, `coverage` (fraction, null when no outlet). `rows`: one per TSE in scope: `persona_code`, `persona_name`, `outlets_owned`, `outlets_reached`, `coverage`. `unavailable`: which beats were skipped (no beat-level view).
+  - `recommended_actions`: reads `actions.top_actions` (and `assignable_people`). `facts`: `count`. `rows`: the viewer's Top actions: `rank`, `action_id`, `title`, `owner_code`, `owner_name`, `due_date`, `kpi`, `status`. Leaders only: for RSM, ASM, TSE and DSR `rows` is `[]` and `unavailable` says "Recommended actions are shown to the Head of GT and Cluster Heads".
+  - `billing_conversion`: reads `kpi.sales_by_person` and `executive.invoice_source_rows`. **Billing conversion = invoiced / ordered (to confirm with the manager).** `facts`: `ordered_value`, `invoiced_value`, `conversion` (fraction, null when nothing is ordered), `billed_outlets`, `target_billed_outlets`, `outside_app_share`. `rows`: one per person below: `persona_code`, `persona_name`, `role`, `ordered_value`, `invoiced_value`, `conversion`. `unavailable`: how long ordered value has waited for an invoice (no view).
+- **How a question reaches them.** The question router calls `ai/functions.py` (a keyword table, as the intents) after the how-to guide, definition, named-person, compare and area checks and before the intent table. A question none of them matches goes on as today.
+
+---
+
+#### B. The six-part result of `ask.ai_ask` for a why-question
+`ai_ask(viewer_code, question)` keeps its signature and its errors. The existing keys stay with their meaning: `answer` (str), `table` (list[dict], the `rows` of the function), `sql` (null for a function), `source` (str), `sources`, `highlights`. For a why-question answered by a function:
+- `source` is `"function:<name>"` of the main function (for example "function:sales_performance").
+- **`parts` is a new key (dict) with exactly these six keys, always present:**
+
+| key | type | content |
+|---|---|---|
+| `what_happened` | str | what the figures say, in one or two sentences, from `facts` |
+| `why` | list of `{"link": str, "tag": "observed" or "plausible", "text": str}` | the chain from the outcome to its cause, one entry per link. `link` is one of "outcome", "driver", "issue", "entities", "checked". `observed` = a counted figure; `plausible` = an inference from timing or from another figure (never stated as a fact). `[]` is not used: see D |
+| `business_impact` | `{"text": str, "label": "ESTIMATE" or null}` or null | what it costs; `label` is "ESTIMATE" when the figure is an estimate (a card ESTIMATE figure), null when it is a counted gap. null when no figure exists |
+| `recommended_action` | str or null | the top action for the entity (its `action` text) when one exists |
+| `owner` | str or null | "Name (CODE)" of the action's owner, the nearest manager of the affected entity (a suggestion the leader confirms) |
+| `evidence` | list of `{"figure": str, "value": number or str or null, "source": str, "window": str}` | every figure used in any part. `figure` is the key in `facts`; `source` is "function:<name>" of the function the figure came from; `window` as in A |
+
+- **`answer`** is the six parts joined as plain text, in this order, one heading per line: "What happened: …", "Why: …" (one entry per line, each starting "- "), "Business impact: …" (starts "ESTIMATE: " when the label is set), "Recommended action: …", "Owner: …", "Evidence: …" (each item as "figure value (window)"). A part that is null is left out. An old panel that shows only `answer` therefore still shows something useful.
+- **Number guard.** Every number in the text of every part is checked against `facts` of the functions used (`ai/guard.py`). A part that fails is set to null; the other parts and the evidence stay.
+- **Text is made by templates in code; no model is called on the question path.** (A reworded Why or Recommended action, if added later, is only by a button and goes through the same guard.)
+- **`banner` (str) is present only on the model-written-SQL stage**, with exactly the text `Not certified: written by the AI model`. On every other stage the key is absent (not null). The existing `tier` value "model" and the source labels stay as they are.
+- A why-question that no function can take is not answered by a guess: it gets the no-answer text with suggested questions, as today.
+
+---
+
+#### C. The reduced chain for RSM, ASM and TSE (and a DSR asking about themselves)
+The cards, `top_actions` and `context` of 3.12 are for the Head of GT and Cluster Heads only (`viewer_row` is not relaxed). For an RSM, an ASM, a TSE (and a DSR about themselves) the answer is built from `engine/kpi.py` only (`kpi_summary`, `today_progress`, `kpi_quality`, `attendance_counts`, `sales_by_person`):
+- `what_happened`: filled; it **starts with the sentence** "This is a reduced chain: it uses your team's KPI figures only; recommended actions and the executive cards are for the Head of GT and Cluster Heads."
+- `why`: filled with the observed links the KPI figures allow (absent days, invalid share, completion), or the "cannot establish" entry of D.
+- `business_impact`: filled only with the counted gap to target in rupees (label null); never an ESTIMATE (the ESTIMATE figures come from the cards).
+- `recommended_action`: null. `owner`: null.
+- `evidence`: filled.
+- A GT or CH viewer always gets the full chain (cards, signals and the top action).
+
+---
+
+#### D. When the data cannot establish a cause
+If none of the linked figures explains the outcome, the answer does not guess:
+- `why` holds exactly one entry: `{"link": "checked", "tag": "observed", "text": "The data shows what happened but not why: …"}`. The text **begins with the exact sentence** "The data shows what happened but not why" and then lists what was checked, for example "I checked absences, invalid visits and plan adherence for these people and none explains it."
+- `what_happened` and `evidence` are filled. `business_impact` is filled when a figure exists, else null. `recommended_action` and `owner` are filled only for a GT or CH viewer when `top_actions` has an action for the entity, else null.
+
+---
+
+#### E. The model-written SQL stage and `ASSISTANT_SQL_FALLBACK`
+- The setting is read with `config_value("ASSISTANT_SQL_FALLBACK", "on")`; the text is trimmed and compared in lower case. **"off" skips the model-written SQL stage for every question. Any value other than "on" or "off" counts as "on"** (and is logged).
+- **The stage is also skipped for every why-question, whatever the setting.** A stored model-written answer in the cache is not served to a why-question either.
+- When the stage is skipped the answer is the no-answer text with the suggested questions.
+- When the stage runs, its result carries the `banner` of B and its tier stays "model".
+
+#### F. Stage order
+1. **Fixed functions** (A). 2. **Intents** (the existing fixed-rule answers, no model). 3. **Cache** of earlier answers. 4. **Rule book** (RAG over `docs/policies/*.md`). 5. **Model-written SQL**, last, and only under E. Stages 1 and 2 never call a model. The existing vetted answers (how-to guide, definitions, named person, compare, area, future leave) keep their place ahead of stage 1.
+
+---
+
+#### G. Layout only, not real figures
+Only the shape: the placeholders in angle brackets stand for text or numbers that the code fills from `facts`; this object is not in `docs/samples`.
+```
+{"answer": "<the six parts as plain text>", "table": ["<rows of the function>"], "sql": null, "source": "function:<name>",
+ "parts": {
+   "what_happened": "<text>",
+   "why": [{"link": "outcome", "tag": "observed", "text": "<text>"},
+           {"link": "driver", "tag": "observed", "text": "<text>"},
+           {"link": "issue", "tag": "plausible", "text": "<text>"}],
+   "business_impact": {"text": "<text>", "label": "ESTIMATE"},
+   "recommended_action": "<text>",
+   "owner": "<Name> (<CODE>)",
+   "evidence": [{"figure": "<facts key>", "value": "<number>", "source": "function:<name>", "window": "<window text>"}]}}
+```
+The model-written SQL stage adds one key and has no `parts`: `{"answer": "<text>", "table": [...], "sql": "<sql>", "source": "sql", "tier": "model", "banner": "Not certified: written by the AI model"}`.

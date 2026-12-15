@@ -239,3 +239,19 @@ Each card has an optional `status` ("green", "amber", "red" or none), made by th
 - **Write scope:** the owner or above; first to assign wins. Comments need only that the viewer can see the action.
 - **Next day:** saved actions are matched in `top_actions` on (rule code, entity code), ignoring the date; the latest saved row (updated_at, then created_at) decides. An action assigned on 10 Dec is still Assigned on 11 Dec (same task, assignee and due time, under the new day's id). Done and Dismissed stay out, with no "comes back after N days" rule (15 Dec decision). The new id finds the saved row, so a second assign raises InvalidState and Done / comments act on the stored row.
 - **mark_action_done by a viewer who is not part of the task** closes the task as its assigner.
+
+
+### Role KPI strips as built (15 Dec 2026, not confirmed)
+- **Our choice, to confirm with the manager** (each has a `# our choice` comment in `engine/role_kpis.py`): `visits_today`, `own_visits_today` and `team_on_target_today` (also on the CH strip) are amber while the day is open and red after `KPI_DAY_CLOSE_TIME` when the target is not reached (`visits_today` is red earlier when the DSR is behind the pace, an existing rule); the month-end billing KPIs are green (above the target) or amber, never red, as card 5; `team_absent_today` has status null because no setting says how many is too many.
+- **Existing settings used:** `DSR_MIN_COMPLETION_PCT`, `KPI_SCORE_TARGET_PCT` (through `score_on_target`), `INVALID_PCT_ALERT`, `ABSENT_DAYS_ALERT`, `ADHERENCE_MIN`, `KPI_TEAM_TARGET_PCT`, `KPI_DAY_CLOSE_TIME`, `MIN_VISITS_MARKET_DAY_TSE`, and `MIN_MARKET_DAY_PCT` (first reader: `tse_kpis`, `config_value` with the fallback 0.66).
+- **Lowest and highest** are the team's DSRs sorted by (score, code): lowest first, highest last; the same person only when one DSR is scored (decided 15 Dec 2026, team lead).
+- **Windows:** the score, completion, plan adherence and billing use completed days (`period_end`); market days, absent days, invalid visits and "today" figures include the open day, and every caption says which, with dates taken from the data.
+- **TSE market days** count the open day as a working day in the denominator (the view does), so a TSE can look low early on a day that is not over.
+- **No KPI is invented:** an unavailable KPI keeps its key with value null, status null and a caption with the reason.
+
+
+### Assistant fixed functions and the six-part answer (15 Dec 2026, not confirmed)
+- **Billing conversion = invoiced / ordered.** To confirm with the manager. Orders and invoices stay separate measures; the ratio is null when nothing was ordered.
+- **Coverage = outlets reached / outlets owned.** To confirm with the manager. "Reached" means at least one genuine visit this month; coverage is not billing coverage (billed outlets).
+- **The six-part answer is template text with no model on the question path.** Code fills What happened, Why, Business impact, Recommended action, Owner and Evidence from the figures of the fixed function and from the existing cards and top actions (GT and CH). Every number is checked against the facts; a part that fails the check is dropped. A reworded Why or Recommended action is not part of the first build.
+- **beat_adherence is dropped** (no view lists a beat's visits). **sales_variance_drivers is a stretch item**, built only after the six agreed functions are done and tested.
