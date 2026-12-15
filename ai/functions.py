@@ -3,6 +3,8 @@
 Shared return keys: function, title, window, facts, rows, unavailable. Shares are fractions, rupees whole numbers.
 Errors: NotFound (unknown viewer or entity), NotAllowed (entity outside the viewer's V_SCOPE), BadInput (as_of not the demo date).
 """
+import re
+
 from engine import clock, kpi, role_kpis
 from engine import executive as ex
 from engine._util import fetch_one, parse_date
@@ -216,3 +218,82 @@ def billing_conversion(viewer_code: str, entity=None, as_of=None) -> dict:
     return {"function": "billing_conversion", "title": f"Invoiced so far this month against ordered: {name}",
             "window": f"{role_kpis.to_today(per)}; invoiced so far this month, open day included",
             "facts": facts, "rows": rows, "unavailable": [NO_WAIT_VIEW, NO_TARGET_OUTLETS]}
+
+
+# ---------------------------------------------------------------- router: which function takes a question (CONTRACT 3.14 A, F)
+CODE_IN_TEXT = re.compile(r"\b(GT|CH|RS|AS|TS|DS)\d{3}\b", re.I)          # a named person goes to the person branches, not here
+WHY_LEAD = re.compile(r"^(so |but )?(why|how come|what (caused|explains|is behind|is driving))\b")
+WHY_SUBJECT = re.compile(r"\b(sales?|sold|sell\w*|billing|billed|invoice\w*|target|achievement|attendance|absent|absences?|absentees?|"
+                         r"leaves?|coverage|reached|conversion|clusters?|score|behind|completion)\b")
+# Rule and app words: a why-question holding one of them is about the rules or the app, not about a data subject.
+# Every term is matched as a whole word, so "red" does not match "reduced" and "tab" does not match "table".
+RULE_BLOCK_TERMS = (r"my (visits?|plans?|check-?ins?|nudges?|tasks?|escalations?|checklist|day)", r"rejected", r"approved", r"pending",
+                    r"escalat\w*", r"geo-?fence", r"genuine", r"invalid", r"mock", r"market day", r"re-?plans?", r"snooze",
+                    r"carry-?overs?", r"cut-?offs?", r"allowed", r"can'?t", r"cannot", r"red", r"green", r"amber", r"colou?r(ed|s)?",
+                    r"page", r"button", r"tab")
+RULE_BLOCK = re.compile(r"\b(" + "|".join(RULE_BLOCK_TERMS) + r")\b")
+WHY_PICK = (("billing_conversion", r"\bconversion\b"), ("outlet_coverage", r"\b(coverage|reached)\b"),
+            ("cluster_performance", r"\bclusters?\b"),
+            ("attendance_summary", r"\b(attendance|absent|absences?|absentees?|leaves?)\b"),
+            ("sales_performance", r"\b(sales?|sold|sell\w*|billing|billed|invoice\w*|target|achievement)\b"))
+ROUTE_TABLE = (      # plain (not why) questions that go to a function; everything else keeps going to the intents
+    ("recommended_actions", (r"\brecommended actions?\b", r"\brecommend\w* .{0,20}\bactions?\b", r"\bnext best actions?\b",
+                             r"\btop actions?\b", r"\bwhat actions? (should|do|can)\b", r"\bwhat should we do about\b")),
+    ("billing_conversion", (r"\bconversion\b", r"\b(ordered|orders?) (vs|versus|against) invoic\w*", r"\binvoic\w* (vs|versus|against) (ordered|orders?)",
+                            r"\borders? (turn|turned|become|converted)\w* (in)?to invoices?")),
+    ("outlet_coverage", (r"\bcoverage\b", r"\boutlets? (not )?reached\b")),
+    ("cluster_performance", (r"\bclusters?\b.{0,40}\b(compar\w*|versus|vs)\b", r"\bcompar\w*\b.{0,40}\bclusters?\b",
+                             r"\bhow (is|are) each cluster\b", r"\bcluster performance\b")),
+    ("attendance_summary", (r"\battendance summary\b",)),
+    ("sales_performance", (r"\bsales performance\b",)))
+
+
+def _plain(question: str) -> str:
+    """The question lower-cased, '?' removed, spaces single."""
+    return " ".join(question.lower().replace("?", " ").split())
+
+
+def is_why(question: str) -> bool:
+    """A why-question about a data subject (sales, attendance, ...), not a rule or app question (those hold a block-list word)."""
+    q = _plain(question)
+    return bool(WHY_LEAD.search(q) and WHY_SUBJECT.search(q) and not RULE_BLOCK.search(q))
+
+
+def match(question: str, viewer=None):
+    """The fixed function that takes the question, or None (then the intents, the rule book and the rest see it as before)."""
+    if CODE_IN_TEXT.search(question):
+        return None
+    q = _plain(question)
+    if is_why(q):
+        return next((name for name, pat in WHY_PICK if re.search(pat, q)), None)
+    return next((name for name, pats in ROUTE_TABLE if any(re.search(p, q) for p in pats)), None)
+
+
+# ---------------------------------------------------------------- plain answer from the facts (no parts)
+CONVERSION_ABOVE_ONE = ("Invoiced is higher than ordered this month. This is not an error: the definition of billing conversion "
+                        "is still to be confirmed with the manager.")
+FRACTION_KEYS = ("achievement_pct", "score_pct", "coverage", "conversion", "outside_app_share")
+
+
+def _fact_text(key: str, value) -> str:
+    """One fact as 'label value' for the plain answer (rupees with Rs, shares as a percentage, the rest whole numbers)."""
+    label = key.replace("_pct", "").replace("_", " ")
+    if key in FRACTION_KEYS:
+        return f"{label} {ex.pct(value)}"
+    return f"{label} Rs {ex.n(value)}" if key.endswith("_value") else f"{label} {value}"
+
+
+def plain_answer(res: dict) -> str:
+    """The function's facts as one short text (used until a function has its six-part answer)."""
+    facts = res["facts"]
+    text = f"{res['title']} ({res['window']}): " + "; ".join(_fact_text(k, v) for k, v in facts.items() if v is not None) + "."
+    if res["function"] == "recommended_actions" and res["rows"]:
+        text += " " + "; ".join(f"{r['rank']}. {r['title']} ({r['owner_name']})" for r in res["rows"]) + "."
+    if res["function"] == "billing_conversion" and (facts.get("conversion") or 0) > 1:
+        text += " " + CONVERSION_ABOVE_ONE
+    return " ".join([text] + res["unavailable"])
+
+
+def run(name: str, viewer: str) -> dict:
+    """Call the fixed function by name for the viewer (about themselves)."""
+    return globals()[name](viewer)

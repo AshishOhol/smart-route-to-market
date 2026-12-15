@@ -6,6 +6,8 @@ day. All texts are fixed templates over numbers of the candidate's own signal. T
 definition marked "working" are team assumptions, not confirmed by the manager (docs/working_assumptions.md).
 """
 import hashlib
+import threading
+import time
 from collections import Counter
 
 from engine import executive as ex
@@ -375,8 +377,46 @@ def finish(cand: dict, rank: int, ids: dict, due: str, env: dict) -> dict:
     return {"rank": rank, "action_id": ids[(cand["rule_code"], cand["entity_code"])], "title": cand["title"],
             "problem": cand["problem"], "evidence": cand["evidence"], "action": cand["action"].replace("{owner}", owner),
             "owner_code": owner, "owner_name": env["hier"][owner]["persona_name"], "priority": min(rank, 5), "due_date": due,
-            "expected_impact": cand["impact"], "kpi": cand["kpi"], "status": "Open", "task_id": None, "chips": cand["chips_out"],
+            "expected_impact": cand["impact"], "kpi": cand["kpi"], "status": "Open", "task_id": None,
+            "chips": [dict(chip) for chip in cand["chips_out"]],
             "assignable": tasks._below(env["viewer"], owner)}
+
+
+# ---------------------------------------------------------------- candidate cache (a click asks for the same list several times)
+CANDIDATE_CACHE_SECONDS = 30              # wall-clock life of one cached list (time.monotonic, never the demo clock)
+_CACHE = {}                               # key -> (expires at, built tuple of ranked_candidates)
+_CACHE_LOCK = threading.Lock()
+
+
+def clear_candidate_cache() -> None:
+    """Forget every cached candidate list (tests call it between cases; no save function does, since a save cannot change the list)."""
+    with _CACHE_LOCK:
+        _CACHE.clear()
+
+
+def _cache_key(viewer_code: str, as_of) -> tuple:
+    """Which database, which viewer, which day and which demo time a cached list belongs to."""
+    mode = db.get_mode()
+    return (mode, str(db.duckdb_path()) if mode == "duckdb" else "snowflake", viewer_code, str(as_of), clock.now())
+
+
+def candidates(viewer_code: str, as_of=None):
+    """ranked_candidates for the viewer, reused for CANDIDATE_CACHE_SECONDS while the database, viewer, day and demo time are the same.
+
+    Callers only read the returned rows. The list reads CORE tables only (never the action tables), so a save cannot make it stale;
+    a check-in or a settings change can show the old list for up to the cache life.
+    """
+    key, now = _cache_key(viewer_code, as_of), time.monotonic()
+    with _CACHE_LOCK:
+        hit = _CACHE.get(key)
+        if hit is not None and hit[0] > now:
+            return hit[1]
+    built = ranked_candidates(viewer_code, as_of)             # the slow part runs outside the lock
+    with _CACHE_LOCK:
+        for old in [k for k, (expires, _) in _CACHE.items() if expires <= now]:
+            del _CACHE[old]
+        _CACHE[key] = (now + CANDIDATE_CACHE_SECONDS, built)
+    return built
 
 
 # ---------------------------------------------------------------- top_actions
@@ -418,7 +458,7 @@ def top_actions(viewer_code: str, as_of=None, limit=None) -> list:
     count = int(ex.value_of("TOP_ACTIONS_N")) if limit is None else limit
     if isinstance(count, bool) or not isinstance(count, int) or count < 1:
         raise BadInput("limit must be a whole number of 1 or more")
-    built = ranked_candidates(viewer_code, as_of)
+    built = candidates(viewer_code, as_of)
     if built is None:
         return []
     ranked, ids, due, env, _ = built
@@ -448,7 +488,7 @@ def find_action(viewer_code: str, action_id: str) -> dict:
         if not (in_scope(viewer_code, row["owner_code"]) or viewer_code in (row["assigned_by"], row["assigned_to"])):
             raise NotAllowed("This action is outside your team")
         return saved_item(row)
-    built = ranked_candidates(viewer_code)
+    built = candidates(viewer_code)
     for rank, c in enumerate(built[0] if built else [], start=1):
         pair = (c["rule_code"], c["entity_code"])
         if built[1][pair] == action_id:

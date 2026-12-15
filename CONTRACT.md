@@ -1038,7 +1038,7 @@ The first four KPIs are the headline figures of cards 1, 5, 3 and 4 of section 3
 - **Checked on the demo data (10 Dec 12:00).** `today_progress` for AS004 and RS004 gives `dsrs_on_target` 0 over `dsrs_working` 2, as one row each, as this section assumes; the ASM and RSM strips are equal.
 
 ### 3.14 Assistant fixed functions and the six-part answer [ai/functions.py, ai/ask.py] (NEW, proposed, additive)
-**Status: signatures only, nothing in this section is implemented.** The module name `ai/functions.py` is proposed. Additions only: sections 3.12 and 3.13 are not touched. Lane B (Ashish) builds the panel against the shapes below; the layout example in G is **"layout only, not real figures"**. The first function (`sales_performance`) is pushed first; the others follow in the order of A.
+**Status: the six functions of A are implemented in `ai/functions.py` and routed from `ai_ask`. The six-part answer (B, C, D) is built only for why-questions on sales and attendance (`sales_performance`, `attendance_summary`): the full chain for the Head of GT and Cluster Heads, the reduced chain for RSM, ASM, TSE and DSR. The other four functions answer plain facts with source "function:<name>" and tier "rule", and return no `parts` key. `sales_variance_drivers` is not built.** Additions only: sections 3.12 and 3.13 are not touched. Lane B (Ashish) builds the panel against the shapes below; the layout example in G is **"layout only, not real figures"**. The first function (`sales_performance`) is pushed first; the others follow in the order of A.
 
 **Scope of the build (agreed with Ashish).** In this order: `sales_performance`, `cluster_performance`, `attendance_summary`, `outlet_coverage`, `recommended_actions`, `billing_conversion`. `beat_adherence` is dropped (not computable yet: no view lists a beat's visits). `sales_variance_drivers` is a stretch item, built only if everything above is done and tested; it is not promised and has no shape here. Every function reads existing `engine/` functions only (no new SQL) and only the viewer's V_SCOPE.
 
@@ -1089,7 +1089,7 @@ billing_conversion(viewer_code, entity=None, as_of=None) -> dict
 | `business_impact` | `{"text": str, "label": "ESTIMATE" or null}` or null | what it costs; `label` is "ESTIMATE" when the figure is an estimate (a card ESTIMATE figure), null when it is a counted gap. null when no figure exists |
 | `recommended_action` | str or null | the top action for the entity (its `action` text) when one exists |
 | `owner` | str or null | "Name (CODE)" of the action's owner, the nearest manager of the affected entity (a suggestion the leader confirms) |
-| `evidence` | list of `{"figure": str, "value": number or str or null, "source": str, "window": str}` | every figure used in any part. `figure` is the key in `facts`; `source` is "function:<name>" of the function the figure came from; `window` as in A |
+| `evidence` | list of `{"figure": str, "value": number or str or null, "source": str, "window": str}` | every figure used in any part. `figure` is the key in `facts`; `source` is "function:<name>" of the function the figure came from, or "kpi.kpi_summary" / "kpi.kpi_quality" (the KPI figures the reduced chain and the why-chain read), or "executive.card_facts(month_end_forecast)"; `window` as in A |
 
 - **`answer`** is the six parts joined as plain text, in this order, one heading per line: "What happened: …", "Why: …" (one entry per line, each starting "- "), "Business impact: …" (starts "ESTIMATE: " when the label is set), "Recommended action: …", "Owner: …", "Evidence: …" (each item as "figure value (window)"). A part that is null is left out. An old panel that shows only `answer` therefore still shows something useful.
 - **Number guard.** Every number in the text of every part is checked against `facts` of the functions used (`ai/guard.py`). A part that fails is set to null; the other parts and the evidence stay.
@@ -1101,7 +1101,7 @@ billing_conversion(viewer_code, entity=None, as_of=None) -> dict
 
 #### C. The reduced chain for RSM, ASM and TSE (and a DSR asking about themselves)
 The cards, `top_actions` and `context` of 3.12 are for the Head of GT and Cluster Heads only (`viewer_row` is not relaxed). For an RSM, an ASM, a TSE (and a DSR about themselves) the answer is built from `engine/kpi.py` only (`kpi_summary`, `today_progress`, `kpi_quality`, `attendance_counts`, `sales_by_person`):
-- `what_happened`: filled; it **starts with the sentence** "This is a reduced chain: it uses your team's KPI figures only; recommended actions and the executive cards are for the Head of GT and Cluster Heads."
+- `what_happened`: filled; it **starts with the sentence** "This is a reduced chain: it uses your team's KPI figures only (a DSR asking about themselves sees "it uses your own KPI figures only" instead; RSM, ASM and TSE see "your team's"); recommended actions and the executive cards are for the Head of GT and Cluster Heads."
 - `why`: filled with the observed links the KPI figures allow (absent days, invalid share, completion), or the "cannot establish" entry of D.
 - `business_impact`: filled only with the counted gap to target in rupees (label null); never an ESTIMATE (the ESTIMATE figures come from the cards).
 - `recommended_action`: null. `owner`: null.
@@ -1118,7 +1118,7 @@ If none of the linked figures explains the outcome, the answer does not guess:
 ---
 
 #### E. The model-written SQL stage and `ASSISTANT_SQL_FALLBACK`
-- The setting is read with `config_value("ASSISTANT_SQL_FALLBACK", "on")`; the text is trimmed and compared in lower case. **"off" skips the model-written SQL stage for every question. Any value other than "on" or "off" counts as "on"** (and is logged).
+- The setting is read with `config_value("ASSISTANT_SQL_FALLBACK", "on")`; the text is trimmed and compared in lower case. **"off" skips the model-written SQL stage for every question. Any value other than "on" or "off" counts as "on"** (and is logged). **When the setting is "off", no stored model-SQL answer is served from the cache for any question** (cached rule-book answers are still served).
 - **The stage is also skipped for every why-question, whatever the setting.** A stored model-written answer in the cache is not served to a why-question either.
 - When the stage is skipped the answer is the no-answer text with the suggested questions.
 - When the stage runs, its result carries the `banner` of B and its tier stays "model".
