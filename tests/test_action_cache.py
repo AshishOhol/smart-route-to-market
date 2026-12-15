@@ -55,8 +55,10 @@ def test_one_build_for_the_calls_of_one_click(builds):
 
 
 @pytest.mark.parametrize("save", ["assign", "comment", "done"])
-def test_a_save_clears_the_cache(builds, save):
+def test_a_save_does_not_change_the_list(builds, save):
     row, _ = pick()
+    held = ac.candidates("CH002")
+    before = copy.deepcopy(held)
     assert ac._CACHE and builds[0] == 1
     if save == "assign":
         ac.assign_action("CH002", row["action_id"])
@@ -64,9 +66,19 @@ def test_a_save_clears_the_cache(builds, save):
         ac.comment_action("CH002", row["action_id"], "a note")
     else:
         ac.mark_action_done("CH002", row["action_id"])
-    assert builds[0] == 1 and ac._CACHE == {}          # the save itself used the cached list, then cleared it
-    ac.top_actions("CH002")
-    assert builds[0] == 2                              # the next read builds again
+    assert builds[0] == 1 and ac._CACHE                # the save used the cached list and left it in place
+    assert ac.candidates("CH002") is held and held == before
+    after = ac.top_actions("CH002", limit=50)
+    assert builds[0] == 1                              # the next read is served from the same build
+    mine = next((r for r in after if r["action_id"] == row["action_id"]), None)
+    if save == "assign":
+        assert mine["status"] == "Assigned" and mine["task_id"]      # the fresh saved_latest read shows the save
+    elif save == "done":
+        assert mine is None                                          # a Done action leaves the list without a rebuild
+    else:
+        assert mine["status"] == "Open"
+    others = {r["action_id"] for r in after} - {row["action_id"]}
+    assert others <= {c_id for c_id in held[1].values()}
 
 
 def test_a_failed_save_leaves_a_valid_cache(builds):
@@ -165,7 +177,7 @@ def test_saved_rows_are_read_fresh_not_from_the_cache(builds):
     mine = next(r for r in ac.top_actions("CH002") if r["action_id"] == row["action_id"])
     assert mine["status"] == "Assigned" and mine["task_id"]
     ac.top_actions("CH002")
-    assert builds[0] == 2                                              # the list was rebuilt once after the save, then reused
+    assert builds[0] == 1                                              # the save did not rebuild the list: one build in all
     ac.mark_action_done("CH002", row["action_id"])
     assert row["action_id"] not in {r["action_id"] for r in ac.top_actions("CH002", limit=50)}
 

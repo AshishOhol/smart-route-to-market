@@ -389,7 +389,7 @@ _CACHE_LOCK = threading.Lock()
 
 
 def clear_candidate_cache() -> None:
-    """Forget every cached candidate list (every save function calls it; tests call it between cases)."""
+    """Forget every cached candidate list (tests call it between cases; no save function does, since a save cannot change the list)."""
     with _CACHE_LOCK:
         _CACHE.clear()
 
@@ -548,7 +548,6 @@ def assign_action(viewer_code: str, action_id: str, assigned_to=None, due_at=Non
         store.update_item(sid, status="Assigned", assigned_by=viewer_code, assigned_to=assignee, due_at=task["due_at"],
                           task_id=task["task_id"])
         store.add_event("Action", sid, "Assigned", viewer_code, note, task["task_id"])
-    clear_candidate_cache()
     name = fetch_one("SELECT persona_name FROM CORE.HIERARCHY_MASTER WHERE persona_code = ?", [assignee])["persona_name"]
     return {"action_id": action_id, "status": "Assigned", "task_id": task["task_id"], "assigned_to": assignee,
             "assigned_to_name": name, "due_at": task["due_at"]}
@@ -575,7 +574,6 @@ def comment_action(viewer_code: str, action_id: str, body: str) -> dict:
     item = find_action(viewer_code, action_id)
     ensure_saved(item)
     event = store.add_event("Action", item["action_id"], "Comment", viewer_code, text)
-    clear_candidate_cache()
     return {"action_id": action_id, "event_id": event["event_id"], "by": viewer_code, "at": event["created_at"], "body": text}
 
 
@@ -601,7 +599,6 @@ def mark_action_done(viewer_code: str, action_id: str) -> dict:
         ensure_saved(item)
         store.update_item(item["action_id"], status="Done", completed_at=stamp)
         store.add_event("Action", item["action_id"], "Done", viewer_code, None, item["task_id"])
-    clear_candidate_cache()
     return {"action_id": action_id, "status": "Done", "task_id": item["task_id"], "done_at": stamp}
 
 
