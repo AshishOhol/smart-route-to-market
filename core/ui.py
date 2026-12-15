@@ -732,7 +732,7 @@ SHELL_CSS = """<style>
 .stApp{background:#F1F5F9;color:#0F1B3D;font-family:Inter,"Segoe UI",system-ui,sans-serif}
 [data-testid="stHeader"],[data-testid="stSidebar"],[data-testid="stSidebarCollapsedControl"]{display:none}
 .stMainBlockContainer{padding:0 2rem 6rem;max-width:none}
-.st-key-shell{background:#0F2A6B;margin:0 -2rem .5rem;padding:0 2rem;width:calc(100% + 4rem) !important;max-width:none !important;box-sizing:border-box}
+.st-key-shell{background:#0F2A6B;margin:0 -2rem .5rem;padding:0 1.25rem;width:calc(100% + 4rem) !important;max-width:none !important;box-sizing:border-box}
 .st-key-topbar{padding:10px 0}
 .st-key-topbar button{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.4);border-radius:8px;min-height:36px;padding:0 14px}
 .st-key-topbar button:hover{background:rgba(255,255,255,.12);border-color:#fff;color:#fff}
@@ -742,6 +742,13 @@ SHELL_CSS = """<style>
 .st-key-tabbar a,.st-key-tabbar a p{color:#C9D6F2 !important;font-size:14px}
 .st-key-tabbar a:hover,.st-key-tabbar a:hover p,.st-key-tab_on a,.st-key-tab_on a p{color:#fff !important}
 .st-key-tab_on a{font-weight:600;border-bottom-color:#38BDF8}
+@media (min-width:641px){
+.st-key-tabbar [data-testid="stHorizontalBlock"]{gap:24px}
+.st-key-tabbar [data-testid="stColumn"]{flex:0 0 auto !important;width:auto !important;min-width:0 !important}
+.st-key-topbar [data-testid="stHorizontalBlock"]{gap:12px}
+.st-key-topbar [data-testid="stColumn"]{flex:0 0 auto !important;width:auto !important;min-width:0 !important}
+.st-key-topbar [data-testid="stColumn"]:first-child{flex:1 1 0 !important}
+}
 .rtm-brand{display:flex;align-items:center;gap:12px;min-width:0}
 .rtm-logo{flex:none;background:#fff;color:#0F2A6B;font:700 14px "Space Grotesk",Inter,sans-serif;border-radius:8px;padding:7px 9px}
 .rtm-b1{color:#fff;font-weight:600;font-size:15px;line-height:1.2}
