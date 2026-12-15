@@ -9,9 +9,12 @@ import hashlib
 from collections import Counter
 
 from engine import executive as ex
-from engine import signal_rules, tasks
-from engine._util import config_value, parse_date
-from engine.errors import BadInput
+from core import db
+from engine import action_store as store
+from engine import clock, signal_rules, tasks
+from engine._util import TS_FMT, config_value, fetch_one, parse_date, parse_ts
+from engine.action_store import accept_task, comment_task, remind_task    # noqa: F401  (re-exported: the screen calls engine.actions)
+from engine.errors import BadInput, InvalidState, NotAllowed, NotFound
 
 WEIGHTS = {"impact": "TOP_ACTIONS_W_IMPACT", "severity": "TOP_ACTIONS_W_SEVERITY", "urgency": "TOP_ACTIONS_W_URGENCY",
            "recoverability": "TOP_ACTIONS_W_RECOVERABILITY", "affected": "TOP_ACTIONS_W_NUMBER_AFFECTED",
@@ -377,45 +380,191 @@ def finish(cand: dict, rank: int, ids: dict, due: str, env: dict) -> dict:
 
 
 # ---------------------------------------------------------------- top_actions
-def top_actions(viewer_code: str, as_of=None, limit=None) -> list:
-    """The day's ranked next best actions for the viewer's scope (block C); best first, at most `limit` (TOP_ACTIONS_N)."""
+def ranked_candidates(viewer_code: str, as_of=None):
+    """(ranked candidates, ids, due, env, as_of ISO text) for the viewer, best first and not cut; None before the period is complete."""
     ex.viewer_row(viewer_code)
-    count = int(ex.value_of("TOP_ACTIONS_N")) if limit is None else limit
-    if isinstance(count, bool) or not isinstance(count, int) or count < 1:
-        raise BadInput("limit must be a whole number of 1 or more")
     ctx = ex.context(viewer_code, as_of)
     if not ctx["period"]["completed"]:
-        return []
+        return None
     env = environment(viewer_code, ctx)
     cands = all_candidates(env)
     score_candidates(cands, env)
     due = ex.due_date(ctx["period"]["as_of"])
-    ids = derive_ids(ctx["period"]["as_of"].isoformat(), cands)
+    day = ctx["period"]["as_of"].isoformat()
+    ids = derive_ids(day, cands)
     ranked = order(cands, ids, due)
     assign_owners(ranked, env)
     big = biggest_gap(cands)
     for c in ranked:
         c["chips_out"] = chips_of(c, big)
-    return [finish(c, i, ids, due, env) for i, c in enumerate(ranked[:count], start=1)]
+    return ranked, ids, due, env, day
+
+
+def with_saved(row: dict, saved) -> dict:
+    """An Assigned saved item keeps its status and task; the row then also carries assigned_to, assigned_to_name, due_at."""
+    if saved is None or saved["status"] != "Assigned":
+        return row
+    name = fetch_one("SELECT persona_name FROM CORE.HIERARCHY_MASTER WHERE persona_code = ?", [saved["assigned_to"]])
+    return {**row, "status": "Assigned", "task_id": saved["task_id"], "assigned_to": saved["assigned_to"],
+            "assigned_to_name": name["persona_name"] if name else None, "due_at": store.full_ts(saved["due_at"])}
+
+
+def top_actions(viewer_code: str, as_of=None, limit=None) -> list:
+    """The day's ranked next best actions for the viewer's scope (block C); best first, at most `limit` (TOP_ACTIONS_N).
+
+    Pure read. Saved Done / Dismissed actions (matched on rule + entity) are dropped before the limit, so the next one moves up.
+    """
+    ex.viewer_row(viewer_code)
+    count = int(ex.value_of("TOP_ACTIONS_N")) if limit is None else limit
+    if isinstance(count, bool) or not isinstance(count, int) or count < 1:
+        raise BadInput("limit must be a whole number of 1 or more")
+    built = ranked_candidates(viewer_code, as_of)
+    if built is None:
+        return []
+    ranked, ids, due, env, _ = built
+    saved = store.saved_latest()
+    kept = [c for c in ranked if (saved.get((c["rule_code"], c["entity_code"])) or {}).get("status") not in store.ITEM_DONE]
+    return [with_saved(finish(c, i, ids, due, env), saved.get((c["rule_code"], c["entity_code"])))
+            for i, c in enumerate(kept[:count], start=1)]
+
+
+# ---------------------------------------------------------------- C. saving: assign, comment, done
+def in_scope(viewer_code: str, person: str) -> bool:
+    """True if `person` is the viewer or below the viewer in V_SCOPE."""
+    return fetch_one("SELECT 1 AS ok FROM APP.V_SCOPE WHERE viewer_code = ? AND persona_code = ?", [viewer_code, person]) is not None
+
+
+def saved_item(row: dict) -> dict:
+    """The working item of a saved ACTION_ITEM row."""
+    return {**row, "action_date": str(row["action_date"])[:10], "saved": row, "text": None, "due_date": None}
+
+
+def find_action(viewer_code: str, action_id: str) -> dict:
+    """The action by id: a saved row (any date) the viewer may read, else today's full candidate list; NotFound otherwise."""
+    if fetch_one("SELECT 1 AS ok FROM CORE.HIERARCHY_MASTER WHERE persona_code = ?", [viewer_code]) is None:
+        raise NotFound(f"Unknown person {viewer_code}")
+    row = store.saved_by_id(action_id)
+    if row is not None:
+        if not (in_scope(viewer_code, row["owner_code"]) or viewer_code in (row["assigned_by"], row["assigned_to"])):
+            raise NotAllowed("This action is outside your team")
+        return saved_item(row)
+    built = ranked_candidates(viewer_code)
+    for rank, c in enumerate(built[0] if built else [], start=1):
+        pair = (c["rule_code"], c["entity_code"])
+        if built[1][pair] == action_id:
+            earlier = store.saved_latest().get(pair)          # saved on another day: that row decides (and is the one written)
+            if earlier is not None:
+                return saved_item(earlier)
+            pub = finish(c, rank, built[1], built[2], built[3])
+            return {"action_id": action_id, "action_date": built[4], "rule_code": c["rule_code"], "entity_code": c["entity_code"],
+                    "title": pub["title"], "owner_code": pub["owner_code"], "kpi": pub["kpi"], "status": "Open", "saved": None,
+                    "assigned_by": None, "assigned_to": None, "task_id": None, "due_at": None,
+                    "text": f"{pub['problem']} {pub['action']}", "due_date": pub["due_date"]}
+    raise NotFound(f"Action {action_id} is not in today's list ({clock.today()}) and was never saved; actions belong to one day, "
+                   f"so reload the screen")
+
+
+def require_write(viewer_code: str, item: dict) -> None:
+    """The viewer must be the action's owner or above the owner (owner in the viewer's V_SCOPE)."""
+    if not in_scope(viewer_code, item["owner_code"]):
+        raise NotAllowed("Only the action's owner or someone above the owner can change it")
+
+
+def ensure_saved(item: dict) -> None:
+    """Save an unsaved action as Open (first save); the item then points at the stored row."""
+    if item["saved"] is None:
+        item["saved"] = store.save_open(item["action_date"], item)
+
+
+def assign_action(viewer_code: str, action_id: str, assigned_to=None, due_at=None, note=None) -> dict:
+    """Assign the action: always a NEW task (engine.tasks.create_task), the item becomes Assigned (block C).
+
+    One transaction (db.transaction): ACTION_ITEM, the task (with its notification and checklist item), the link and the
+    Assigned event are all written or none is.
+    Errors: NotFound, NotAllowed (not the owner or above; assignee not below you), InvalidState (not Open), BadInput (due_at).
+    """
+    if due_at is not None:
+        try:
+            due_at = parse_ts(due_at).strftime(TS_FMT)
+        except (ValueError, TypeError) as err:
+            raise BadInput("due_at must look like 'YYYY-MM-DD HH:MM:SS'") from err
+    item = find_action(viewer_code, action_id)
+    require_write(viewer_code, item)
+    if item["status"] != "Open":
+        extra = f" to {item['assigned_to']} (task {item['task_id']})" if item["status"] == "Assigned" else ""
+        raise InvalidState(f"Action {action_id} is already {item['status'].lower()}{extra}")
+    sid = item["action_id"]                       # the stored row's id (may differ from action_id when saved on another day)
+    assignee = assigned_to or item["owner_code"]
+    if not assigned_to and not tasks._below(viewer_code, assignee):
+        raise BadInput(f"choose an assignee: the suggested owner {assignee} is not below you")
+    if not tasks._below(viewer_code, assignee):
+        raise NotAllowed("You can only assign tasks to people below you")
+    due_day = item["due_date"] or ex.due_date(parse_date(clock.today()))
+    note = note.strip() if note and note.strip() else None
+    with db.transaction():                      # the item, the task and the event are saved together or not at all
+        ensure_saved(item)
+        task = tasks.create_task(viewer_code, assignee, item["title"], due_at or f"{due_day} 17:00:00",
+                                 " ".join(t for t in (item["text"], note) if t) or None)
+        store.update_item(sid, status="Assigned", assigned_by=viewer_code, assigned_to=assignee, due_at=task["due_at"],
+                          task_id=task["task_id"])
+        store.add_event("Action", sid, "Assigned", viewer_code, note, task["task_id"])
+    name = fetch_one("SELECT persona_name FROM CORE.HIERARCHY_MASTER WHERE persona_code = ?", [assignee])["persona_name"]
+    return {"action_id": action_id, "status": "Assigned", "task_id": task["task_id"], "assigned_to": assignee,
+            "assigned_to_name": name, "due_at": task["due_at"]}
+
+
+def assignable_people(viewer_code: str, action_id: str) -> list:
+    """Who the viewer may assign the action to: everyone strictly below the viewer in V_SCOPE (read-only, same scope rule as assign_action).
+
+    Keys: code, name, role, suggested. The suggested owner (the action's owner_code) comes first with suggested True when it is
+    strictly below the viewer; otherwise nobody is suggested. Errors: NotFound (viewer or action), NotAllowed (action outside
+    the viewer's team: the viewer is not the owner or above).
+    """
+    item = find_action(viewer_code, action_id)
+    require_write(viewer_code, item)
+    people = [{"code": p["persona_code"], "name": p["persona_name"], "role": p["role"],
+               "suggested": p["persona_code"] == item["owner_code"]} for p in ex.scope_people(viewer_code)
+              if p["persona_code"] != viewer_code]
+    return sorted(people, key=lambda p: not p["suggested"])
+
+
+def comment_action(viewer_code: str, action_id: str, body: str) -> dict:
+    """Add a comment to an action (saves the action as Open on the first comment); the viewer must be able to see it."""
+    text = store.clean_body(body)
+    item = find_action(viewer_code, action_id)
+    ensure_saved(item)
+    event = store.add_event("Action", item["action_id"], "Comment", viewer_code, text)
+    return {"action_id": action_id, "event_id": event["event_id"], "by": viewer_code, "at": event["created_at"], "body": text}
+
+
+def action_comments(viewer_code: str, action_id: str) -> list:
+    """The comments on an action, oldest first: {event_id, by, by_name, at, body}; [] for an action never saved."""
+    item = find_action(viewer_code, action_id)
+    return [store.comment_row(e) for e in store.events("Action", item["action_id"], "Comment")] if item["saved"] else []
+
+
+def mark_action_done(viewer_code: str, action_id: str) -> dict:
+    """Mark the action Done (closes its task if one exists and is not done); it then leaves the Top 5."""
+    item = find_action(viewer_code, action_id)
+    require_write(viewer_code, item)
+    if item["status"] in store.ITEM_DONE:
+        raise InvalidState(f"Action {action_id} is already {item['status'].lower()}")
+    stamp = clock.now()
+    with db.transaction():
+        if item["task_id"]:
+            task = tasks._task(item["task_id"])
+            if task["status"] != "Done":
+                by = (task["assigned_to"], task["assigned_by"], task["escalated_to"])
+                tasks.update_task(item["task_id"], viewer_code if viewer_code in by else task["assigned_by"], "done")
+        ensure_saved(item)
+        store.update_item(item["action_id"], status="Done", completed_at=stamp)
+        store.add_event("Action", item["action_id"], "Done", viewer_code, None, item["task_id"])
+    return {"action_id": action_id, "status": "Done", "task_id": item["task_id"], "done_at": stamp}
 
 
 # ---------------------------------------------------------------- D. tasks the viewer assigned (read-only version)
 TASK_STATUSES = ["Open", "Accepted", "Snoozed", "Escalated", "Done"]
 TASK_KEYS = ["task_id", "title", "assigned_to", "assigned_to_name", "due_at", "status", "latest_comment", "is_overdue"]
-
-
-def latest_comments(task_ids: list) -> dict:
-    """{task_id: {"text","author","author_name","at"}} of the latest comment per task.
-
-    Empty until the action tables exist (the audit's APP.ACTION_EVENT, planned for Tuesday): TASKS has no comment column and
-    nothing else stores comments. When the table exists this is the one place that reads it.
-    """
-    return {}
-
-
-def accepted_task_ids(task_ids: list) -> set:
-    """Ids of tasks the assignee has accepted: an Accepted event in the action tables (none exist yet, so always empty)."""
-    return set()
 
 
 def display_status(task: dict, accepted: set) -> str:
@@ -425,12 +574,12 @@ def display_status(task: dict, accepted: set) -> str:
 
 
 def assigned_tasks(viewer_code: str, status=None, as_of=None) -> list:
-    """Tasks the viewer (GT or CH) assigned to someone in their V_SCOPE, ordered by due_at (block D, read-only version).
+    """Tasks the viewer (GT or CH) assigned to someone in their V_SCOPE, ordered by due_at (block D).
 
     Built on engine.tasks.list_tasks(viewer, "assigned_by_me"). Keys: task_id, title, assigned_to, assigned_to_name, due_at,
     status, latest_comment, is_overdue. `status` filters on the display status (Open | Accepted | Snoozed | Escalated | Done,
-    else BadInput). Until the action tables exist (Tuesday): latest_comment is always None and the status "Accepted" is never
-    shown (filtering by it returns []). `as_of` is validated (a bad date raises BadInput) and accepted for signature
+    else BadInput). latest_comment is the latest Comment event on the task (or None); a stored Open task with an Accepted event
+    shows as "Accepted" (Snoozed, Escalated and Done win). `as_of` is validated (a bad date raises BadInput) and accepted for signature
     compatibility only; it is ignored: is_overdue always equals the value list_tasks computes (the demo clock).
     Errors: NotFound (unknown viewer), NotAllowed (not GT or CH), BadInput (status or as_of).
     """
@@ -445,7 +594,7 @@ def assigned_tasks(viewer_code: str, status=None, as_of=None) -> list:
     below = {p["persona_code"] for p in ex.scope_people(viewer_code) if p["persona_code"] != viewer_code}
     rows = [t for t in tasks.list_tasks(viewer_code, "assigned_by_me") if t["assigned_to"] in below]
     ids = [t["task_id"] for t in rows]
-    comments, accepted = latest_comments(ids), accepted_task_ids(ids)
+    comments, accepted = store.latest_comments(ids), store.accepted_task_ids(ids)
     out = [{"task_id": t["task_id"], "title": t["title"], "assigned_to": t["assigned_to"],
             "assigned_to_name": t["assigned_to_name"], "due_at": t["due_at"], "status": display_status(t, accepted),
             "latest_comment": comments.get(t["task_id"]), "is_overdue": t["is_overdue"]} for t in rows]

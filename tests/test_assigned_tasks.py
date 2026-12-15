@@ -6,6 +6,7 @@ Today latest_comment is always None and the status "Accepted" is never shown; as
 import pytest
 
 from core import db
+from engine import action_store as store
 from engine import actions as ac
 from engine import clock, tasks
 from engine.errors import BadInput, NotAllowed, NotFound
@@ -81,8 +82,9 @@ def test_latest_comment_is_always_none_and_accepted_is_never_shown(board):
     assert by_id(rows)[board["open_future"]]["status"] == "Open"          # a stored Open stays Open
 
 
-def test_the_two_helpers_return_empty_results_until_the_action_tables_exist(board):
-    assert ac.latest_comments(list(board.values())) == {} and ac.accepted_task_ids(list(board.values())) == set()
+def test_the_two_helpers_return_empty_results_when_no_event_exists(board):
+    assert store.latest_comments(list(board.values())) == {} and store.accepted_task_ids(list(board.values())) == set()
+    assert store.latest_comments([]) == {} and store.accepted_task_ids([]) == set()
 
 
 def test_display_status_turns_only_a_stored_open_task_into_accepted():
@@ -94,8 +96,8 @@ def test_display_status_turns_only_a_stored_open_task_into_accepted():
 
 
 def test_the_accepted_display_status_appears_when_the_helper_reports_acceptance(board, monkeypatch):
-    monkeypatch.setattr(ac, "accepted_task_ids", lambda ids: {board["open_future"], board["done"]})
-    monkeypatch.setattr(ac, "latest_comments", lambda ids: {board["open_future"]: {"text": "Meeting set", "author": "AS004",
+    monkeypatch.setattr(store, "accepted_task_ids", lambda ids: {board["open_future"], board["done"]})
+    monkeypatch.setattr(store, "latest_comments", lambda ids: {board["open_future"]: {"text": "Meeting set", "author": "AS004",
                                                                                      "author_name": "Meena Krishnan",
                                                                                      "at": "2026-12-10 14:20:00"}})
     rows = by_id(ac.assigned_tasks("CH002"))

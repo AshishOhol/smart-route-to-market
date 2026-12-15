@@ -50,10 +50,12 @@ def apply_05_only():
         db.execute(stmt)
 
 
-def undo_05():
-    """Put a private copy back to the state before sql/05: no action tables, none of the seeded settings."""
-    db.execute("DROP TABLE APP.ACTION_EVENT")
-    db.execute("DROP TABLE APP.ACTION_ITEM")
+def undo_05(drop_tables=True):
+    """Put a private copy back to the state before sql/05: no action tables (top_actions now reads them, so a test that
+    calls it keeps them with drop_tables=False), none of the seeded settings."""
+    if drop_tables:
+        db.execute("DROP TABLE APP.ACTION_EVENT")
+        db.execute("DROP TABLE APP.ACTION_ITEM")
     db.execute("DELETE FROM CORE.CONFIG_THRESHOLD WHERE param_name IN (" + ", ".join(f"'{n}'" for n in SEEDED) + ")")
 
 
@@ -110,7 +112,7 @@ def test_applying_sql_05_to_a_database_without_it_adds_only_the_new_things(fresh
 
 def test_no_figure_changes_when_the_seeded_rows_are_present(fresh_db):
     with_rows = cards_and_actions()
-    undo_05()
+    undo_05(drop_tables=False)
     without_rows = cards_and_actions()                                                 # the code fallbacks do the work
     for viewer in with_rows:
         assert with_rows[viewer]["impact"] == without_rows[viewer]["impact"]
