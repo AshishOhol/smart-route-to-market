@@ -10,6 +10,7 @@ belongs in this file only. DB_MODE comes from st.secrets, then the DB_MODE env v
 """
 import os
 import threading
+from contextlib import contextmanager
 from pathlib import Path
 
 import pandas as pd
@@ -18,7 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DUCKDB_PATH = "data/srtm.duckdb"
 
 _lock = threading.RLock()
-_state = {"conn": None, "key": None}
+_state = {"conn": None, "key": None, "tx": False}
 
 
 class DbError(Exception):
@@ -140,7 +141,7 @@ def close() -> None:
     with _lock:
         if _state["conn"] is not None:
             _state["conn"].close()
-        _state["conn"], _state["key"] = None, None
+        _state["conn"], _state["key"], _state["tx"] = None, None, False
 
 
 # ---------------------------------------------------------------- public API
@@ -173,6 +174,33 @@ def execute(sql: str, params=None) -> None:
                 cur.execute(sql, list(params or []))
             finally:
                 cur.close()
+
+
+@contextmanager
+def transaction():
+    """BEGIN ... COMMIT on the shared connection; any error rolls everything back and is re-raised.
+
+    Every query / execute / write_df inside the block uses the same connection, so it joins the transaction (the lock is
+    held, so no other thread interleaves). Nested use joins the outer transaction. Plain BEGIN / COMMIT / ROLLBACK run on
+    DuckDB and on Snowflake (no DDL inside: Snowflake commits at DDL).
+    """
+    with _lock:
+        if _state["tx"]:
+            yield
+            return
+        execute("BEGIN")
+        _state["tx"] = True
+        try:
+            yield
+            execute("COMMIT")
+        except BaseException as err:
+            try:
+                execute("ROLLBACK")
+            except Exception as rollback_err:
+                raise DbError("Rollback failed after an error; the data may be incomplete") from err
+            raise
+        finally:
+            _state["tx"] = False
 
 
 def write_df(df: pd.DataFrame, table: str, mode: str = "append") -> None:

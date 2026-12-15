@@ -19,8 +19,8 @@ MENUS = {
     "ts003": LEADER_PAGES,
     "ds005": ["my_day", "dashboard", "tasks", "messages"],
 }
-LANDING_TITLE = {"gt001": "Team", "ch002": "Team", "rs003": "Team",
-                 "as003": "Team", "ts003": "My Day", "ds005": "My Day"}
+LANDING_TITLE = {"gt001": "Dashboard", "ch002": "Dashboard", "rs003": "Dashboard",
+                 "as003": "Dashboard", "ts003": "My Day", "ds005": "My Day"}
 
 
 BULLETS = "- The team is active.\n- Some plans need attention.\n- Follow up with the team today."
@@ -53,6 +53,22 @@ def test_login_menu_and_landing(login_name):
     user = app.session_state["user"]
     assert auth.menu_for(user["role"]) == MENUS[login_name]
     assert app.title[0].value == LANDING_TITLE[login_name]
+
+
+@pytest.mark.parametrize("login_name", ["gt001", "ch001", "rs001", "as001"])
+def test_leaders_open_on_the_dashboard(login_name):
+    app = log_in(login_name)
+    assert not app.exception
+    assert app.session_state["user"]["landing"] == "dashboard"
+    assert app.title[0].value == "Dashboard"
+
+
+@pytest.mark.parametrize("login_name", ["ds005", "ts003"])
+def test_dsr_and_tse_still_open_on_my_day(login_name):
+    app = log_in(login_name)
+    assert not app.exception
+    assert app.session_state["user"]["landing"] == "my_day"
+    assert app.title[0].value == "My Day"
 
 
 @pytest.mark.parametrize("login_name", MENUS)
