@@ -5,15 +5,20 @@ Real cases on private copies of the CSV-built temp database (never data/srtm.duc
 import hashlib
 import json
 
-import pytest
+from pathlib import Path
 
-from core import db
+import pytest
+from streamlit.testing.v1 import AppTest
+
+from core import auth, db
 from engine import actions as ac
+from engine import escalation, jobs
 from engine import executive as ex
 from engine import tasks
 from engine.errors import BadInput
 from loader import apply_sql, reset_actions
 
+ROOT = Path(__file__).resolve().parent.parent
 AS_OF = "2026-12-10"
 SEEDED = {"MIN_VISITS_MARKET_DAY_DSR": "10", "MIN_VISITS_MARKET_DAY_TSE": "10", "FIELD_COST_PER_PERSON_DAY": "2500",
           "SALES_REALISATION_RATE": "0.6", "SALES_LOSS_WITHOUT_TSE": "0.10", "INTERVENTION_RECOVERY_PCT": "0.5",
@@ -164,24 +169,71 @@ def make_action_task(fresh_db_marker=None):
     return made["task_id"]
 
 
-def test_reset_removes_the_action_task_keeps_a_seed_task_and_empties_the_two_tables(fresh_db):
+def add_dependents(task_id, persona="DS006"):
+    """An escalation (R1) about the task, a later step (R3) of it, and their notifications and emails, as the jobs write them."""
+    first = escalation.raise_escalation("R1", "Task", task_id, persona, persona, "TS003", 1, f"Task {task_id} is overdue")
+    second = escalation.raise_escalation("R3", "Escalation", first["escalation_id"], persona, "TS003", "AS004", 2, "Still open")
+    return [first["escalation_id"], second["escalation_id"]]
+
+
+def points_at(task_id, esc_ids):
+    """How many rows of each table point at this task or at its escalations."""
+    marks = "(" + ", ".join("?" for _ in esc_ids) + ")"
+    return {
+        "APP.NOTIFICATIONS": rows("SELECT COUNT(*) AS n FROM APP.NOTIFICATIONS WHERE (ref_type = 'Task' AND ref_id = ?) OR "
+                                  f"(ref_type = 'Escalation' AND ref_id IN {marks})", [task_id, *esc_ids])[0]["n"],
+        "APP.DAILY_CHECKLIST": rows("SELECT COUNT(*) AS n FROM APP.DAILY_CHECKLIST WHERE item_type = 'Task' AND ref_id = ?", [task_id])[0]["n"],
+        "APP.ESCALATION_LOG": rows(f"SELECT COUNT(*) AS n FROM APP.ESCALATION_LOG WHERE escalation_id IN {marks}", esc_ids)[0]["n"],
+        "APP.EMAIL_LOG": rows(f"SELECT COUNT(*) AS n FROM APP.EMAIL_LOG WHERE trigger_type = 'Escalation' AND trigger_ref IN {marks}", esc_ids)[0]["n"],
+        "APP.TASKS": rows("SELECT COUNT(*) AS n FROM APP.TASKS WHERE task_id = ?", [task_id])[0]["n"],
+    }
+
+
+def test_reset_removes_the_action_task_and_what_points_at_it_and_keeps_every_seed_row(fresh_db):
     seed = tasks.create_task("TS003", "DS005", "Seed task, not from an action", "2026-12-11 17:00:00")["task_id"]
+    seed_esc = add_dependents(seed, "DS005")
     action_task = make_action_task()
-    others = {t: fingerprint(f"APP.{t}") for t in OTHER_APP_TABLES if t not in ("TASKS", "NOTIFICATIONS", "DAILY_CHECKLIST")}
+    action_esc = add_dependents(action_task)
+    seed_before, action_before = points_at(seed, seed_esc), points_at(action_task, action_esc)
+    assert all(n >= 1 for n in seed_before.values()) and all(n >= 1 for n in action_before.values())
+    assert action_before["APP.ESCALATION_LOG"] == 2 and action_before["APP.EMAIL_LOG"] >= 1
+    others = {t: fingerprint(f"APP.{t}") for t in ("PLAN_APPROVAL_LOG", "MESSAGES", "ESCALATION_RULE", "AI_SUMMARY", "CHAT_LOG")}
     cfg = config_snapshot()
     res = reset_actions.reset()
-    assert res["tasks_removed"] == 1 and res["before"]["APP.ACTION_ITEM"] == 1 and res["before"]["APP.ACTION_EVENT"] == 1
-    assert res["after"] == {"APP.ACTION_EVENT": 0, "APP.ACTION_ITEM": 0, "APP.TASKS (from actions)": 0}
-    left = {r["task_id"] for r in rows("SELECT task_id FROM APP.TASKS")}
-    assert seed in left and action_task not in left
+    assert points_at(seed, seed_esc) == seed_before                                         # nothing of the seed task changed
+    assert set(points_at(action_task, action_esc).values()) == {0}
+    assert {t: res["removed"][t] for t in action_before} == action_before                  # counted, per table
+    assert res["removed"]["APP.ACTION_ITEM"] == 1 and res["removed"]["APP.ACTION_EVENT"] == 1 and res["tasks_removed"] == 1
+    assert res["after"] == {"APP.ACTION_EVENT": 0, "APP.ACTION_ITEM": 0} and set(res["left_behind"].values()) == {0}
     assert {t: fingerprint(f"APP.{t}") for t in others} == others and config_snapshot() == cfg
 
 
-def test_reset_reports_the_rows_that_point_at_the_removed_task_and_leaves_them(fresh_db):
+def test_the_escalation_chain_is_followed_to_every_step_and_nothing_else_goes(fresh_db):
     action_task = make_action_task()
-    res = reset_actions.reset()
-    assert res["left_behind"]["notifications"] >= 1 and res["left_behind"]["checklist items"] >= 1
-    assert rows("SELECT COUNT(*) AS n FROM APP.NOTIFICATIONS WHERE ref_type = 'Task' AND ref_id = ?", [action_task])[0]["n"] >= 1
+    chain = add_dependents(action_task)
+    other = escalation.raise_escalation("R1", "Task", "TK999999", "DS005", "DS005", "TS003", 1, "Not ours")["escalation_id"]
+    assert reset_actions.escalation_chain([action_task]) == sorted(chain)
+    reset_actions.reset()
+    assert rows("SELECT COUNT(*) AS n FROM APP.ESCALATION_LOG WHERE escalation_id = ?", [other])[0]["n"] == 1
+
+
+def test_my_day_still_renders_after_a_reset(fresh_db):
+    jobs.run_job("0730", "GT001")
+    seed = tasks.create_task("TS003", "DS006", "Seed task", "2026-12-10 17:00:00")["task_id"]
+    action_task = tasks.create_task("TS003", "DS006", "Action task", "2026-12-10 17:30:00")["task_id"]
+    add_dependents(action_task)
+    db.execute("INSERT INTO APP.ACTION_ITEM (action_id, action_date, rule_code, entity_code, status, task_id) "
+               "VALUES ('AC000888', '2026-12-10', 'NO_MARKET_DAY_STREAK', 'TS004', 'Assigned', ?)", [action_task])
+    reset_actions.reset()
+    app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=60)
+    app.session_state["user"] = auth.check_login("ds006", "Demo@123")
+    app.run()
+    if app.title[0].value != "My Day":
+        app.switch_page("pages/1_My_Day.py").run()
+    assert not app.exception and app.title[0].value == "My Day"
+    shown = " ".join(m.value for m in app.markdown)
+    assert "Seed task" in shown and "Action task" not in shown
+    assert seed in {r["task_id"] for r in rows("SELECT task_id FROM APP.TASKS")}
 
 
 def test_reset_with_nothing_saved_changes_nothing(fresh_db):
