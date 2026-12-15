@@ -235,6 +235,8 @@ def test_every_persona_loads_and_stays_in_scope(login_name):
     expected = ["Today so far", "This month"]
     if app.session_state["user"]["role"] in ("GT", "CH"):       # the executive blocks come first for these two roles
         expected = ["Root causes", "Top 5 next best actions", "Tasks you assigned"] + expected
+    elif app.session_state["user"]["role"] == "TSE":                     # the KPI strip, then my tasks (a DSR has its own list)
+        expected = ["My tasks"] + expected
     assert [s.value for s in app.subheader][:len(expected)] == expected
     assert charts_on(app) >= 1
     assert codes_on(app) <= set(app.session_state["user"]["scope"])
