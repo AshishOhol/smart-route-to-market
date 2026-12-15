@@ -1,6 +1,7 @@
 """core/exec_blocks.py on the stand-in data of core/mock.py: the five cards and the Top 5 actions (CONTRACT 3.12)."""
 import json
 import re
+from datetime import date
 from html import unescape
 from pathlib import Path
 
@@ -8,8 +9,8 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from core import auth, db, exec_blocks, mock
-from engine import actions, executive
-from engine.errors import NotAllowed, NotFound
+from engine import actions, executive, tasks
+from engine.errors import BadInput, InvalidState, NotAllowed, NotFound
 
 ROOT = Path(__file__).resolve().parent.parent
 DOC = (ROOT / "docs" / "executive_signatures.md").read_text(encoding="utf-8")
@@ -24,7 +25,7 @@ exec_blocks.draw(st.session_state["viewer"])
 
 @pytest.fixture(autouse=True)
 def fresh_cache():
-    exec_blocks.real_data.clear()
+    exec_blocks.refresh()
 
 
 @pytest.fixture
@@ -152,7 +153,7 @@ def test_assign_comment_and_done_change_only_the_session(stand_in):
     at = screen("CH002")
     at.button(key="exec_assign_AC000001").click().run()
     assert any("Assigned to Meena Krishnan, due 14 Dec" in s.value for s in at.success)
-    assert at.button(key="exec_assign_AC000001").disabled
+    assert "exec_assign_AC000001" not in [b.key for b in at.button]          # Assigned: no Assign button any more
     at.text_input(key="exec_text_AC000001").set_value("Please include the A-class list")
     at.button(key="exec_save_AC000001").click().run()
     assert any("Please include the A-class list" in t.value for t in at.text)
@@ -186,8 +187,8 @@ def buttons(at, prefix: str) -> list:
     return [b.key[len(prefix):] for b in at.button if b.key.startswith(prefix)]
 
 
-def test_the_switch_is_off():
-    assert exec_blocks.USE_STAND_IN is False and exec_blocks.REAL_WRITES is False
+def test_the_stand_in_is_off_and_the_writes_are_real():
+    assert exec_blocks.USE_STAND_IN is False and exec_blocks.REAL_WRITES is True
 
 
 @pytest.mark.parametrize("viewer", ["GT001", "CH001", "CH002"])
@@ -245,27 +246,208 @@ def test_no_source_tables_on_the_screen(fresh_db, viewer):
     assert not [w for w in ("V_", "CORE.", "APP.", "JOURNEY_PLAN", "VISIT_LOG", "SELECT ") if w in text]
 
 
-def test_real_assign_comment_and_done_stay_on_the_screen(fresh_db):
-    count = lambda: [len(db.query(f"select * from app.{t}")) for t in ("tasks", "messages", "notifications")]
-    before = count()
+def first_assignable(viewer: str) -> dict:
+    """The first of the viewer's Top 5 that the viewer can assign."""
+    return next(a for a in actions.top_actions(viewer) if a["assignable"])
+
+
+def task_count() -> int:
+    return len(db.query("select task_id from app.tasks"))
+
+
+def test_the_note_about_screen_only_saving_is_gone(fresh_db):
     at = screen("CH002")
-    assert exec_blocks.SCREEN_ONLY_NOTE in [c.value for c in at.caption]
-    first = buttons(at, "exec_assign_")[0]
-    at.button(key=f"exec_assign_{first}").click().run()
-    assert at.success and "task" not in at.success[0].value and at.button(key=f"exec_assign_{first}").disabled
-    at.text_input(key=f"exec_text_{first}").set_value("Please include the list")
-    at.button(key=f"exec_save_{first}").click().run()
+    assert not [c for c in at.caption if "Saved on this screen only" in c.value]
+    assert not hasattr(exec_blocks, "SCREEN_ONLY_NOTE") and not hasattr(exec_blocks, "saved_key")
+
+
+def test_assign_in_one_click_to_the_suggested_owner(fresh_db):
+    action = first_assignable("CH002")
+    before = task_count()
+    at = screen("CH002")
+    assert at.button(key=f"exec_assign_{action['action_id']}").label == f"Assign to {action['owner_name']}"
+    at.button(key=f"exec_assign_{action['action_id']}").click().run()
+    assert not at.exception and not at.error and task_count() == before + 1
+    saved = next(a for a in actions.top_actions("CH002") if a["action_id"] == action["action_id"])
+    assert saved["status"] == "Assigned" and saved["assigned_to"] == action["owner_code"]
+    line = next(s.value for s in at.success if s.value.startswith("Assigned to"))
+    assert action["owner_name"] in line and f"due {exec_blocks.day(saved['due_at'])} 17:00" in line and saved["task_id"] in line
+    assert f"exec_assign_{action['action_id']}" not in [b.key for b in at.button]      # status Assigned: no Assign button
+    assert not at.button(key=f"exec_done_{action['action_id']}").disabled
+
+
+def test_the_status_survives_a_new_session(fresh_db):
+    action = first_assignable("CH002")
+    actions.assign_action("CH002", action["action_id"])
+    at = screen("CH002")                                             # a fresh page: no session memory of the click
+    line = next(s.value for s in at.success if s.value.startswith("Assigned to"))
+    assert action["owner_name"] in line and f"exec_assign_{action['action_id']}" not in [b.key for b in at.button]
+
+
+def test_assign_to_someone_else_with_a_due_date_and_a_note(fresh_db):
+    action = first_assignable("CH002")
+    key = action["action_id"]
+    people = actions.assignable_people("CH002", key)
+    other = people[1]
+    at = screen("CH002")
+    assert not at.selectbox                                              # the picker opens on request
+    at.button(key=f"exec_other_{key}").click().run()
+    picker = at.selectbox(key=f"exec_pick_{key}")
+    assert picker.options[0].endswith("suggested") and len(picker.options) == len(people)
+    picker.select_index(1)
+    at.date_input(key=f"exec_due_{key}").set_value(date(2026, 12, 14))
+    at.text_input(key=f"exec_note_{key}").set_value("Start with the A-class list")
+    at.button(key=f"exec_assignto_{key}").click().run()
+    assert not at.exception and not at.error
+    row = db.query("select assigned_to, assigned_by, due_at, description from app.tasks order by task_id desc limit 1").iloc[0]
+    assert (row["assigned_to"], row["assigned_by"]) == (other["code"], "CH002") and str(row["due_at"]).startswith("2026-12-14 17:00")
+    assert "Start with the A-class list" in row["description"]
+    line = next(s.value for s in at.success if s.value.startswith("Assigned to"))
+    assert line.startswith(f"Assigned to {other['name']}, due 14 Dec 17:00")
+
+
+def test_the_picker_lists_only_people_below_the_viewer(fresh_db):
+    key = first_assignable("CH001")["action_id"] if any(a["assignable"] for a in actions.top_actions("CH001")) else None
+    if key is None:
+        pytest.skip("CH001 has no assignable action in the seed data")
+    at = screen("CH001")
+    at.button(key=f"exec_other_{key}").click().run()
+    codes = set(re.findall(r"\((\w+)\)", " ".join(at.selectbox(key=f"exec_pick_{key}").options)))
+    scope = set(auth.check_login("ch001", "Demo@123")["scope"]) - {"CH001"}
+    assert codes and codes <= scope
+
+
+def test_done_removes_the_action_and_the_next_one_moves_up(fresh_db):
+    ids = [a["action_id"] for a in actions.top_actions("GT001", limit=6)]
+    assert len(ids) == 6
+    at = screen("GT001")
+    assert buttons(at, "exec_done_") == ids[:5]
+    at.button(key=f"exec_done_{ids[0]}").click().run()
+    assert not at.exception and not at.error
+    assert buttons(at, "exec_done_") == ids[1:6]                           # the sixth moved up into the Top 5
+    assert f"Marked done: " in " ".join(s.value for s in at.success)
+    assert [a["action_id"] for a in actions.top_actions("GT001")] == ids[1:6]
+
+
+def test_a_done_action_with_a_task_closes_the_task_too(fresh_db):
+    action = first_assignable("CH002")
+    at = screen("CH002")
+    at.button(key=f"exec_assign_{action['action_id']}").click().run()
+    at.button(key=f"exec_done_{action['action_id']}").click().run()
+    assert action["action_id"] not in buttons(at, "exec_done_")
+    assert actions.assigned_tasks("CH002")[0]["status"] == "Done"
+
+
+def test_a_comment_appears_in_the_list(fresh_db):
+    key = actions.top_actions("GT001")[0]["action_id"]
+    at = screen("GT001")
+    at.text_input(key=f"exec_text_{key}").set_value("Please include the list")
+    at.button(key=f"exec_save_{key}").click().run()
+    assert not at.exception and not at.error
     assert any("Please include the list" in t.value for t in at.text)
-    at.button(key=f"exec_done_{first}").click().run()
-    assert at.button(key=f"exec_done_{first}").disabled and "Marked done." in [s.value for s in at.success]
-    assert not at.exception and not at.error and count() == before
+    assert [c["body"] for c in actions.action_comments("GT001", key)] == ["Please include the list"]
 
 
 def test_an_empty_real_comment_is_refused(fresh_db):
     at = screen("GT001")
     first = buttons(at, "exec_done_")[0]
     at.button(key=f"exec_save_{first}").click().run()
-    assert [e.value for e in at.error] == ["Type a comment first"]
+    assert [e.value for e in at.error] == ["A comment needs text"]
+
+
+REFUSALS = [NotFound("Action AC000009 is not in today's list"), NotAllowed("Only the action's owner or someone above can change it"),
+            InvalidState("Action AC000001 is already assigned"), BadInput("choose an assignee: the suggested owner AS004 is not below you")]
+
+
+@pytest.mark.parametrize("error", REFUSALS, ids=lambda e: type(e).__name__)
+def test_each_refusal_of_assign_shows_its_message_and_does_not_crash(fresh_db, monkeypatch, error):
+    def refuse(*args, **kwargs):
+        raise error
+    monkeypatch.setattr(actions, "assign_action", refuse)
+    at = screen("CH002")
+    key = first_assignable("CH002")["action_id"]
+    at.button(key=f"exec_assign_{key}").click().run()
+    assert not at.exception and [e.value for e in at.error] == [str(error)]
+    assert at.button(key=f"exec_assign_{key}")                                 # still open: the user can try again
+
+
+@pytest.mark.parametrize("error", REFUSALS, ids=lambda e: type(e).__name__)
+@pytest.mark.parametrize("call,button", [("mark_action_done", "done"), ("comment_action", "save")])
+def test_each_refusal_of_done_and_comment_shows_its_message(fresh_db, monkeypatch, error, call, button):
+    def refuse(*args, **kwargs):
+        raise error
+    monkeypatch.setattr(actions, call, refuse)
+    at = screen("GT001")
+    key = buttons(at, "exec_done_")[0]
+    at.text_input(key=f"exec_text_{key}").set_value("A comment")
+    at.button(key=f"exec_{button}_{key}").click().run()
+    assert not at.exception and [e.value for e in at.error] == [str(error)]
+
+
+@pytest.mark.parametrize("error", REFUSALS, ids=lambda e: type(e).__name__)
+def test_each_refusal_of_the_picker_and_the_reads_shows_its_message(fresh_db, monkeypatch, error):
+    def refuse(*args, **kwargs):
+        raise error
+    key = first_assignable("CH002")["action_id"]
+    monkeypatch.setattr(actions, "assignable_people", refuse)
+    at = screen("CH002")
+    at.button(key=f"exec_other_{key}").click().run()
+    assert not at.exception and [e.value for e in at.error] == [str(error)]
+    monkeypatch.undo()
+    exec_blocks.refresh()
+    monkeypatch.setattr(actions, "action_comments", refuse)
+    at = screen("CH002")
+    assert not at.exception and [e.value for e in at.error].count(str(error)) >= 1
+
+
+def assigned_task(viewer: str = "CH002") -> dict:
+    """Assign the viewer's first assignable action (a real write) and return the task it made."""
+    actions.assign_action(viewer, first_assignable(viewer)["action_id"])
+    return actions.assigned_tasks(viewer)[0]
+
+
+def test_remind_and_comment_on_a_task(fresh_db):
+    task = assigned_task()
+    at = screen("CH002")
+    assert exec_blocks.NO_TASKS not in [c.value for c in at.caption]
+    at.button(key=f"exec_remind_{task['task_id']}").click().run()
+    assert not at.exception and not at.error
+    assert f"Reminder sent to {task['assigned_to_name']}." in [s.value for s in at.success]
+    assert len(db.query("select * from app.action_event where event_type = 'Reminder'")) == 1
+    at.button(key=f"exec_remind_{task['task_id']}").click().run()              # again inside the window: refused, not a crash
+    assert not at.exception and len(at.error) == 1 and "reminder was already sent" in at.error[0].value
+    at.text_input(key=f"exec_ttext_{task['task_id']}").set_value("Meeting set for Friday")
+    at.button(key=f"exec_tsave_{task['task_id']}").click().run()
+    assert not at.exception
+    assert actions.assigned_tasks("CH002")[0]["latest_comment"]["text"] == "Meeting set for Friday"
+    assert "Meeting set for Friday" in task_lines(at)
+
+
+def test_an_empty_task_comment_is_refused(fresh_db):
+    task = assigned_task()
+    at = screen("CH002")
+    at.button(key=f"exec_tsave_{task['task_id']}").click().run()
+    assert not at.exception and [e.value for e in at.error] == ["A comment needs text"]
+
+
+def test_a_done_task_has_no_remind_button_but_keeps_comment(fresh_db):
+    task = assigned_task()
+    tasks.update_task(task["task_id"], "CH002", "done")
+    at = screen("CH002")
+    keys = [b.key for b in at.button]
+    assert f"exec_remind_{task['task_id']}" not in keys and f"exec_tsave_{task['task_id']}" in keys
+
+
+def test_a_cluster_head_sees_only_their_own_cluster_after_writes(fresh_db):
+    task = assigned_task("CH002")
+    actions.comment_action("CH002", first_assignable("CH002")["action_id"], "Check with the A-class list")
+    other = screen("CH001")
+    assert not other.exception and not other.error
+    assert exec_blocks.NO_TASKS in [c.value for c in other.caption] and task["title"] not in task_lines(other)
+    assert f"exec_remind_{task['task_id']}" not in [b.key for b in other.button]
+    assert "Check with the A-class list" not in everything(other)
+    shown = set(re.findall(r"\b(?:CH|RS|AS|TS|DS)\d{3}\b", everything(other)))
+    assert shown <= set(auth.check_login("ch001", "Demo@123")["scope"])
 
 
 # ---- impact figures, tasks you assigned, method and assumptions ----------------------------------------------------
@@ -504,9 +686,10 @@ def test_the_dashboard_shows_the_blocks_to_gt_and_ch_only(fresh_db, login_name, 
     assert "Today so far" in headings and "This month" in headings
 
 
-def test_assigning_on_the_dashboard_writes_no_task(fresh_db):
+def test_assigning_on_the_dashboard_writes_one_task(fresh_db):
     count = lambda: len(db.query("select task_id from app.tasks"))
     before = count()
     app = dashboard("ch002")
     next(b for b in app.button if b.key.startswith("exec_assign_")).click().run()
-    assert not app.exception and count() == before and app.success
+    assert not app.exception and not app.error and count() == before + 1
+    assert any(s.value.startswith("Assigned to") for s in app.success)

@@ -2,23 +2,24 @@
 actions, the tasks you assigned, and Method and assumptions.
 
 Drawing only. The figures, texts, chips and scope come from engine.executive and engine.actions (or core/mock.py).
-Assign, comment and done have no write functions yet, so they are kept in st.session_state only.
+Assign, comment, done, remind and task comments are the real save functions of engine.actions (CONTRACT 3.12); after each
+successful write the cached reads are cleared, and the click reruns this block, so the screen never shows an old status.
 """
+from datetime import date
 from html import escape
 
 import streamlit as st
 
 from core import mock
 from engine import clock
-from engine.errors import BadInput, ContractError, InvalidState
+from engine.errors import ContractError
 
 USE_STAND_IN = False           # THE SWITCH: True draws core/mock.py instead of engine.executive and engine.actions
-REAL_WRITES = False            # True once engine.actions has assign_action, comment_action, mark_action_done, action_comments
+REAL_WRITES = True             # the save functions of engine.actions exist (CONTRACT 3.12); the screen always calls them
 
 ROLES = ("GT", "CH")
 TOP = 5
 CACHE_SECONDS = 300            # the cards cover completed days only; the key also holds the demo time
-SCREEN_ONLY_NOTE = "Saved on this screen only until the action tables are added"
 NO_TASKS = "No tasks assigned yet."
 STATUSES = ("green", "amber", "red")       # card["status"] from engine.executive.cards(); None = no colour
 IMPACT_TITLES = {"field_cost_no_market_work": "Field cost, no market work", "field_cost_forecast": "Field cost, month-end",
@@ -83,52 +84,107 @@ def real_data(viewer: str, demo_now: str) -> tuple:
     return cards_source().impact_figures(viewer), cards_source().cards(viewer), actions_source().top_actions(viewer)
 
 
+@st.cache_data(ttl=CACHE_SECONDS, show_spinner=False)
+def real_people(viewer: str, action_id: str, demo_now: str) -> list:
+    """Who the viewer may assign the action to (cached: the engine rebuilds the day's list for an unsaved action)."""
+    return actions_source().assignable_people(viewer, action_id)
+
+
+@st.cache_data(ttl=CACHE_SECONDS, show_spinner=False)
+def real_comments(viewer: str, action_id: str, demo_now: str) -> list:
+    """The comments of one action (cached for the same reason)."""
+    return actions_source().action_comments(viewer, action_id)
+
+
+def refresh() -> None:
+    """After a successful write: forget every cached read, so the next draw shows the stored state."""
+    real_data.clear()
+    real_people.clear()
+    real_comments.clear()
+
+
 def screen_data(viewer: str) -> tuple:
-    """(impact figures, cards, at most TOP actions) with what this screen has done to the actions."""
+    """(impact figures, cards, at most TOP actions); the engine already drops Done actions, so the next one moves up."""
     if USE_STAND_IN:                                  # the stand-in reads the session itself
         return mock.impact_figures(viewer), mock.cards(viewer), mock.top_actions(viewer)[:TOP]
     figures, cards, ranked = real_data(viewer, str(clock.now_dt()))
-    if REAL_WRITES:
-        return figures, cards, ranked[:TOP]
-    return figures, cards, [{**a, "status": st.session_state.get(saved_key(viewer, a, "status"), a["status"])} for a in ranked[:TOP]]
+    return figures, cards, ranked[:TOP]
 
 
-# ---------------------------------------------------------------- writes (on this screen only until REAL_WRITES)
-def saved_key(viewer: str, action: dict, what: str) -> str:
-    return f"exec_{what}_{viewer}_{action['action_id']}"
+def people_for(viewer: str, action_id: str) -> list:
+    """assignable_people: suggested owner first."""
+    if USE_STAND_IN:
+        return mock.assignable_people(viewer, action_id)
+    return real_people(viewer, action_id, str(clock.now_dt()))
 
 
-def assign(viewer: str, action: dict) -> dict:
-    if USE_STAND_IN or REAL_WRITES:
-        return actions_source().assign_action(viewer, action["action_id"])
-    if action["status"] != "Open":
-        raise InvalidState(f"The action is already {action['status']}")
-    st.session_state[saved_key(viewer, action, "status")] = "Assigned"
-    return {"assigned_to_name": action["owner_name"], "due_at": f"{action['due_date']} 17:00:00", "task_id": None}
+def comments_of(viewer: str, action_id: str) -> list:
+    """action_comments: the comments on one action, oldest first."""
+    if USE_STAND_IN:
+        return mock.action_comments(viewer, action_id)
+    return real_comments(viewer, action_id, str(clock.now_dt()))
 
 
-def finish(viewer: str, action: dict) -> None:
-    if USE_STAND_IN or REAL_WRITES:
-        actions_source().mark_action_done(viewer, action["action_id"])
+# ---------------------------------------------------------------- writes (button callbacks)
+def memo(viewer: str, ref_id: str, what: str) -> str:
+    """Session key of a short-lived message about one action or task (an error, the assigned result, a reminder sent)."""
+    return f"exec_{what}_{viewer}_{ref_id}"
+
+
+def attempt(viewer: str, ref_id: str, call) -> None:
+    """Run one write from a button callback. A refusal (InvalidState, NotAllowed, BadInput, NotFound) is kept as a message for
+    st.error; a success clears the caches. The click reruns the block by itself, so nothing else is needed."""
+    error_key = memo(viewer, ref_id, "error")
+    st.session_state.pop(error_key, None)
+    try:
+        call()
+    except ContractError as error:
+        st.session_state[error_key] = str(error)
         return
-    st.session_state[saved_key(viewer, action, "status")] = "Done"
+    refresh()
 
 
-def comment(viewer: str, action: dict, body: str) -> None:
-    if USE_STAND_IN or REAL_WRITES:
-        event = actions_source().comment_action(viewer, action["action_id"], body)
-    elif not body.strip():
-        raise BadInput("Type a comment first")
-    else:
-        event = {"by": viewer, "at": str(clock.now_dt()), "body": body.strip()}
-    if not REAL_WRITES:
-        st.session_state.setdefault(saved_key(viewer, action, "comments"), []).append(event)
+def do_assign(viewer: str, action: dict, assigned_to=None, due_at=None, note=None) -> None:
+    """Assign; assigned_to=None means the suggested owner."""
+    def call():
+        result = actions_source().assign_action(viewer, action["action_id"], assigned_to, due_at, note)
+        st.session_state[memo(viewer, action["action_id"], "assigned")] = result
+    attempt(viewer, action["action_id"], call)
 
 
-def comments_of(viewer: str, action: dict) -> list:
-    if REAL_WRITES:
-        return actions_source().action_comments(viewer, action["action_id"])
-    return st.session_state.get(saved_key(viewer, action, "comments"), [])
+def do_assign_picked(viewer: str, action: dict) -> None:
+    """Assign to the person picked in the form, with the optional due date (17:00, the default time) and note."""
+    key = action["action_id"]
+    picked = st.session_state.get(f"exec_codes_{key}", {}).get(st.session_state.get(f"exec_pick_{key}"))
+    due = st.session_state.get(f"exec_due_{key}")
+    due_at = f"{due.isoformat()} 17:00:00" if due else None
+    do_assign(viewer, action, picked, due_at, st.session_state.get(f"exec_note_{key}"))
+
+
+def do_done(viewer: str, action: dict) -> None:
+    """Mark the action done; it leaves the Top 5 on the next draw."""
+    def call():
+        actions_source().mark_action_done(viewer, action["action_id"])
+        st.session_state[memo(viewer, "flash", "done")] = f"Marked done: {action['title']}"
+    attempt(viewer, action["action_id"], call)
+
+
+def do_comment(viewer: str, action: dict) -> None:
+    attempt(viewer, action["action_id"], lambda: actions_source().comment_action(
+        viewer, action["action_id"], st.session_state.get(f"exec_text_{action['action_id']}", "")))
+
+
+def do_remind(viewer: str, task: dict) -> None:
+    """Remind the assignee of a task (a nudge)."""
+    def call():
+        actions_source().remind_task(task["task_id"], viewer)
+        st.session_state[memo(viewer, task["task_id"], "reminded")] = f"Reminder sent to {task['assigned_to_name']}."
+    attempt(viewer, task["task_id"], call)
+
+
+def do_task_comment(viewer: str, task: dict) -> None:
+    attempt(viewer, task["task_id"], lambda: actions_source().comment_task(
+        task["task_id"], viewer, st.session_state.get(f"exec_ttext_{task['task_id']}", "")))
 
 
 # ---------------------------------------------------------------- formatting
@@ -194,6 +250,37 @@ def task_html(task: dict) -> str:
             f'({escape(task["assigned_to"])}) · due {escape(due)} · {escape(task["status"])}{late}</div>{comment_line}</div>')
 
 
+def comment_form(form_key: str, text_key: str, save_key: str, on_save, args: tuple) -> None:
+    """A popover with a one-line comment form (the same for an action and for a task)."""
+    with st.popover("Comment"):
+        with st.form(form_key, clear_on_submit=True, border=False):
+            st.text_input("Comment", key=text_key, placeholder="Add a comment", label_visibility="collapsed")
+            st.form_submit_button("Save", key=save_key, on_click=on_save, args=args)
+
+
+def show_memo(viewer: str, ref_id: str, what=None) -> None:
+    """The refusal (st.error) kept for this action or task, then its short success line (`what`) if any."""
+    error = st.session_state.get(memo(viewer, ref_id, "error"))
+    if error:
+        st.error(error)
+    done = st.session_state.get(memo(viewer, ref_id, what)) if what else None
+    if done:
+        st.success(done)
+
+
+def task_row(viewer: str, task: dict) -> None:
+    """One task: its line, then Remind (not for a Done task) and Comment."""
+    task_id = task["task_id"]
+    st.html(CSS + '<div class="x">' + task_html(task) + "</div>")
+    remind, comment, _ = st.columns([1, 1, 8], vertical_alignment="center")
+    with remind:
+        if task["status"] != "Done":
+            st.button("Remind", key=f"exec_remind_{task_id}", on_click=do_remind, args=(viewer, task))
+    with comment:
+        comment_form(f"exec_tform_{task_id}", f"exec_ttext_{task_id}", f"exec_tsave_{task_id}", do_task_comment, (viewer, task))
+    show_memo(viewer, task_id, "reminded")
+
+
 def draw_tasks(viewer: str) -> None:
     """Read on every draw (not cached), so a task made a moment ago shows."""
     st.subheader("Tasks you assigned")
@@ -202,7 +289,10 @@ def draw_tasks(viewer: str) -> None:
         st.caption(NO_TASKS)
         return
     with st.container(border=True, key="execcard_tasks"):
-        st.html(CSS + '<div class="x">' + "".join(task_html(t) for t in rows) + "</div>")
+        for number, task in enumerate(rows):
+            if number:
+                st.divider()
+            task_row(viewer, task)
 
 
 # ---------------------------------------------------------------- method and assumptions
@@ -285,61 +375,75 @@ def action_html(action: dict) -> str:
             f'{badge(impact["kind"])}</div><div class="x-note">{escape(impact["caption"])}.{escape(note)}</div></div>')
 
 
-def run(viewer: str, action: dict, call) -> None:
-    """Button callback: run a write; keep a clean message when it is refused."""
-    error_key = saved_key(viewer, action, "error")
-    st.session_state.pop(error_key, None)
+def assigned_line(action: dict, result: dict | None) -> str:
+    """'Assigned to <name>, due <date> (task <id>)' from what assign_action returned (else from the saved action row)."""
+    source = result or action
+    who = source.get("assigned_to_name") or action["owner_name"]
+    due = source.get("due_at") or f"{action['due_date']} 17:00:00"
+    task = f" (task {source['task_id']})" if source.get("task_id") else ""
+    return f"Assigned to {who}, due {day(due)} {due[11:16]}{task}."
+
+
+def person_label(person: dict) -> str:
+    return f"{person['name']} ({person['code']}) · {person['role']}" + (" · suggested" if person["suggested"] else "")
+
+
+def picker_form(viewer: str, action: dict) -> None:
+    """Choose someone below you (suggested owner first), an optional due date and an optional note."""
+    key = action["action_id"]
     try:
-        call()
+        people = people_for(viewer, key)
     except ContractError as error:
-        st.session_state[error_key] = str(error)
-    if REAL_WRITES:
-        real_data.clear()
+        st.error(str(error))
+        return
+    codes = {person_label(p): p["code"] for p in people}                 # the box shows the labels; the callback needs the code
+    st.session_state[f"exec_codes_{key}"] = codes
+    with st.form(f"exec_pform_{key}", border=False):
+        st.selectbox("Assign to", list(codes), key=f"exec_pick_{key}")
+        st.date_input("Due date (optional, 17:00)", value=None, min_value=date.fromisoformat(clock.today()), key=f"exec_due_{key}")
+        st.text_input("Note (optional)", key=f"exec_note_{key}")
+        st.form_submit_button("Assign", key=f"exec_assignto_{key}", on_click=do_assign_picked, args=(viewer, action))
 
 
-def do_assign(viewer: str, action: dict) -> None:
-    def call():
-        st.session_state[saved_key(viewer, action, "assigned")] = assign(viewer, action)
-    run(viewer, action, call)
-
-
-def do_done(viewer: str, action: dict) -> None:
-    run(viewer, action, lambda: finish(viewer, action))
-
-
-def do_comment(viewer: str, action: dict) -> None:
-    run(viewer, action, lambda: comment(viewer, action, st.session_state.get(f"exec_text_{action['action_id']}", "")))
+def assign_controls(viewer: str, action: dict) -> None:
+    """Open action: one click for the suggested owner, or open the picker for someone else."""
+    key = action["action_id"]
+    st.button(f"Assign to {action['owner_name']}", key=f"exec_assign_{key}", on_click=do_assign, args=(viewer, action))
+    shown = f"exec_other_{viewer}_{key}"
+    is_open = st.session_state.get(shown, False)
+    st.button("Hide" if is_open else "Someone else", key=f"exec_other_{key}", on_click=toggle, args=(shown,))
+    if is_open:
+        picker_form(viewer, action)
 
 
 def action_buttons(action: dict, viewer: str) -> None:
-    """One row: Assign (or 'for <owner>'), Done, and Comment, which opens a small input."""
-    action_id, status = action["action_id"], action["status"]
-    first, second, third, _ = st.columns([1.3, 1, 1.3, 6.4], vertical_alignment="center")
+    """Assign (or 'for <owner>'), Done, Comment; then the messages and the comments."""
+    key, status = action["action_id"], action["status"]
+    first, second, third, _ = st.columns([2.6, 1, 1.3, 5.1], vertical_alignment="top")
     with first:
         if not action["assignable"]:
             st.caption(f"for {action['owner_name']}")
-        else:
-            st.button("Assign", key=f"exec_assign_{action_id}", on_click=do_assign, args=(viewer, action),
-                      disabled=status != "Open")
+        elif status == "Open":
+            assign_controls(viewer, action)
     with second:
-        st.button("Done", key=f"exec_done_{action_id}", on_click=do_done, args=(viewer, action),
-                  disabled=status in ("Done", "Dismissed"))
+        st.button("Done", key=f"exec_done_{key}", on_click=do_done, args=(viewer, action), disabled=status in ("Done", "Dismissed"))
     with third:
-        with st.popover("Comment"):
-            with st.form(f"exec_form_{action_id}", clear_on_submit=True, border=False):
-                st.text_input("Comment", key=f"exec_text_{action_id}", placeholder="Add a comment",
-                              label_visibility="collapsed")
-                st.form_submit_button("Save", key=f"exec_save_{action_id}", on_click=do_comment, args=(viewer, action))
-    assigned = st.session_state.get(saved_key(viewer, action, "assigned"))
-    if assigned:
-        task = f" (task {assigned['task_id']})" if assigned.get("task_id") else ""
-        st.success(f"Assigned to {assigned['assigned_to_name']}, due {day(assigned['due_at'])}{task}.")
-    if status == "Done":
-        st.success("Marked done.")
-    if st.session_state.get(saved_key(viewer, action, "error")):
-        st.error(st.session_state[saved_key(viewer, action, "error")])
-    for event in comments_of(viewer, action):
-        st.text(f"{event['by']} · {event['at']} · {event['body']}")
+        comment_form(f"exec_form_{key}", f"exec_text_{key}", f"exec_save_{key}", do_comment, (viewer, action))
+    if status == "Assigned":
+        st.success(assigned_line(action, st.session_state.get(memo(viewer, key, "assigned"))))
+    show_memo(viewer, key)
+    comment_lines(viewer, key)
+
+
+def comment_lines(viewer: str, action_id: str) -> None:
+    """The comments on the action, compact, oldest first."""
+    try:
+        events = comments_of(viewer, action_id)
+    except ContractError as error:
+        st.error(str(error))
+        return
+    for event in events:
+        st.text(f"{event.get('by_name') or event['by']} · {event['at']} · {event['body']}")
 
 
 def draw_action(action: dict, viewer: str) -> None:
@@ -377,10 +481,11 @@ def blocks(viewer: str) -> None:
     for card in cards:
         draw_card(card, viewer)
     st.subheader("Top 5 next best actions")
+    flash = st.session_state.pop(memo(viewer, "flash", "done"), None)
+    if flash:
+        st.success(flash)
     if not ranked:
         st.caption("No actions for your cluster.")
-    elif not REAL_WRITES:
-        st.caption(SCREEN_ONLY_NOTE)
     for action in ranked:
         draw_action(action, viewer)
     draw_tasks(viewer)
