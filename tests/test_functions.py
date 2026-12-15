@@ -222,3 +222,69 @@ def test_attendance_errors():
     with pytest.raises(BadInput):
         functions.attendance_summary("GT001", as_of="2026-12-11")
     assert functions.attendance_summary("GT001", as_of=clock.today()) == functions.attendance_summary("GT001")
+
+
+# ---------------------------------------------------------------- outlet_coverage
+OC_FACTS = {"outlets_owned", "outlets_reached", "outlets_not_reached", "coverage"}
+OC_ROWS = {"persona_code", "persona_name", "outlets_owned", "outlets_reached", "coverage"}
+
+
+def engine_figures(viewer, tse=None):
+    """(owned, reached) from executive.outlet_rows and outlets_reached, for the viewer's scope or one TSE."""
+    from engine import executive as ex
+    per = ex.period_for()
+    outs = [o for o in ex.outlet_rows(viewer) if tse is None or o["tse_code"] == tse]
+    return len(outs), ex.outlets_reached(viewer, outs, per["start"], per["as_of"].isoformat())
+
+
+@pytest.mark.parametrize("code,expect_rows", [("GT001", {"TS001", "TS002", "TS003", "TS004"}), ("CH002", None), ("TS004", {"TS004"})])
+def test_outlet_figures_equal_executive(code, expect_rows):
+    result = functions.outlet_coverage(code)
+    assert set(result) == KEYS and result["function"] == "outlet_coverage" and set(result["facts"]) == OC_FACTS
+    owned, reached = engine_figures(code)
+    f = result["facts"]
+    assert (f["outlets_owned"], f["outlets_reached"]) == (owned, reached) and f["outlets_not_reached"] == owned - reached
+    assert f["coverage"] == round(reached / owned, 4)
+    if expect_rows:
+        assert codes(result) == expect_rows
+    assert sum(r["outlets_owned"] for r in result["rows"]) == owned and sum(r["outlets_reached"] for r in result["rows"]) == reached
+    for r in result["rows"]:
+        assert set(r) == OC_ROWS and r["persona_name"]
+        o, g = engine_figures(code, r["persona_code"])
+        assert (r["outlets_owned"], r["outlets_reached"]) == (o, g) and r["coverage"] == round(g / o, 4)
+    assert "day open" in result["window"] and "genuine" in result["window"]
+    assert result["unavailable"] == ["I can show coverage per TSE, not per beat."]
+
+
+def test_outlet_ts004_owns_250_and_gt001_is_the_sum_of_its_tses():
+    assert functions.outlet_coverage("TS004")["facts"]["outlets_owned"] == 250
+    gt = functions.outlet_coverage("GT001")
+    assert gt["facts"]["outlets_owned"] == sum(functions.outlet_coverage("GT001", t)["facts"]["outlets_owned"] for t in ("TS001", "TS002", "TS003", "TS004"))
+    assert gt["facts"]["outlets_owned"] == 1000
+
+
+def test_outlet_ch_never_sees_the_other_cluster():
+    mine = {r["persona_code"] for r in fetch("SELECT persona_code FROM APP.V_SCOPE WHERE viewer_code = 'CH002'")}
+    assert codes(functions.outlet_coverage("CH002")) <= mine
+    assert functions.outlet_coverage("CH002")["facts"]["outlets_owned"] < functions.outlet_coverage("GT001")["facts"]["outlets_owned"]
+    with pytest.raises(NotAllowed):
+        functions.outlet_coverage("CH002", "TS001")
+
+
+def test_outlet_dsr_gets_the_empty_answer_and_nothing_outside():
+    result = functions.outlet_coverage("DS006")
+    assert result["rows"] == [] and result["facts"] == {"outlets_owned": 0, "outlets_reached": 0, "outlets_not_reached": 0, "coverage": None}
+    assert result["unavailable"][0] == "There is no TSE with outlets in this team."
+    with pytest.raises(NotAllowed):
+        functions.outlet_coverage("DS006", "TS003")
+
+
+def test_outlet_entity_below_the_viewer_and_errors():
+    result = functions.outlet_coverage("GT001", "AS004")
+    assert codes(result) == {"TS004"} and result["facts"]["outlets_owned"] == 250
+    assert codes(functions.outlet_coverage("RS003")) <= {"TS003", "TS004"} and functions.outlet_coverage("AS004")["facts"]["outlets_owned"] == 250
+    with pytest.raises(NotFound):
+        functions.outlet_coverage("GT001", "XX999")
+    with pytest.raises(BadInput):
+        functions.outlet_coverage("GT001", as_of="2026-12-11")
+    assert functions.outlet_coverage("GT001", as_of=clock.today()) == functions.outlet_coverage("GT001")

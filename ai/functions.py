@@ -125,3 +125,35 @@ def attendance_summary(viewer_code: str, entity=None, as_of=None) -> dict:
     return {"function": "attendance_summary", "title": f"Attendance this month: {name}",
             "window": role_kpis.to_today(ex.period_for()), "facts": facts, "rows": rows,
             "unavailable": [intents.future_leave_text()]}
+
+
+def outlet_coverage(viewer_code: str, entity=None, as_of=None) -> dict:
+    """Outlets owned and reached this month by the TSEs of `entity`, from executive.outlet_rows and executive.outlets_reached.
+
+    Reached = distinct outlets a TSE visited genuinely from the 1st to the demo date, open day included (the engine's own rule).
+    Coverage = reached / owned (to confirm with the manager). Neither feeder goes through viewer_row, so every role can ask.
+    """
+    _check_as_of(as_of)
+    person = kpi._person(viewer_code, entity)
+    team = _team_codes(viewer_code, person) | {person}
+    per = ex.period_for()
+    start, end = per["start"], per["as_of"].isoformat()
+    names = {p["persona_code"]: p["persona_name"] for p in ex.scope_people(viewer_code)}
+    owned_by = {}
+    for o in ex.outlet_rows(viewer_code):
+        if o["tse_code"] in team:
+            owned_by.setdefault(o["tse_code"], []).append(o)
+    rows = []
+    for tse in sorted(owned_by):
+        owned, reached = len(owned_by[tse]), ex.outlets_reached(viewer_code, owned_by[tse], start, end)
+        rows.append({"persona_code": tse, "persona_name": names.get(tse), "outlets_owned": owned, "outlets_reached": reached,
+                     "coverage": round(reached / owned, 4) if owned else None})
+    owned, reached = sum(r["outlets_owned"] for r in rows), sum(r["outlets_reached"] for r in rows)
+    facts = {"outlets_owned": owned, "outlets_reached": reached, "outlets_not_reached": owned - reached,
+             "coverage": round(reached / owned, 4) if owned else None}
+    unavailable = ["I can show coverage per TSE, not per beat."]
+    if not rows:
+        unavailable.insert(0, "There is no TSE with outlets in this team.")
+    return {"function": "outlet_coverage", "title": f"Outlet coverage this month: {names.get(person, person)}",
+            "window": f"{role_kpis.to_today(per)}; reached = genuine TSE visits", "facts": facts, "rows": rows,
+            "unavailable": unavailable}
