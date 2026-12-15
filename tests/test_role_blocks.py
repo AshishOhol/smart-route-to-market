@@ -235,12 +235,13 @@ def test_a_persona_sees_only_their_own_scope(test_db, login_name, role):
     assert not [name for name in outside if name in body]
 
 
-def test_only_the_tse_sees_my_tasks(test_db):
+def test_the_tse_and_the_dsr_see_my_tasks_and_the_others_do_not(test_db):
     for login_name, role in PERSONAS.items():
         at = screen(login_name)
-        assert ("My tasks" in [s.value for s in at.subheader]) is (role == "TSE"), login_name
-    assert role_blocks.NO_TASKS in [c.value for c in screen("ts003").caption]      # the test database has no task
-    assert role_blocks.TASK_ROLES == ("TSE",)
+        assert ("My tasks" in [s.value for s in at.subheader]) is (role in ("TSE", "DSR")), login_name
+    for login_name in ("ts003", "ds005"):
+        assert role_blocks.NO_TASKS in [c.value for c in screen(login_name).caption]      # the test database has no task
+    assert role_blocks.TASK_ROLES == ("TSE", "DSR")
 
 
 def test_my_tasks_lists_three_open_tasks_with_due_dates_and_an_accept_button_each(fresh_db):
@@ -258,8 +259,9 @@ def test_my_tasks_lists_three_open_tasks_with_due_dates_and_an_accept_button_eac
     assert "due 9 Dec 17:00 · Open" in body and "overdue" in body                    # due 9 Dec is before 10 Dec 12:00
     assert role_blocks.NO_TASKS not in [c.value for c in at.caption]
     assert [b.label for b in at.button if b.key.startswith("rb_accept_")] == ["Accept"] * 3      # one Accept per task, nothing else to click
-    dsr = screen("ds005")                                                 # the DSR has a task but no "My tasks" block here
-    assert "My tasks" not in [s.value for s in dsr.subheader] and "x-task" not in html_of(dsr)
+    dsr = screen("ds005")                                                 # the DSR gets the same block, with their own task only
+    assert re.findall(r'<div class="x-task"><b>(.*?)</b>', html_of(dsr)) == ["For the DSR"]
+    assert [b.label for b in dsr.button if b.key.startswith("rb_accept_")] == ["Accept"]
 
 
 # ---- Accept and Comment on the TSE's tasks (engine.actions, on a temporary database) ---------------------------------
@@ -378,6 +380,29 @@ def test_a_tse_sees_and_changes_only_their_own_tasks(fresh_db):
     assert not action_store.accepted_task_ids([theirs])
 
 
+def test_a_dsr_can_accept_and_comment_on_their_own_task_only(fresh_db):
+    mine = make_task("Call two outlets", to="DS005", by="TS003")
+    other = make_task("For a colleague", to="DS006", by="TS003")
+    at = screen("ds005")
+    assert accept_ids(at) == [mine]
+    at = at.button(key=f"rb_accept_{mine}").click().run()
+    assert not at.exception and not at.error and accept_ids(at) == [] and "Accepted" in [c.value for c in at.caption]
+    at = comment_on(at, mine, "Done by noon")
+    assert "Done by noon" in html_of(at) and action_store.accepted_task_ids([mine, other]) == {mine}
+    with pytest.raises(NotAllowed):
+        actions.accept_task(other, "DS005")
+
+
+def test_the_dsr_dashboard_has_one_task_list_only(fresh_db):
+    make_task("Call two outlets", to="DS005", by="TS003")
+    page = dashboard("ds005")
+    assert not page.exception and not page.error
+    assert "My open tasks" not in [m.value for m in page.markdown]                   # the old plain list is gone
+    assert [s.value for s in page.subheader].count("My tasks") == 1
+    assert "Call two outlets" in "".join(h.proto.body for h in page.get("html")) and not [t for t in page.text if "Call two outlets" in t.value]
+    assert [m.value for m in page.markdown].count("**Outlets still to visit**") == 1       # the outlets list stays
+
+
 def test_no_source_tables_and_no_kpi_that_cannot_be_computed(test_db):
     for login_name in PERSONAS:
         at = screen(login_name)
@@ -400,7 +425,7 @@ def dashboard(login_name: str) -> AppTest:
     ("rs003", ["banner", "strip", "lowest", "Today so far", "This month"]),
     ("as003", ["banner", "strip", "lowest", "Today so far", "This month"]),
     ("ts003", ["strip", "My tasks", "Today so far", "This month"]),
-    ("ds005", ["strip", "Today so far", "This month"])])          # a DSR has its own "My open tasks" list lower down
+    ("ds005", ["strip", "My tasks", "Today so far", "This month"])])
 def test_the_page_order_for_the_four_roles(test_db, login_name, order):
     app = dashboard(login_name)
     assert not app.exception and not app.error

@@ -1,5 +1,5 @@
 """Role screens for the RSM, ASM, TSE and DSR dashboards (CONTRACT 3.13): a strip of six KPI cards, for ASM and RSM the
-lowest and highest DSR, for the TSE a short "My tasks" list with Accept and Comment (the DSR page has its own "My open tasks" list).
+lowest and highest DSR, for the TSE and the DSR a short "My tasks" list with Accept and Comment.
 
 Drawing only. The numbers, captions and statuses come from engine.role_kpis (or core/mock_kpis.py while
 USE_STAND_IN_KPI is True). A status is never worked out here: green, amber or red colours the value and the caption;
@@ -18,7 +18,7 @@ USE_STAND_IN_KPI = True        # THE SWITCH: True draws core/mock_kpis.py, False
 
 ROLES = ("RSM", "ASM", "TSE", "DSR")
 LOWEST_HIGHEST_ROLES = ("RSM", "ASM")
-TASK_ROLES = ("TSE",)                                             # the DSR dashboard has its own "My open tasks" list
+TASK_ROLES = ("TSE", "DSR")
 SHOW_TASKS = 3
 CACHE_SECONDS = 300
 NO_TASKS = "No open tasks."
@@ -215,7 +215,7 @@ def draw_lost_errors(listed: list) -> None:
 
 # ---------------------------------------------------------------- the page part
 def draw(viewer: str, role: str) -> None:
-    """The strip (and the lowest and highest, or my tasks for a TSE) for an RSM, ASM, TSE or DSR viewer."""
+    """The strip (and the lowest and highest, or my tasks for a TSE or DSR) for an RSM, ASM, TSE or DSR viewer."""
     try:
         data = strip_data(viewer, str(clock.now_dt()))
     except ContractError as error:
