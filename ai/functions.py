@@ -5,8 +5,8 @@ Errors: NotFound (unknown viewer or entity), NotAllowed (entity outside the view
 """
 from engine import clock, kpi, role_kpis
 from engine import executive as ex
-from engine._util import parse_date
-from engine.errors import BadInput
+from engine._util import fetch_one, parse_date
+from engine.errors import BadInput, NotFound
 
 ROW_KEYS = ("persona_code", "persona_name", "role", "invoiced_value", "ordered_value", "target_value", "achievement_pct", "bills")
 MONTH_ONLY = "I can show this month only, not a comparison with the previous month."
@@ -157,3 +157,23 @@ def outlet_coverage(viewer_code: str, entity=None, as_of=None) -> dict:
     return {"function": "outlet_coverage", "title": f"Outlet coverage this month: {names.get(person, person)}",
             "window": f"{role_kpis.to_today(per)}; reached = genuine TSE visits", "facts": facts, "rows": rows,
             "unavailable": unavailable}
+
+
+ACTION_KEYS = ("rank", "action_id", "title", "owner_code", "owner_name", "due_date", "kpi", "status")
+LEADERS_ONLY = "Recommended actions are shown to the Head of GT and Cluster Heads."
+
+
+def recommended_actions(viewer_code: str, entity=None, as_of=None) -> dict:
+    """The viewer's Top actions from actions.top_actions; leaders (GT, CH) only, others get rows [] and a sentence."""
+    from engine import actions
+    row = fetch_one("SELECT persona_name, role FROM CORE.HIERARCHY_MASTER WHERE persona_code = ?", [viewer_code])
+    if row is None:
+        raise NotFound(f"Unknown person {viewer_code}")
+    if entity is not None and entity != viewer_code:
+        raise BadInput("recommended actions are only for the viewer; entity must be the viewer")
+    _check_as_of(as_of)
+    leader = row["role"] in ex.VIEWER_ROLES                  # the same GT / CH rule as the executive screen; viewer_row is not relaxed
+    rows = [{k: a[k] for k in ACTION_KEYS} for a in actions.top_actions(viewer_code)] if leader else []
+    return {"function": "recommended_actions", "title": f"Recommended actions: {row['persona_name']}",
+            "window": role_kpis.to_today(ex.period_for()), "facts": {"count": len(rows)}, "rows": rows,
+            "unavailable": [] if leader else [LEADERS_ONLY]}

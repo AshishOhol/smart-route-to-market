@@ -288,3 +288,65 @@ def test_outlet_entity_below_the_viewer_and_errors():
     with pytest.raises(BadInput):
         functions.outlet_coverage("GT001", as_of="2026-12-11")
     assert functions.outlet_coverage("GT001", as_of=clock.today()) == functions.outlet_coverage("GT001")
+
+
+# ---------------------------------------------------------------- recommended_actions
+RA_KEYS = ["rank", "action_id", "title", "owner_code", "owner_name", "due_date", "kpi", "status"]
+
+
+@pytest.mark.parametrize("code", ["GT001", "CH002"])
+def test_recommended_actions_equal_top_actions(code):
+    from engine import actions
+    result = functions.recommended_actions(code)
+    assert set(result) == KEYS and result["function"] == "recommended_actions" and result["unavailable"] == []
+    top = actions.top_actions(code)
+    assert top and result["facts"] == {"count": len(top)}
+    assert result["rows"] == [{k: a[k] for k in RA_KEYS} for a in top]
+    assert all(list(r) == RA_KEYS for r in result["rows"])
+    assert [r["rank"] for r in result["rows"]] == list(range(1, len(top) + 1))
+    assert "day open" in result["window"]
+
+
+def test_recommended_actions_owners_are_in_the_viewers_scope():
+    mine = {r["persona_code"] for r in fetch("SELECT persona_code FROM APP.V_SCOPE WHERE viewer_code = 'CH002'")}
+    assert {r["owner_code"] for r in functions.recommended_actions("CH002")["rows"]} <= mine
+
+
+@pytest.mark.parametrize("code", ["RS003", "AS004", "TS004", "DS006"])
+def test_recommended_actions_not_for_lower_roles(code, monkeypatch):
+    from engine import actions
+    monkeypatch.setattr(actions, "top_actions", lambda *a, **k: pytest.fail("top_actions must not be called"))
+    result = functions.recommended_actions(code)
+    assert result["rows"] == [] and result["facts"] == {"count": 0}
+    assert result["unavailable"] == ["Recommended actions are shown to the Head of GT and Cluster Heads."]
+
+
+def test_recommended_actions_errors():
+    with pytest.raises(NotFound):
+        functions.recommended_actions("XX999")
+    with pytest.raises(NotFound):
+        functions.recommended_actions("XX999", "XX999")
+    with pytest.raises(BadInput):
+        functions.recommended_actions("GT001", "CH002")
+    with pytest.raises(BadInput):
+        functions.recommended_actions("DS006", "DS005")
+    with pytest.raises(BadInput):
+        functions.recommended_actions("GT001", as_of="2026-12-11")
+    assert functions.recommended_actions("GT001", "GT001", as_of=clock.today()) == functions.recommended_actions("GT001")
+
+
+def test_recommended_actions_early_month_passes_an_empty_list_through(monkeypatch):
+    from engine import actions
+    monkeypatch.setattr(actions, "top_actions", lambda *a, **k: [])
+    result = functions.recommended_actions("GT001")
+    assert result["rows"] == [] and result["facts"] == {"count": 0} and result["unavailable"] == []
+
+
+def test_recommended_actions_done_actions_do_not_appear():
+    from engine import actions
+    first = functions.recommended_actions("GT001")["rows"]
+    actions.mark_action_done("GT001", first[0]["action_id"])
+    after = functions.recommended_actions("GT001")
+    assert first[0]["action_id"] not in {r["action_id"] for r in after["rows"]}
+    assert after["rows"] == [{k: a[k] for k in RA_KEYS} for a in actions.top_actions("GT001")]
+    assert after["facts"]["count"] == len(after["rows"])
