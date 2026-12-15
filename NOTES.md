@@ -608,3 +608,11 @@ Built against docs/executive_signatures.md and CONTRACT.md section 3.12 (Ashish'
 - **Atomic:** assign (item, task, link, event), done and remind each run in one transaction; tested by forcing an error between the task and the link.
 - **Reminder window:** `ACTION_REMINDER_HOURS`, fallback 24, no settings row.
 - **Test:** `pytest tests/test_action_save.py`. **Left:** the screen must set `REAL_WRITES = True`, clear its cache after a write, and show the new error messages; a saved assignment is not carried to the next day (new id).
+
+## Role KPI strips (Lane A, 15 Dec 2026, CONTRACT 3.13)
+- **Built:** `engine/role_kpis.py` (`dsr_kpis`, `tse_kpis`, `asm_kpis`, `rsm_kpis`, `ch_kpi_strip`, `role_kpis`); `engine/executive.py: month_end_pace` (card 5 uses it, output unchanged). The strips for DSR, TSE, ASM and RSM read only `engine/kpi.py` and `plan_rows` / `dsr_sales_rows` / `period_for`; only the CH strip calls `build_cards`. `viewer_row` and the GT / CH-only rule of 3.12 are untouched.
+- **Test:** `pytest tests/test_role_kpis.py` (25 tests on a CSV-built database). **Left:** the screens still use stand-in strips (Lane B); `change_pts` is null for most KPIs; `as_of` other than the demo date raises BadInput (the V_KPI views read the demo clock); the amber/red choices in `docs/working_assumptions.md` need the manager.
+
+## Executive report (Lane A, 15 Dec 2026, CONTRACT 3.15)
+- **Built:** `engine/report.py: executive_report(viewer_code, as_of=None)`: one read-only dict from `impact_figures`, `cards`, `top_actions` (default limit) and `method_and_assumptions`; GT and CH only; `as_of` None or the demo date, else `BadInput`. Titles and the demo note are pinned equal to `core/exec_blocks.py` by a test. Spec: `docs/report_signatures.md`.
+- **Test:** `pytest tests/test_report.py`. **Left:** the file (PDF or HTML) and the Download button (Lane B); the real sample `docs/samples/report_GT001.json` exists and is guarded by `tests/test_report.py`.

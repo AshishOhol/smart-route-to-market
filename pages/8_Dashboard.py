@@ -2,7 +2,7 @@
 import pandas as pd
 import streamlit as st
 
-from core import auth, charts, exec_blocks, ui
+from core import auth, charts, exec_blocks, report, role_blocks, ui
 from engine import checklist, kpi, plans, tasks, team, visits
 from engine.errors import ContractError
 
@@ -92,28 +92,18 @@ def checklist_card(day: dict) -> None:
     ui.kpi_card("Checklist", f"{done} of {len(day['items'])}", "items done today", source="DAILY_CHECKLIST")
 
 
-def pending_lists(visit_items: list, open_tasks: list) -> None:
-    """The open outlets and open tasks behind the cards."""
-    outlets, todo = st.columns(2)
-    with outlets:
-        st.markdown("**Outlets still to visit**")
-        rows = [{"Outlet": i["title"], "Class": i["outlet_class"],
-                 "Carry-over": "Yes" if i["is_carry_over"] else "No"}
-                for i in visit_items if i["status"] == "Open"]
-        if rows:
-            st.dataframe(rows, hide_index=True)
-        else:
-            st.caption("None open.")
-        ui.dash_caption(["DAILY_CHECKLIST", "OUTLET_MASTER"])
-        st.page_link("pages/1_My_Day.py", label="Open My Day to check in")
-    with todo:
-        st.markdown("**My open tasks**")
-        for task in open_tasks:
-            st.text(f"{task['title']} · due {task['due_at']}")
-        if not open_tasks:
-            st.caption("None open.")
-        ui.dash_caption("TASKS")
-        st.page_link("pages/3_Tasks.py", label="Open Tasks")
+def pending_lists(visit_items: list) -> None:
+    """The open outlets behind the cards (the tasks are in the "My tasks" block, core/role_blocks.py)."""
+    st.markdown("**Outlets still to visit**")
+    rows = [{"Outlet": i["title"], "Class": i["outlet_class"],
+             "Carry-over": "Yes" if i["is_carry_over"] else "No"}
+            for i in visit_items if i["status"] == "Open"]
+    if rows:
+        st.dataframe(rows, hide_index=True)
+    else:
+        st.caption("None open.")
+    ui.dash_caption(["DAILY_CHECKLIST", "OUTLET_MASTER"])
+    st.page_link("pages/1_My_Day.py", label="Open My Day to check in")
 
 
 def dsr_today(me: str) -> None:
@@ -126,7 +116,7 @@ def dsr_today(me: str) -> None:
     visit_items = [i for i in day["items"] if i["item_type"] == "Visit"]
     cards([lambda: progress_card(day), lambda: outlets_card(day, visit_items), lambda: plan_card(day),
            lambda: tasks_card("Open tasks", open_tasks, "assigned to me"), lambda: checklist_card(day)])
-    pending_lists(visit_items, open_tasks)
+    pending_lists(visit_items)
 
 
 # ---------------------------------------------------------------- shared month pieces
@@ -611,6 +601,8 @@ def live_sections(me: str, role: str) -> None:
             hero(me, role)
         if role in exec_blocks.ROLES:
             exec_blocks.draw(me)
+        if role in role_blocks.ROLES:
+            role_blocks.draw(me, role)
         st.subheader("Today so far")
         today(me)
         st.subheader("This month")
@@ -624,6 +616,7 @@ def main() -> None:
     user = auth.require_login(auth.PAGES["dashboard"][2])
     st.title("Dashboard")
     ui.dashboard_css()
+    report.draw_download(user["persona_code"], user["role"])          # the Head of GT and the Cluster Heads only
     live_sections(user["persona_code"], user["role"])
     if user["role"] in exec_blocks.ROLES:
         exec_blocks.draw_method(user["persona_code"])          # last on the page

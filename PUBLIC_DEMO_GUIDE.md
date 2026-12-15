@@ -17,9 +17,11 @@ Before you start:
 
 In tab 1, run these three lines one after another:
 
+The public copy has no `.venv` of its own, so the second line activates the main project's.
+
 ```
 cd C:\srtm-public
-.\.venv\Scripts\Activate.ps1
+C:\Users\Ashish\srtm_poc_final\srtm_poc\.venv\Scripts\Activate.ps1
 streamlit run app.py --server.port 8502 --server.headless true --server.address 127.0.0.1
 ```
 
