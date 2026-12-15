@@ -799,7 +799,7 @@ Errors: `NotFound` (unknown action_id or person), `NotAllowed` (viewer not GT or
 # stand-in, not computed: comment_action("CH002","AC000001","Please include the A-class list") ->
 {"action_id":"AC000001","event_id":"AV000001","by":"CH002","at":"2026-12-10 12:05:00","body":"Please include the A-class list"}
 ```
-**`action_comments(viewer_code, action_id) -> list[dict]`** – the comments on one action, oldest first; comments only (not reminders or other events). Each row is `{"event_id","by","by_name","at","body"}`; `event_id` is the id that `comment_action` returned when the comment was written. Returns `[]` when there are no comments. Errors: `NotFound` (unknown action), `NotAllowed` (viewer not GT or CH; action outside the viewer's scope). It needs the action tables (Tuesday); until they exist it returns `[]`.
+**`action_comments(viewer_code, action_id) -> list[dict]`** – the comments on one action, oldest first; comments only (not reminders or other events). Each row is `{"event_id","by","by_name","at","body"}`; `event_id` is the id that `comment_action` returned when the comment was written. Returns `[]` when there are no comments. Errors: `NotFound` (unknown action), `NotAllowed` (viewer not GT or CH; action outside the viewer's scope). Reads `APP.ACTION_EVENT`.
 ```
 # stand-in, not computed: action_comments("CH002","AC000001") ->
 [{"event_id":"AV000001","by":"CH002","by_name":"Priya Nair","at":"2026-12-10 12:05:00","body":"Please include the A-class list"}]
@@ -808,6 +808,23 @@ Errors: `NotFound` (unknown action_id or person), `NotAllowed` (viewer not GT or
 ```
 # stand-in, not computed: mark_action_done("CH002","AC000001") ->
 {"action_id":"AC000001","status":"Done","task_id":"TK000007","done_at":"2026-12-11 16:40:00"}
+```
+
+**Saving rules (added 15 Dec 2026, additive; the examples above are unchanged).**
+- **`assigned_to=None` means "the suggested owner"** (the action's `owner_code`), and only when that owner is strictly below the viewer. If the suggested owner is the viewer or is not strictly below the viewer, `assign_action` raises `BadInput("choose an assignee: the suggested owner <code> is not below you")` and falls back to nobody.
+- **No self-assignment.** An assignee who is not strictly below the viewer (the viewer, a peer, someone above) raises `NotAllowed` (the rule of `create_task`).
+- **Write scope.** `assign_action` and `mark_action_done` need the viewer to be the action's owner or above the owner (owner in the viewer's V_SCOPE), else `NotAllowed`. `comment_action` and `action_comments` need the viewer to see the action: it is in the viewer's list, or the saved action's owner is in the viewer's scope, or the viewer is its assigner or assignee.
+- **Lookup.** A saved action is found by `action_id` alone (any date). An id that was never saved and is not in today's full candidate list (not only the visible Top 5) raises `NotFound`; ids belong to one day.
+- **Two viewers.** The first to assign wins; the other then sees status "Assigned" and a second `assign_action` raises `InvalidState`.
+- **One transaction.** `assign_action` (action row, new task with its notification and checklist item, link, status, Assigned event), `mark_action_done` and `remind_task` are each written in one database transaction: all of it or none.
+- **`top_actions` after saving.** Saved actions are matched on (rule code, entity code), ignoring the date; the latest saved row (updated_at, then created_at) decides. Done and Dismissed actions are dropped before the limit, so the next-ranked action moves up and `rank` / `priority` are renumbered from 1. A saved Assigned action keeps its place on later days too (under the new day's id; assigning it again raises `InvalidState`, and Done or a comment acts on the stored row); its `status` is "Assigned", its `task_id` is the saved task, and the row carries three extra keys after `assignable`: `assigned_to`, `assigned_to_name`, `due_at` ('YYYY-MM-DD HH:MM:SS'). Rows that are not Assigned keep exactly the keys of the example above.
+- **`mark_action_done`** closes the task as the assignee, assigner or holder when the viewer is one of them, otherwise as the assigner (the viewer is recorded on the Done event).
+- **Reminder window.** `remind_task` allows one reminder per task per `ACTION_REMINDER_HOURS` (read with `config_value`, code fallback 24; there is no row in `CONFIG_THRESHOLD`). It is measured on the demo clock.
+
+**`assignable_people(viewer_code, action_id) -> list[dict]`** – read-only. Who the viewer may assign the action to: everyone strictly below the viewer in V_SCOPE. Keys `code`, `name`, `role`, `suggested`. The suggested owner (the action's `owner_code`) is first with `suggested` true when it is strictly below the viewer; otherwise `suggested` is false for everyone (the screen then shows no Assign button, only "for <name>" with Done and Comment). Errors: `NotFound` (unknown viewer, or the action is not in today's candidates and not saved), `NotAllowed` (the viewer is not the action's owner or above).
+```
+assignable_people("GT001","AC495394") -> [{"code":"CH001","name":"...","role":"CH","suggested":true}, {"code":"CH002","name":"...","role":"CH","suggested":false}, ...]
+assignable_people("CH001","AC495394") -> [{"code":"RSM1",...,"suggested":false}, ...]     # the owner is CH001 himself or herself
 ```
 
 #### D. Tasks you assigned [engine/actions.py]
