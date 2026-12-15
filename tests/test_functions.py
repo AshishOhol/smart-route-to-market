@@ -350,3 +350,68 @@ def test_recommended_actions_done_actions_do_not_appear():
     assert first[0]["action_id"] not in {r["action_id"] for r in after["rows"]}
     assert after["rows"] == [{k: a[k] for k in RA_KEYS} for a in actions.top_actions("GT001")]
     assert after["facts"]["count"] == len(after["rows"])
+
+
+# ---------------------------------------------------------------- billing_conversion
+BC_FACTS = {"ordered_value", "invoiced_value", "conversion", "billed_outlets", "target_billed_outlets", "outside_app_share"}
+BC_ROWS = {"persona_code", "persona_name", "role", "ordered_value", "invoiced_value", "conversion"}
+
+
+def outside_share(scope_person):
+    """Outside-app share of the invoice value in a person's scope, from executive.invoice_source_rows."""
+    from engine import executive as ex
+    per = ex.period_for()
+    lines = ex.invoice_source_rows(scope_person, per["start"], per["as_of"].isoformat())
+    total = sum(r["line_value"] for r in lines)
+    return round(sum(r["line_value"] for r in lines if r["source"] == "Outside app") / total, 4) if total else None
+
+
+@pytest.mark.parametrize("code", ["DS006", "TS004", "AS004", "GT001", "CH002"])
+def test_billing_figures_equal_kpi_and_executive(code):
+    result = functions.billing_conversion(code)
+    assert set(result) == KEYS and result["function"] == "billing_conversion" and set(result["facts"]) == BC_FACTS
+    src, f = own_row(code), result["facts"]
+    assert f["ordered_value"] == round(src["ordered_value"]) and f["invoiced_value"] == round(src["invoiced_value"])
+    assert f["billed_outlets"] == src["billed_outlets"] and f["target_billed_outlets"] is None
+    assert f["conversion"] == round(src["invoiced_value"] / src["ordered_value"], 4)
+    assert f["outside_app_share"] == outside_share(code)
+    by_code = {r["persona_code"]: r for r in kpi.sales_by_person(code, "all")}
+    assert result["rows"]
+    for r in result["rows"]:
+        s = by_code[r["persona_code"]]
+        assert set(r) == BC_ROWS and r["ordered_value"] == round(s["ordered_value"]) and r["invoiced_value"] == round(s["invoiced_value"])
+        assert r["conversion"] == round(s["invoiced_value"] / s["ordered_value"], 4)
+    assert "day open" in result["window"] and "invoiced so far this month" in result["window"]
+    assert "ESTIMATE" not in result["title"] + result["window"]
+    assert result["unavailable"][0] == "I can show the totals, not how long ordered value has waited for an invoice."
+
+
+def test_billing_conversion_is_invoiced_over_ordered_and_null_without_orders():
+    f = functions.billing_conversion("GT001")["facts"]
+    assert f["conversion"] == round(f["invoiced_value"] / f["ordered_value"], 4)
+    assert functions._conversion(100, 0) is None and functions._conversion(100, None) is None
+
+
+def test_billing_outside_share_is_a_fraction_of_the_entitys_own_team():
+    gt, ts = functions.billing_conversion("GT001")["facts"], functions.billing_conversion("GT001", "TS004")["facts"]
+    assert 0 <= gt["outside_app_share"] < 1 and ts["outside_app_share"] == outside_share("TS004")
+
+
+def test_billing_scope_ch_and_dsr():
+    mine = {r["persona_code"] for r in fetch("SELECT persona_code FROM APP.V_SCOPE WHERE viewer_code = 'CH002'")}
+    assert codes(functions.billing_conversion("CH002")) <= mine
+    with pytest.raises(NotAllowed):
+        functions.billing_conversion("CH002", "CH001")
+    assert codes(functions.billing_conversion("DS006")) == {"DS006"}
+    with pytest.raises(NotAllowed):
+        functions.billing_conversion("DS006", "DS005")
+
+
+def test_billing_errors():
+    with pytest.raises(NotFound):
+        functions.billing_conversion("GT001", "XX999")
+    with pytest.raises(NotFound):
+        functions.billing_conversion("XX999")
+    with pytest.raises(BadInput):
+        functions.billing_conversion("GT001", as_of="2026-12-11")
+    assert functions.billing_conversion("GT001", as_of=clock.today()) == functions.billing_conversion("GT001")

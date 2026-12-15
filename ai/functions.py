@@ -177,3 +177,42 @@ def recommended_actions(viewer_code: str, entity=None, as_of=None) -> dict:
     return {"function": "recommended_actions", "title": f"Recommended actions: {row['persona_name']}",
             "window": role_kpis.to_today(ex.period_for()), "facts": {"count": len(rows)}, "rows": rows,
             "unavailable": [] if leader else [LEADERS_ONLY]}
+
+
+OUTSIDE_APP = "Outside app"                    # the invoice source label the OUTSIDE_APP_RATE rule counts (signal_rules.outside_app_rate)
+NO_WAIT_VIEW = "I can show the totals, not how long ordered value has waited for an invoice."
+NO_TARGET_OUTLETS = "I cannot show the billed-outlet target: no engine function returns it yet."
+
+
+def _conversion(invoiced, ordered):
+    """Invoiced / ordered as a fraction rounded to 4 places; None when nothing is ordered."""
+    return round(invoiced / ordered, 4) if ordered else None
+
+
+def billing_conversion(viewer_code: str, entity=None, as_of=None) -> dict:
+    """Invoiced against ordered this month for `entity` and the people below, from kpi.sales_by_person and executive.invoice_source_rows.
+
+    Conversion = invoiced / ordered (to confirm with the manager). Both figures run from the 1st to the demo date, open day included.
+    invoice_source_rows joins V_SCOPE only (no viewer_row), so it is read with the entity as the scope person (the entity is inside the viewer's scope).
+    """
+    _check_as_of(as_of)
+    person = kpi._person(viewer_code, entity)
+    everyone = kpi.sales_by_person(viewer_code, "all")
+    own = next((r for r in everyone if r["persona_code"] == person), None)
+    below = [r for r in everyone if r["reports_to"] == person and r["persona_code"] != person]
+    rows = [{"persona_code": r["persona_code"], "persona_name": r["persona_name"], "role": r["role"],
+             "ordered_value": _whole(r["ordered_value"]), "invoiced_value": _whole(r["invoiced_value"]),
+             "conversion": _conversion(r["invoiced_value"], r["ordered_value"])} for r in (below or ([own] if own else []))]
+    per = ex.period_for()
+    lines = ex.invoice_source_rows(person, per["start"], per["as_of"].isoformat())
+    total = sum(r["line_value"] for r in lines)
+    outside = sum(r["line_value"] for r in lines if r["source"] == OUTSIDE_APP)
+    facts = {"ordered_value": None, "invoiced_value": None, "conversion": None, "billed_outlets": None,
+             "target_billed_outlets": None, "outside_app_share": round(outside / total, 4) if total else None}
+    if own:
+        facts.update(ordered_value=_whole(own["ordered_value"]), invoiced_value=_whole(own["invoiced_value"]),
+                     conversion=_conversion(own["invoiced_value"], own["ordered_value"]), billed_outlets=int(own["billed_outlets"]))
+    name = own["persona_name"] if own else person
+    return {"function": "billing_conversion", "title": f"Invoiced so far this month against ordered: {name}",
+            "window": f"{role_kpis.to_today(per)}; invoiced so far this month, open day included",
+            "facts": facts, "rows": rows, "unavailable": [NO_WAIT_VIEW, NO_TARGET_OUTLETS]}
