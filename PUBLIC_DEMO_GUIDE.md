@@ -55,7 +55,7 @@ The link is the `https://....trycloudflare.com` part of that line. If it shows a
 
 1. Open the link in your laptop browser: the login page should load.
 2. Open it on your phone over mobile data, log in as a DSR, and open two pages.
-3. Press Send to Gmail once and ask one question on the AI page. Mail goes only to the test inbox, so check there, spam included.
+3. Press Send to Gmail once, then open the floating assistant and click one of its suggested questions. Mail goes only to the test inbox, so check there, spam included.
 4. Send the link to your manager.
 
 A "Page not found" box after a reload is harmless: close it and log in again.
