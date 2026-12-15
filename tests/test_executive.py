@@ -291,7 +291,7 @@ def test_five_cards_in_order_with_exactly_the_sheets_keys(gt_cards):
         assert list(c) == CARD_KEYS and "detail_key" not in c
         assert c["text_source"] == "template" and (c["period_start"], c["period_end"]) == ("2026-12-01", "2026-12-09")
         assert all(FIGURE_KEYS == set(p) for p in c["parts"])
-        assert 4 <= len(c["detail"]) <= 8 and all({"name", "value", "unit", "kind"} == set(d) for d in c["detail"])
+        assert 1 <= len(c["detail"]) <= 8 and all({"name", "value", "unit", "kind"} == set(d) for d in c["detail"])
 
 
 def test_card_1_not_working_share(gt_cards):
@@ -642,3 +642,67 @@ def test_card_5_status_and_text_agree(fresh_db):
 
 def test_no_completed_day_gives_status_none_on_every_card(test_db):
     assert statuses("GT001", NO_DAY) == [None] * 5
+
+
+# ---------------------------------------------------------------- wording by count, gap label by sign, no "this week"
+def test_adherence_says_the_other_tse_for_one_and_the_other_tses_for_several(test_db):
+    one = card_of("CH002", "mjp_adherence")["why"]
+    assert "the other TSE 92.9%" in one and "other TSEs" not in one                       # CL002 has one other TSE
+    many = card_of("GT001", "mjp_adherence")["why"]
+    assert "the other TSEs 83.3%, 84.5% and 92.9%" in many
+
+
+def test_adherence_has_no_other_tse_clause_when_the_lowest_person_is_not_a_tse(test_db):
+    ch1 = card_of("CH001", "mjp_adherence", "2026-12-14")["why"]                            # worst is a DSR: no "other TSE" clause
+    assert "other TSE" not in ch1
+    assert "other TSE" not in card_of("CH001", "mjp_adherence")["why"]
+
+
+def test_card_5_above_target_labels_the_row_above_target_with_a_positive_value(test_db):
+    c = card_of("CH002", "month_end_forecast", "2026-12-10")
+    assert c["status"] == "green" and "above the target by about ESTIMATE 291,265" in c["so_what"]
+    d = {r["name"]: r["value"] for r in c["detail"]}
+    assert d["Above target by"] == 291_265 and "Gap to target" not in d
+
+
+def test_card_5_above_target_without_lost_days_says_no_step_is_needed(fresh_db):
+    db.execute("UPDATE CORE.TARGETS SET target_value = target_value / 2 WHERE role = 'DSR' AND target_month = DATE '2026-12-01'")
+    c = card_of("CH001", "month_end_forecast")
+    assert c["status"] == "green" and "No TSE patch lost days" in c["now_what"] and c["now_what"].endswith("No step is needed for this card.")
+    assert "next step" not in c["now_what"]
+
+
+def test_card_5_gap_row_keeps_its_name_below_target(test_db):
+    d = {r["name"]: r["value"] for r in card_of("GT001", "month_end_forecast")["detail"]}
+    assert abs(d["Gap to target"] - 437_136) <= 5 and "Above target by" not in d
+
+
+def test_card_5_without_lost_days_names_the_next_step_below_target_and_none_above(test_db):
+    below = card_of("CH001", "month_end_forecast")["now_what"]
+    assert "No patch lost days" not in below and "The next step is to close the gap to target of about ESTIMATE 728,401" in below
+    assert "Top 5" not in below and not re.search(r"\b(AS|RS|TS)\d{3}\b", below)           # no owner named
+
+
+def test_card_5_text_with_lost_days_is_unchanged(test_db):
+    assert "If 50% of the billing of the 7 days lost in TS004's patch is recovered" in card_of("CH002", "month_end_forecast")["now_what"]
+
+
+def test_card_1_follow_up_has_no_this_week(test_db):
+    for viewer in ("GT001", "CH001", "CH002"):
+        assert "this week" not in card_of(viewer, "not_working_share")["now_what"]
+    assert card_of("GT001", "not_working_share")["now_what"].endswith("to follow up.")
+
+
+# ---------------------------------------------------------------- card 3 with no TSE-less patch: no parts, one detail row
+def test_card_3_without_a_patch_has_no_parts_and_one_detail_row(test_db):
+    c = card_of("CH001", "no_tse_outlets")
+    assert c["headline_value"] == 0 and c["parts"] == [] and c["status"] == "green"
+    assert c["detail"] == [{"name": "Outlets with no TSE in market", "value": 0, "unit": "outlets", "kind": "FACT"}]
+    assert not any(d["kind"] == "ESTIMATE" for d in c["detail"]) and "ESTIMATE" not in text_of(c)
+    assert c["so_what"] == "No sales are at risk from missing TSE cover." and c["now_what"] == "No action is needed for this card."
+
+
+def test_card_3_with_a_patch_keeps_its_four_parts_and_eight_rows(test_db):
+    c = card_of("GT001", "no_tse_outlets")
+    assert [p["key"] for p in c["parts"]] == ["monthly_potential", "a_class_outlets", "outlets_reached", "secondary_sales_at_risk"]
+    assert len(c["detail"]) == 8 and c["detail"][0]["name"] == "Outlets with no TSE in market" and c["detail"][0]["value"] == 250

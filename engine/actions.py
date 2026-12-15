@@ -10,7 +10,7 @@ from collections import Counter
 
 from engine import executive as ex
 from engine import signal_rules, tasks
-from engine._util import parse_date
+from engine._util import config_value, parse_date
 from engine.errors import BadInput
 
 WEIGHTS = {"impact": "TOP_ACTIONS_W_IMPACT", "severity": "TOP_ACTIONS_W_SEVERITY", "urgency": "TOP_ACTIONS_W_URGENCY",
@@ -41,8 +41,15 @@ def gather_signals(viewer_code: str, ctx: dict) -> list:
     out += signal_rules.adherence_floor(ctx["plans"], sig, window)
     out += signal_rules.run_rate_gap(sales, sig, window, per["completed"], per["month_days"], "cluster_code")
     out += signal_rules.outside_app_rate(ex.invoice_source_rows(viewer_code, *window), sig, window)
-    out += signal_rules.invalid_visits(visit_rows(viewer_code, *window), sig, window)
+    out += [s for s in signal_rules.invalid_visits(visit_rows(viewer_code, *window), sig, window)
+            if s["signal_code"] != "INVALID_DAY" or invalid_day_is_recent(s, per["as_of"])]
     return out
+
+
+def invalid_day_is_recent(sig: dict, as_of) -> bool:
+    """INVALID_DAY only: kept when its day (period_end, a date) is at most ESCALATION_HOURS / 24 whole days before as_of."""
+    max_days = int(float(config_value("ESCALATION_HOURS")) // 24)
+    return (as_of - parse_date(sig["period_end"])).days <= max_days
 
 
 def environment(viewer_code: str, ctx: dict) -> dict:
@@ -256,7 +263,7 @@ def patch_actions(env: dict) -> list:
         reached = ex.outlets_reached(env["viewer"], outlets, per["start"], per["as_of"].isoformat())
         potential = sum(o["monthly_potential"] for o in outlets)
         risk = ex.rupees(a_pot * env["real"] * env["loss"])
-        texts = (f"Cover {tse}'s {len(a_class)} A-class outlets this week",
+        texts = (f"Cover {tse}'s {len(a_class)} A-class outlets first",
                  f"{len(outlets)} outlets have no TSE in market; {len(a_class)} are A-class.",
                  f"{len(outlets)} outlets, potential {ex.n(potential)} a month; A-class {len(a_class)}, potential "
                  f"{ex.n(a_pot)}; {reached} of {len(outlets)} reached",

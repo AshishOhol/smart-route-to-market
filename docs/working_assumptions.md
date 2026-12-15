@@ -214,3 +214,11 @@ Each card has an optional `status` ("green", "amber", "red" or none), made by th
 - Card 4: per role against `ADHERENCE_MIN` (0.7): green none under, amber one, red both. It follows the per-role comparison, not the headline value against 70%; for GT001 the headline is 79.2% and the status is amber because the TSE figure is 69.6%.
 - Card 5: green when the baseline is above the target, amber otherwise.
 - **The amber/red split on cards 3, 4 and 5 is our choice, the text only makes a yes/no comparison; to confirm with the manager.**
+
+
+### Executive screen wording and recency fixes (14 Dec 2026, not confirmed)
+- **Card 4, "the other TSE(s)":** one other TSE is written "the other TSE 92.9%", two or more "the other TSEs a, b and c", none: no clause.
+- **Card 5, gap row:** above target the detail row is "Above target by" with the absolute value; otherwise "Gap to target". With no TSE patch that lost days, the next step line says nothing is added to the baseline; below target it names the step (close the gap with billing in the days that remain, no owner); above target it says no step is needed.
+- **Card 3, no TSE-less patch:** no parts and one detail row, "Outlets with no TSE in market" = 0 (CONTRACT 3.12 now says 1 to 8 detail rows).
+- **Titles:** "this week" is removed from the action "Cover TS004's 40 A-class outlets first" and from the card 1 follow-up line. **The due date rule is unchanged (as_of + 2 working days, `TOP_ACTIONS_DUE_DAYS`).**
+- **Recency of INVALID_DAY actions:** kept only when the day (`period_end`, a date) is at most `ESCALATION_HOURS` / 24 whole days before as_of. 48 hours = 2 days, counted in calendar days: as_of 10 Dec keeps 8, 9 and 10 Dec. No new setting. `ABSENT_DAYS` is not changed. Result: the Top 5 of CH001 (3 actions) and CH002 (4 actions) on 10 Dec is shorter than 5; it is not padded.

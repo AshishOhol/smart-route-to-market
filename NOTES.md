@@ -591,3 +591,7 @@ Built against docs/executive_signatures.md and CONTRACT.md section 3.12 (Ashish'
 - The impact figure titles are written in `core/exec_blocks.py` (`IMPACT_TITLES`) because the function returns none.
 - The seed database holds no tasks, so no screen test lists a real task (the listing tests use `core/mock.py`).
 - The card colours have been checked by style class in tests, not looked at in a browser.
+
+## Executive screen fixes (Lane A, 14 Dec 2026)
+- `engine/executive.py`: card 4 "the other TSE/TSEs" by count; card 5 next-step wording with no lost days and "Above target by" row label when the baseline is above target; card 3 with no patch has no parts and one detail row; "this week" removed from the card 1 follow-up line. `engine/actions.py`: patch action title "...A-class outlets first"; `invalid_day_is_recent` drops INVALID_DAY signals older than `ESCALATION_HOURS` / 24 whole days (as_of 10 Dec: Top 5 of CH001 has 3 actions, CH002 has 4, GT001 5). Due date rule unchanged. Rules: docs/working_assumptions.md; CONTRACT 3.12 detail rows now "1-8".
+- Not edited (Lane B): `tests/test_exec_blocks.py::test_every_viewer_gets_five_cards_with_four_to_eight_detail_rows` asserts 4 to 8 rows on the stand-in cards of `core/mock.py` (not engine output), so it still passes.
