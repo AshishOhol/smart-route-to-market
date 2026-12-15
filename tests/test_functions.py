@@ -222,3 +222,196 @@ def test_attendance_errors():
     with pytest.raises(BadInput):
         functions.attendance_summary("GT001", as_of="2026-12-11")
     assert functions.attendance_summary("GT001", as_of=clock.today()) == functions.attendance_summary("GT001")
+
+
+# ---------------------------------------------------------------- outlet_coverage
+OC_FACTS = {"outlets_owned", "outlets_reached", "outlets_not_reached", "coverage"}
+OC_ROWS = {"persona_code", "persona_name", "outlets_owned", "outlets_reached", "coverage"}
+
+
+def engine_figures(viewer, tse=None):
+    """(owned, reached) from executive.outlet_rows and outlets_reached, for the viewer's scope or one TSE."""
+    from engine import executive as ex
+    per = ex.period_for()
+    outs = [o for o in ex.outlet_rows(viewer) if tse is None or o["tse_code"] == tse]
+    return len(outs), ex.outlets_reached(viewer, outs, per["start"], per["as_of"].isoformat())
+
+
+@pytest.mark.parametrize("code,expect_rows", [("GT001", {"TS001", "TS002", "TS003", "TS004"}), ("CH002", None), ("TS004", {"TS004"})])
+def test_outlet_figures_equal_executive(code, expect_rows):
+    result = functions.outlet_coverage(code)
+    assert set(result) == KEYS and result["function"] == "outlet_coverage" and set(result["facts"]) == OC_FACTS
+    owned, reached = engine_figures(code)
+    f = result["facts"]
+    assert (f["outlets_owned"], f["outlets_reached"]) == (owned, reached) and f["outlets_not_reached"] == owned - reached
+    assert f["coverage"] == round(reached / owned, 4)
+    if expect_rows:
+        assert codes(result) == expect_rows
+    assert sum(r["outlets_owned"] for r in result["rows"]) == owned and sum(r["outlets_reached"] for r in result["rows"]) == reached
+    for r in result["rows"]:
+        assert set(r) == OC_ROWS and r["persona_name"]
+        o, g = engine_figures(code, r["persona_code"])
+        assert (r["outlets_owned"], r["outlets_reached"]) == (o, g) and r["coverage"] == round(g / o, 4)
+    assert "day open" in result["window"] and "genuine" in result["window"]
+    assert result["unavailable"] == ["I can show coverage per TSE, not per beat."]
+
+
+def test_outlet_ts004_owns_250_and_gt001_is_the_sum_of_its_tses():
+    assert functions.outlet_coverage("TS004")["facts"]["outlets_owned"] == 250
+    gt = functions.outlet_coverage("GT001")
+    assert gt["facts"]["outlets_owned"] == sum(functions.outlet_coverage("GT001", t)["facts"]["outlets_owned"] for t in ("TS001", "TS002", "TS003", "TS004"))
+    assert gt["facts"]["outlets_owned"] == 1000
+
+
+def test_outlet_ch_never_sees_the_other_cluster():
+    mine = {r["persona_code"] for r in fetch("SELECT persona_code FROM APP.V_SCOPE WHERE viewer_code = 'CH002'")}
+    assert codes(functions.outlet_coverage("CH002")) <= mine
+    assert functions.outlet_coverage("CH002")["facts"]["outlets_owned"] < functions.outlet_coverage("GT001")["facts"]["outlets_owned"]
+    with pytest.raises(NotAllowed):
+        functions.outlet_coverage("CH002", "TS001")
+
+
+def test_outlet_dsr_gets_the_empty_answer_and_nothing_outside():
+    result = functions.outlet_coverage("DS006")
+    assert result["rows"] == [] and result["facts"] == {"outlets_owned": 0, "outlets_reached": 0, "outlets_not_reached": 0, "coverage": None}
+    assert result["unavailable"][0] == "There is no TSE with outlets in this team."
+    with pytest.raises(NotAllowed):
+        functions.outlet_coverage("DS006", "TS003")
+
+
+def test_outlet_entity_below_the_viewer_and_errors():
+    result = functions.outlet_coverage("GT001", "AS004")
+    assert codes(result) == {"TS004"} and result["facts"]["outlets_owned"] == 250
+    assert codes(functions.outlet_coverage("RS003")) <= {"TS003", "TS004"} and functions.outlet_coverage("AS004")["facts"]["outlets_owned"] == 250
+    with pytest.raises(NotFound):
+        functions.outlet_coverage("GT001", "XX999")
+    with pytest.raises(BadInput):
+        functions.outlet_coverage("GT001", as_of="2026-12-11")
+    assert functions.outlet_coverage("GT001", as_of=clock.today()) == functions.outlet_coverage("GT001")
+
+
+# ---------------------------------------------------------------- recommended_actions
+RA_KEYS = ["rank", "action_id", "title", "owner_code", "owner_name", "due_date", "kpi", "status"]
+
+
+@pytest.mark.parametrize("code", ["GT001", "CH002"])
+def test_recommended_actions_equal_top_actions(code):
+    from engine import actions
+    result = functions.recommended_actions(code)
+    assert set(result) == KEYS and result["function"] == "recommended_actions" and result["unavailable"] == []
+    top = actions.top_actions(code)
+    assert top and result["facts"] == {"count": len(top)}
+    assert result["rows"] == [{k: a[k] for k in RA_KEYS} for a in top]
+    assert all(list(r) == RA_KEYS for r in result["rows"])
+    assert [r["rank"] for r in result["rows"]] == list(range(1, len(top) + 1))
+    assert "day open" in result["window"]
+
+
+def test_recommended_actions_owners_are_in_the_viewers_scope():
+    mine = {r["persona_code"] for r in fetch("SELECT persona_code FROM APP.V_SCOPE WHERE viewer_code = 'CH002'")}
+    assert {r["owner_code"] for r in functions.recommended_actions("CH002")["rows"]} <= mine
+
+
+@pytest.mark.parametrize("code", ["RS003", "AS004", "TS004", "DS006"])
+def test_recommended_actions_not_for_lower_roles(code, monkeypatch):
+    from engine import actions
+    monkeypatch.setattr(actions, "top_actions", lambda *a, **k: pytest.fail("top_actions must not be called"))
+    result = functions.recommended_actions(code)
+    assert result["rows"] == [] and result["facts"] == {"count": 0}
+    assert result["unavailable"] == ["Recommended actions are shown to the Head of GT and Cluster Heads."]
+
+
+def test_recommended_actions_errors():
+    with pytest.raises(NotFound):
+        functions.recommended_actions("XX999")
+    with pytest.raises(NotFound):
+        functions.recommended_actions("XX999", "XX999")
+    with pytest.raises(BadInput):
+        functions.recommended_actions("GT001", "CH002")
+    with pytest.raises(BadInput):
+        functions.recommended_actions("DS006", "DS005")
+    with pytest.raises(BadInput):
+        functions.recommended_actions("GT001", as_of="2026-12-11")
+    assert functions.recommended_actions("GT001", "GT001", as_of=clock.today()) == functions.recommended_actions("GT001")
+
+
+def test_recommended_actions_early_month_passes_an_empty_list_through(monkeypatch):
+    from engine import actions
+    monkeypatch.setattr(actions, "top_actions", lambda *a, **k: [])
+    result = functions.recommended_actions("GT001")
+    assert result["rows"] == [] and result["facts"] == {"count": 0} and result["unavailable"] == []
+
+
+def test_recommended_actions_done_actions_do_not_appear():
+    from engine import actions
+    first = functions.recommended_actions("GT001")["rows"]
+    actions.mark_action_done("GT001", first[0]["action_id"])
+    after = functions.recommended_actions("GT001")
+    assert first[0]["action_id"] not in {r["action_id"] for r in after["rows"]}
+    assert after["rows"] == [{k: a[k] for k in RA_KEYS} for a in actions.top_actions("GT001")]
+    assert after["facts"]["count"] == len(after["rows"])
+
+
+# ---------------------------------------------------------------- billing_conversion
+BC_FACTS = {"ordered_value", "invoiced_value", "conversion", "billed_outlets", "target_billed_outlets", "outside_app_share"}
+BC_ROWS = {"persona_code", "persona_name", "role", "ordered_value", "invoiced_value", "conversion"}
+
+
+def outside_share(scope_person):
+    """Outside-app share of the invoice value in a person's scope, from executive.invoice_source_rows."""
+    from engine import executive as ex
+    per = ex.period_for()
+    lines = ex.invoice_source_rows(scope_person, per["start"], per["as_of"].isoformat())
+    total = sum(r["line_value"] for r in lines)
+    return round(sum(r["line_value"] for r in lines if r["source"] == "Outside app") / total, 4) if total else None
+
+
+@pytest.mark.parametrize("code", ["DS006", "TS004", "AS004", "GT001", "CH002"])
+def test_billing_figures_equal_kpi_and_executive(code):
+    result = functions.billing_conversion(code)
+    assert set(result) == KEYS and result["function"] == "billing_conversion" and set(result["facts"]) == BC_FACTS
+    src, f = own_row(code), result["facts"]
+    assert f["ordered_value"] == round(src["ordered_value"]) and f["invoiced_value"] == round(src["invoiced_value"])
+    assert f["billed_outlets"] == src["billed_outlets"] and f["target_billed_outlets"] is None
+    assert f["conversion"] == round(src["invoiced_value"] / src["ordered_value"], 4)
+    assert f["outside_app_share"] == outside_share(code)
+    by_code = {r["persona_code"]: r for r in kpi.sales_by_person(code, "all")}
+    assert result["rows"]
+    for r in result["rows"]:
+        s = by_code[r["persona_code"]]
+        assert set(r) == BC_ROWS and r["ordered_value"] == round(s["ordered_value"]) and r["invoiced_value"] == round(s["invoiced_value"])
+        assert r["conversion"] == round(s["invoiced_value"] / s["ordered_value"], 4)
+    assert "day open" in result["window"] and "invoiced so far this month" in result["window"]
+    assert "ESTIMATE" not in result["title"] + result["window"]
+    assert result["unavailable"][0] == "I can show the totals, not how long ordered value has waited for an invoice."
+
+
+def test_billing_conversion_is_invoiced_over_ordered_and_null_without_orders():
+    f = functions.billing_conversion("GT001")["facts"]
+    assert f["conversion"] == round(f["invoiced_value"] / f["ordered_value"], 4)
+    assert functions._conversion(100, 0) is None and functions._conversion(100, None) is None
+
+
+def test_billing_outside_share_is_a_fraction_of_the_entitys_own_team():
+    gt, ts = functions.billing_conversion("GT001")["facts"], functions.billing_conversion("GT001", "TS004")["facts"]
+    assert 0 <= gt["outside_app_share"] < 1 and ts["outside_app_share"] == outside_share("TS004")
+
+
+def test_billing_scope_ch_and_dsr():
+    mine = {r["persona_code"] for r in fetch("SELECT persona_code FROM APP.V_SCOPE WHERE viewer_code = 'CH002'")}
+    assert codes(functions.billing_conversion("CH002")) <= mine
+    with pytest.raises(NotAllowed):
+        functions.billing_conversion("CH002", "CH001")
+    assert codes(functions.billing_conversion("DS006")) == {"DS006"}
+    with pytest.raises(NotAllowed):
+        functions.billing_conversion("DS006", "DS005")
+
+
+def test_billing_errors():
+    with pytest.raises(NotFound):
+        functions.billing_conversion("GT001", "XX999")
+    with pytest.raises(NotFound):
+        functions.billing_conversion("XX999")
+    with pytest.raises(BadInput):
+        functions.billing_conversion("GT001", as_of="2026-12-11")
+    assert functions.billing_conversion("GT001", as_of=clock.today()) == functions.billing_conversion("GT001")
