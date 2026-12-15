@@ -253,11 +253,21 @@ def test_page_ts003_progress_and_pending_plan(built):
 
 def test_page_leader_items():
     """Changed expectation: leaders now see real items instead of a placeholder."""
-    assert page("as003").info[0].value.startswith("Today's checklist isn't built yet")
+    assert page("as003").info[0].value == ("Nothing on your checklist today. "
+                                           "Your team's numbers are on the Dashboard.")
     jobs.run_job("0730", "GT001")
     app = page("as003")
     assert not app.exception
     assert any("Approve plan for" in m.value and "Approval" in m.value for m in app.markdown)
+
+
+def test_page_gt001_empty_checklist_message(built):
+    """GT001 has no visits, approvals or tasks: the job builds nothing for them, and the page says so."""
+    assert not visits.my_day("GT001")["items"]
+    app = page("gt001")
+    assert not app.exception
+    assert app.info[0].value == "Nothing on your checklist today. Your team's numbers are on the Dashboard."
+    assert not any("isn't built yet" in i.value for i in app.info)
 
 
 def check_in_on_page(app: AppTest) -> str:

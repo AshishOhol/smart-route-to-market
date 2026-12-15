@@ -10,6 +10,7 @@ STATUS_COLOUR = {"Open": "blue", "Done": "green", "Flagged": "red", "Missed": "r
 CHECK_IN_MODES = {"Check in at outlet": "at_outlet", "Check in 300 m away": "away_300m"}
 NOT_WORKING = ("Leave", "Absent")
 NOT_BUILT = "Today's checklist isn't built yet. It is built by the 07:30 job (Head of GT)."
+LEADER_EMPTY = "Nothing on your checklist today. Your team's numbers are on the Dashboard."
 
 
 def act(action, *args, **kwargs) -> None:
@@ -198,7 +199,7 @@ def leader_day(user: dict) -> None:
     day = visits.my_day(user["persona_code"])
     st.subheader("Today's checklist")
     if not day["items"]:
-        st.info("Nothing on your checklist today." if day["built"] else NOT_BUILT)
+        st.info(LEADER_EMPTY)
         return
     other_items(day["items"])
     if user["role"] == "ASM" and any(i["item_type"] == "Approval" for i in day["items"]):

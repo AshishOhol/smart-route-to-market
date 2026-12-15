@@ -44,7 +44,7 @@ def check_login(login_name: str, password: str) -> dict | None:
         "name": account["persona_name"],
         "role": account["role"],
         "scope": [p["persona_code"] for p in accounts.scope(account["persona_code"])],
-        "landing": LANDING[account["home_page"]],
+        "landing": "dashboard" if account["role"] in LEADERS else LANDING[account["home_page"]],
     }
 
 
