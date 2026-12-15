@@ -580,3 +580,10 @@ Built against docs/executive_signatures.md and CONTRACT.md section 3.12 (Ashish'
 ## Executive screen fixes (Lane A, 14 Dec 2026)
 - `engine/executive.py`: card 4 "the other TSE/TSEs" by count; card 5 next-step wording with no lost days and "Above target by" row label when the baseline is above target; card 3 with no patch has no parts and one detail row; "this week" removed from the card 1 follow-up line. `engine/actions.py`: patch action title "...A-class outlets first"; `invalid_day_is_recent` drops INVALID_DAY signals older than `ESCALATION_HOURS` / 24 whole days (as_of 10 Dec: Top 5 of CH001 has 3 actions, CH002 has 4, GT001 5). Due date rule unchanged. Rules: docs/working_assumptions.md; CONTRACT 3.12 detail rows now "1-8".
 - Not edited (Lane B): `tests/test_exec_blocks.py::test_every_viewer_gets_five_cards_with_four_to_eight_detail_rows` asserts 4 to 8 rows on the stand-in cards of `core/mock.py` (not engine output), so it still passes.
+
+
+## Action tables, settings rows, reset (Lane A, 15 Dec 2026)
+- **Built:** `sql/05_action_tables.sql` (`APP.ACTION_ITEM`, `APP.ACTION_EVENT`, 8 settings rows inserted if missing), added to `FILES` in `loader/apply_sql.py`; `loader/reset_actions.py`; `tests/test_action_tables.py`. Not built: `assign_action`, `comment_action`, `action_comments`, `mark_action_done`, `remind_task`, `comment_task`, `accept_task`, and the merge of saved status into `top_actions`.
+- **Tests changed (own files):** the inserts of seeded settings in `tests/test_executive.py` and `tests/test_actions.py` are delete-then-insert; the "fallback" cases delete the row first; `tests/test_views.py` counts the two new tables.
+- **Run:** `python -m loader.apply_sql` (adds the tables and rows, safe twice); `python -m loader.reset_actions` (tasks made from actions, then the two tables). Never run either against a database you want to keep without a copy.
+- **Left:** orphan rows after a reset (notifications, checklist items, escalations of a removed action task); `ASSISTANT_SQL_FALLBACK` is read by nothing yet; `docs/images/data_model_er_app.png` is stale for the two tables.

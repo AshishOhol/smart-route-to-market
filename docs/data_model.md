@@ -118,6 +118,14 @@ Not read by any view: DISTRIBUTOR_MASTER, SKU_MASTER, OUTLET_UNIVERSE, USER_ACCO
 
 Note: the SQL file says that on Snowflake `PRIMARY KEY` and `UNIQUE` are informational only (not enforced), so engine code inserts with `WHERE NOT EXISTS`.
 
+### 2.2b Action tables (2, created by `sql/05_action_tables.sql`, added 15 Dec 2026)
+| Table | Grain | Columns | Key |
+|---|---|---|---|
+| ACTION_ITEM | one row per saved action | action_id, action_date, rule_code, entity_code, title, owner_code, kpi, status, assigned_by, assigned_to, due_at, task_id, created_at, updated_at, completed_at | PRIMARY KEY action_id; UNIQUE (action_date, rule_code, entity_code) |
+| ACTION_EVENT | one row per comment or event on an action or a task | event_id, ref_type, ref_id, event_type, actor, body, related_ref, created_at | PRIMARY KEY event_id; UNIQUE (ref_type, ref_id, event_type, actor, created_at) |
+
+Both are empty until the save functions exist. `action_id` is the id `engine/actions.py: top_actions` returns. No column has a default clock: times come from the demo clock (`engine/clock.py: now()`). The ER image `docs/images/data_model_er_app.png` is **stale** for these two tables (not redrawn). `python -m loader.reset_actions` empties them (see README section 9).
+
 ### 2.3 Views (19, tag View decided by the SQL)
 
 | View | Defined at | One row per | Reads from |
