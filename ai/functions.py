@@ -61,3 +61,35 @@ def sales_performance(viewer_code: str, entity=None, as_of=None) -> dict:
     name = own["persona_name"] if own else person
     return {"function": "sales_performance", "title": f"Sales this month: {name}", "window": window,
             "facts": facts, "rows": rows, "unavailable": [MONTH_ONLY]}
+
+
+def _score_row(r: dict, sales: dict) -> dict:
+    """One direct report: score card from kpi_by_report plus this month's sales from sales_by_person."""
+    s = sales.get(r["persona_code"]) or {}
+    return {"persona_code": r["persona_code"], "persona_name": r["persona_name"], "role": r["role"],
+            "invoiced_value": _whole(s.get("invoiced_value")), "target_value": _whole(s.get("target_value")),
+            "achievement_pct": _fraction(s.get("achievement_pct")), "score_pct": _fraction(r["score_pct"])}
+
+
+def cluster_performance(viewer_code: str, entity=None, as_of=None) -> dict:
+    """Sales and score of `entity` (default the viewer) and of each direct report, from kpi.kpi_by_report and kpi.sales_by_person."""
+    _check_as_of(as_of)
+    person = kpi._person(viewer_code, entity)
+    reports = kpi.kpi_by_report(viewer_code, person)
+    if person == viewer_code:                                            # the viewer's own direct reports
+        sales = {r["persona_code"]: r for r in kpi.sales_by_person(viewer_code, "reports")}
+        own = next((r for r in kpi.sales_by_person(viewer_code, "all") if r["persona_code"] == person), None)
+    else:                                                                # "reports" is the viewer's only: filter "all" instead
+        everyone = kpi.sales_by_person(viewer_code, "all")
+        sales = {r["persona_code"]: r for r in everyone if r["reports_to"] == person}
+        own = next((r for r in everyone if r["persona_code"] == person), None)
+    summary = kpi.kpi_summary(viewer_code, person)                       # the entity's own score, same number as kpi_by_report gives
+    own = own or {}
+    facts = {"reports": len(reports), "invoiced_value": _whole(own.get("invoiced_value")),
+             "target_value": _whole(own.get("target_value")), "achievement_pct": _fraction(own.get("achievement_pct")),
+             "score_pct": _fraction(summary["score_pct"])}
+    window = f"{role_kpis.to_today(ex.period_for())}; score {role_kpis.through(summary)}"
+    unavailable = [] if reports else ["You have no one under you to compare." if person == viewer_code
+                                       else f"There is no one under {summary['persona_name']} to compare."]
+    return {"function": "cluster_performance", "title": f"Team performance: {summary['persona_name']}", "window": window,
+            "facts": facts, "rows": [_score_row(r, sales) for r in reports], "unavailable": unavailable}

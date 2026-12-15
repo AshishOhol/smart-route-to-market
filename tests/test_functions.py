@@ -105,3 +105,60 @@ def test_numbers_are_fractions_or_whole_rupees(code):
                 assert isinstance(part[k], int) and not isinstance(part[k], bool), (k, part[k])
         share = part["achievement_pct"]
         assert share is None or (isinstance(share, float) and 0 <= share < 10), share   # a fraction, never 57.1
+
+
+# ---------------------------------------------------------------- cluster_performance
+CP_FACTS = {"reports", "invoiced_value", "target_value", "achievement_pct", "score_pct"}
+CP_ROWS = {"persona_code", "persona_name", "role", "invoiced_value", "target_value", "achievement_pct", "score_pct"}
+
+
+@pytest.mark.parametrize("code,below", [("GT001", {"CH001", "CH002"}), ("CH002", {"RS003", "RS004"}), ("RS001", None), ("TS004", {"DS007", "DS008"})])
+def test_cluster_figures_equal_kpi(code, below):
+    result = functions.cluster_performance(code)
+    assert set(result) == KEYS and result["function"] == "cluster_performance"
+    assert set(result["facts"]) == CP_FACTS
+    cards = {r["persona_code"]: r for r in kpi.kpi_by_report(code)}
+    sales = {r["persona_code"]: r for r in kpi.sales_by_person(code, "reports")}
+    assert codes(result) == set(cards) and result["facts"]["reports"] == len(cards)
+    if below:
+        assert codes(result) == below
+    src = own_row(code)
+    assert result["facts"]["invoiced_value"] == round(src["invoiced_value"])
+    assert result["facts"]["target_value"] == round(src["target_value"])
+    assert result["facts"]["score_pct"] == pytest.approx(kpi.kpi_summary(code)["score_pct"], abs=1e-4)
+    for r in result["rows"]:
+        assert set(r) == CP_ROWS
+        assert r["score_pct"] == pytest.approx(cards[r["persona_code"]]["score_pct"], abs=1e-4)
+        assert r["invoiced_value"] == round(sales[r["persona_code"]]["invoiced_value"])
+        assert r["achievement_pct"] == pytest.approx(sales[r["persona_code"]]["achievement_pct"], abs=1e-4)
+    assert result["unavailable"] == [] and "day open" in result["window"] and "score to" in result["window"]
+
+
+def test_cluster_nobody_below_for_a_dsr():
+    result = functions.cluster_performance("DS006")
+    assert result["rows"] == [] and result["facts"]["reports"] == 0
+    assert result["unavailable"] == ["You have no one under you to compare."]
+    assert result["facts"]["invoiced_value"] == round(own_row("DS006")["invoiced_value"])
+
+
+def test_cluster_ch_never_sees_the_other_cluster():
+    assert codes(functions.cluster_performance("CH002")) == {"RS003", "RS004"}
+    with pytest.raises(NotAllowed):
+        functions.cluster_performance("CH002", "CH001")
+    with pytest.raises(NotAllowed):
+        functions.cluster_performance("CH002", "RS001")
+
+
+def test_cluster_entity_below_the_viewer():
+    result = functions.cluster_performance("GT001", "CH002")
+    assert codes(result) == {"RS003", "RS004"} and result["facts"]["invoiced_value"] == round(own_row("CH002")["invoiced_value"])
+
+
+def test_cluster_errors():
+    with pytest.raises(NotFound):
+        functions.cluster_performance("GT001", "XX999")
+    with pytest.raises(NotAllowed):
+        functions.cluster_performance("DS006", "DS005")
+    with pytest.raises(BadInput):
+        functions.cluster_performance("GT001", as_of="2026-12-11")
+    assert functions.cluster_performance("GT001", as_of=clock.today()) == functions.cluster_performance("GT001")
