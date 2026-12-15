@@ -1,8 +1,8 @@
 """Role screens for the RSM, ASM, TSE and DSR dashboards (CONTRACT 3.13): a strip of six KPI cards, for ASM and RSM the
 lowest and highest DSR, for the TSE and the DSR a short "My tasks" list with Accept and Comment.
 
-Drawing only. The numbers, captions and statuses come from engine.role_kpis (or core/mock_kpis.py while
-USE_STAND_IN_KPI is True). A status is never worked out here: green, amber or red colours the value and the caption;
+Drawing only. The numbers, captions and statuses come from engine.role_kpis (or core/mock_kpis.py when
+USE_STAND_IN_KPI is True, which only the tests switch on). A status is never worked out here: green, amber or red colours the value and the caption;
 null, missing or anything else stays as it is. The page must call ui.dashboard_css() first (the card look is its .kpi).
 """
 import re
@@ -12,9 +12,9 @@ import streamlit as st
 
 from core import exec_blocks, mock_kpis
 from engine import action_store, actions, clock, tasks
-from engine.errors import BadInput, ContractError, InvalidState, NotAllowed, NotFound
+from engine.errors import BadInput, InvalidState, NotAllowed, NotFound
 
-USE_STAND_IN_KPI = True        # THE SWITCH: True draws core/mock_kpis.py, False calls engine.role_kpis once it exists
+USE_STAND_IN_KPI = False       # THE SWITCH: False calls engine.role_kpis (CONTRACT 3.13); True draws core/mock_kpis.py (tests only)
 
 ROLES = ("RSM", "ASM", "TSE", "DSR")
 LOWEST_HIGHEST_ROLES = ("RSM", "ASM")
@@ -22,6 +22,7 @@ TASK_ROLES = ("TSE", "DSR")
 SHOW_TASKS = 3
 CACHE_SECONDS = 300
 NO_TASKS = "No open tasks."
+STRIP_ERRORS = (NotFound, NotAllowed, BadInput)        # what role_kpis raises (CONTRACT 3.13): shown as a short grey line
 TASK_ERRORS = (InvalidState, NotAllowed, BadInput, NotFound)      # what accept_task and comment_task raise (CONTRACT 3.12)
 STAND_IN_NOTE = "Stand-in figures, not computed from live data."
 DOT = {"green": "g", "amber": "a", "red": "r"}                      # the dot classes of ui.DASHBOARD_CSS
@@ -218,12 +219,12 @@ def draw(viewer: str, role: str) -> None:
     """The strip (and the lowest and highest, or my tasks for a TSE or DSR) for an RSM, ASM, TSE or DSR viewer."""
     try:
         data = strip_data(viewer, str(clock.now_dt()))
-    except ContractError as error:
-        st.error(str(error))
-        return
-    st.html(exec_blocks.CSS + CSS + strip_html(data))
-    if role in LOWEST_HIGHEST_ROLES:
-        block = lowest_highest_html(data)
+    except STRIP_ERRORS as error:
+        st.caption(str(error) or "The KPI strip is not available.")
+        data = None
+    if data:
+        st.html(exec_blocks.CSS + CSS + strip_html(data))
+        block = lowest_highest_html(data) if role in LOWEST_HIGHEST_ROLES else ""
         if block:
             st.html(exec_blocks.CSS + CSS + block)
     if role in TASK_ROLES:

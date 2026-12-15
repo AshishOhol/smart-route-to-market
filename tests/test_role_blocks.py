@@ -1,5 +1,6 @@
-"""core/role_blocks.py and core/mock_kpis.py: the KPI strip of the RSM, ASM, TSE and DSR dashboards on stand-in data
-(CONTRACT 3.13, docs/kpi_signatures.md). Nothing here reads a real KPI function: engine/role_kpis.py does not exist yet."""
+"""core/role_blocks.py and core/mock_kpis.py: the KPI strip of the RSM, ASM, TSE and DSR dashboards (CONTRACT 3.13,
+docs/kpi_signatures.md). The screens read engine/role_kpis.py (USE_STAND_IN_KPI is False); the tests of the stand-in switch use
+the `stand_in` fixture, which turns it on for one test."""
 import json
 import re
 from html import unescape
@@ -9,7 +10,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from core import auth, exec_blocks, mock_kpis, role_blocks
-from engine import accounts, action_store, actions, tasks
+from engine import accounts, action_store, actions, clock, role_kpis, tasks
 from engine.errors import BadInput, InvalidState, NotAllowed, NotFound
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -30,16 +31,27 @@ def fresh_cache():
     role_blocks.strip_data.clear()
 
 
+@pytest.fixture
+def stand_in(monkeypatch):
+    """The stand-in switch on, for the tests of the stand-in data."""
+    monkeypatch.setattr(role_blocks, "USE_STAND_IN_KPI", True)
+
+
 def sheet(marker: str) -> dict:
     """The JSON example under '# stand-in, not computed: <marker>' in the document."""
     start = DOC.index("\n", DOC.index(f"# stand-in, not computed: {marker}")) + 1
     return json.loads(DOC[start:DOC.index("\n```", start)])
 
 
-def screen(login_name: str) -> AppTest:
+def screen_for(code: str, role: str) -> AppTest:
+    """The strip block as the person with this code (and role) sees it."""
     at = AppTest.from_string(SCRIPT, default_timeout=60)
-    at.session_state["viewer"], at.session_state["role"] = login_name.upper(), PERSONAS[login_name]
+    at.session_state["viewer"], at.session_state["role"] = code.upper(), role
     return at.run()
+
+
+def screen(login_name: str) -> AppTest:
+    return screen_for(login_name, PERSONAS[login_name])
 
 
 def html_of(at) -> str:
@@ -79,7 +91,11 @@ def expected_figure(entry: dict) -> str:
 
 
 # ---- the stand-in data ---------------------------------------------------------------------------------------------
-def test_the_switch_is_on_and_reads_the_stand_in():
+def test_the_switch_is_off_and_reads_the_real_functions():
+    assert role_blocks.USE_STAND_IN_KPI is False and role_blocks.kpi_source() is role_kpis
+
+
+def test_the_switch_on_reads_the_stand_in(stand_in):
     assert role_blocks.USE_STAND_IN_KPI is True and role_blocks.kpi_source() is mock_kpis
 
 
@@ -121,7 +137,7 @@ def test_the_errors_of_the_contract(test_db):
 
 # ---- the strip on the screen ---------------------------------------------------------------------------------------
 @pytest.mark.parametrize("login_name,role", PERSONAS.items())
-def test_each_role_shows_its_six_kpis_with_the_right_values(test_db, login_name, role):
+def test_stand_in_each_role_shows_its_six_kpis_with_the_right_values(test_db, stand_in, login_name, role):
     at = screen(login_name)
     assert not at.exception and not at.error
     shown, wanted = parse_cards(html_of(at)), mock_kpis.example(role)["kpis"]
@@ -136,7 +152,7 @@ def test_each_role_shows_its_six_kpis_with_the_right_values(test_db, login_name,
 
 
 @pytest.mark.parametrize("login_name,role", PERSONAS.items())
-def test_the_period_line_says_the_day_and_the_completed_days(test_db, login_name, role):
+def test_stand_in_the_period_line_says_the_day_and_the_completed_days(test_db, stand_in, login_name, role):
     assert "As of 10 Dec. Completed working days 1 Dec to 9 Dec. Stand-in figures, not computed from live data." in html_of(screen(login_name))
 
 
@@ -146,23 +162,22 @@ def strip_lines(body: str) -> list:
 
 
 @pytest.mark.parametrize("login_name,role", PERSONAS.items())
-def test_the_stand_in_line_is_on_every_strip_while_the_switch_is_on(test_db, login_name, role):
+def test_the_stand_in_line_is_on_every_strip_while_the_switch_is_on(test_db, stand_in, login_name, role):
     lines = strip_lines(html_of(screen(login_name)))
     assert len(lines) == 1 and lines[0].endswith(role_blocks.STAND_IN_NOTE)
     assert role_blocks.STAND_IN_NOTE == "Stand-in figures, not computed from live data."
 
 
 @pytest.mark.parametrize("login_name,role", PERSONAS.items())
-def test_the_stand_in_line_is_absent_when_the_switch_is_off(test_db, monkeypatch, login_name, role):
-    monkeypatch.setattr(role_blocks, "USE_STAND_IN_KPI", False)
-    monkeypatch.setattr(role_blocks, "kpi_source", lambda: mock_kpis)      # engine.role_kpis does not exist yet; same data, switch off
+def test_the_stand_in_line_is_absent_with_the_real_data_but_the_period_line_stays(test_db, login_name, role):
     body = html_of(screen(login_name))
     lines = strip_lines(body)
-    assert len(lines) == 1 and lines[0].startswith("As of 10 Dec.") and "Stand-in" not in body and "not computed" not in body
+    assert lines == ["As of 10 Dec. Completed working days 1 Dec to 9 Dec."]
+    assert "Stand-in" not in body and "not computed" not in body and role_blocks.STAND_IN_NOTE not in body
 
 
 @pytest.mark.parametrize("login_name,role", PERSONAS.items())
-def test_a_null_change_shows_nothing_and_a_change_shows_in_points(test_db, login_name, role):
+def test_stand_in_a_null_change_shows_nothing_and_a_change_shows_in_points(test_db, stand_in, login_name, role):
     wanted = [k["change_pts"] for k in mock_kpis.example(role)["kpis"]]
     cards = parse_cards(html_of(screen(login_name)))[:6]
     assert [c["change"] for c in cards] == [None if w is None else f"{w:+.1f} pts" for w in wanted]
@@ -204,16 +219,168 @@ def test_a_status_never_colours_the_background_or_the_border(status):
 
 
 @pytest.mark.parametrize("login_name,role", PERSONAS.items())
-def test_the_screen_colours_each_kpi_by_its_status(test_db, login_name, role):
+def test_stand_in_the_screen_colours_each_kpi_by_its_status(test_db, stand_in, login_name, role):
     wanted = [k["status"] for k in mock_kpis.example(role)["kpis"]]
     cards = parse_cards(html_of(screen(login_name)))[:6]
     assert [c["value_tone"].replace("x-st-", "") for c in cards] == [s or "" for s in wanted]
     assert [c["caption_tone"] for c in cards] == [c["value_tone"] for c in cards]
 
 
+# ---- the strip on the screen, real data (engine.role_kpis, the demo clock 10 Dec 12:00) --------------------------------
+SIX = {"DSR": 6, "TSE": 6, "ASM": 6, "RSM": 6}
+CHANGE_KEYS = {"month_score", "team_score", "not_working_share"}          # the KPIs that may carry change_pts (CONTRACT 3.13)
+
+
+def shown_figure(entry: dict) -> str:
+    """The value as the screen writes it: null as 'No data', a share with one decimal, rupees whole."""
+    if entry["value"] is None:
+        return "No data"
+    return {"share": f"{entry['value']:.1%}", "INR": f"₹{entry['value']:,.0f}"}.get(entry["unit"], f"{entry['value']:,.0f}")
+
+
+def cards_by_key(at) -> dict:
+    return {c["key"]: c for c in parse_cards(html_of(at))}
+
+
+@pytest.mark.parametrize("login_name,role", PERSONAS.items())
+def test_each_screen_shows_every_kpi_exactly_as_the_engine_returned_it(test_db, login_name, role):
+    at = screen(login_name)
+    assert not at.exception and not at.error and set(c.value for c in at.caption) <= {role_blocks.NO_TASKS}      # no refusal line
+    wanted, shown = role_kpis.role_kpis(login_name.upper())["kpis"], cards_by_key(at)
+    assert len(wanted) == SIX[role] and [k for k in shown if k in {w["key"] for w in wanted}] == [w["key"] for w in wanted]
+    for entry in wanted:
+        card = shown[entry["key"]]
+        assert card["label"] == entry["label"] and card["caption"] == entry["caption"]          # the caption carries its window
+        assert card["figure"] == shown_figure(entry) and card["badge"] == entry["kind"]
+        assert card["value_tone"] == card["caption_tone"] == (f"x-st-{entry['status']}" if entry["status"] else "")
+        assert card["change"] == (None if entry["change_pts"] is None else f"{entry['change_pts']:+.1f} pts")
+        assert entry["change_pts"] is None or entry["key"] in CHANGE_KEYS
+
+
+def test_ds006_on_the_screen(test_db):
+    at = screen_for("DS006", "DSR")
+    k = cards_by_key(at)
+    assert (k["visits_today"]["figure"], k["visits_today"]["unit"], k["visits_today"]["value_tone"]) == ("7", "visits", "x-st-amber")
+    assert "of 30 planned, target 20" in k["visits_today"]["caption"] and "today, day open" in k["visits_today"]["caption"]
+    assert (k["month_score"]["figure"], k["month_score"]["value_tone"], k["month_score"]["change"]) == ("50.0%", "x-st-red", "+0.0 pts")
+    assert "to 9 Dec" in k["month_score"]["caption"]
+    assert (k["absent_days"]["figure"], k["absent_days"]["unit"], k["absent_days"]["value_tone"]) == ("3", "days", "x-st-red")
+    assert (k["month_end_billing"]["figure"], k["month_end_billing"]["value_tone"], k["month_end_billing"]["badge"]) == \
+           ("₹391,576", "x-st-amber", "ESTIMATE")
+    assert [c["badge"] for c in k.values()].count("ESTIMATE") == 1 and k["visits_today"]["badge"] == "FACT"
+    assert not at.exception and not at.error
+
+
+def test_ts004_on_the_screen(test_db):
+    assert role_kpis.tse_kpis("TS004")["kpis"][2]["value"] == 0.1786
+    k = cards_by_key(screen_for("TS004", "TSE"))
+    assert (k["plan_adherence"]["figure"], k["plan_adherence"]["value_tone"]) == ("17.9%", "x-st-red")          # 0.1786, one decimal
+    assert (k["team_score"]["figure"], k["team_score"]["value_tone"], k["team_score"]["change"]) == ("58.3%", "x-st-red", "-1.7 pts")
+    assert (k["team_month_end_billing"]["figure"], k["team_month_end_billing"]["value_tone"],
+            k["team_month_end_billing"]["badge"]) == ("₹3,418,588", "x-st-green", "ESTIMATE")
+    assert k["plan_adherence"]["change"] is None and k["market_days"]["change"] is None
+
+
+def test_the_asm_and_rsm_strips_of_the_one_tse_team_equal_each_other(test_db):
+    asm, rsm = parse_cards(html_of(screen_for("AS004", "ASM"))), parse_cards(html_of(screen_for("RS004", "RSM")))
+    assert asm == rsm and len(asm) == 8                                  # six KPIs, the lowest and the highest
+
+
+def test_lowest_and_highest_dsr_of_the_ts004_team_come_from_the_real_answer(test_db):
+    for code, role in (("AS004", "ASM"), ("RS004", "RSM")):
+        at = screen_for(code, role)
+        k = cards_by_key(at)
+        assert "Lowest and highest DSR" in html_of(at)
+        assert "DS008" in k["lowest"]["label"] and (k["lowest"]["figure"], k["lowest"]["value_tone"]) == ("16.7%", "x-st-red")
+        assert "DS007" in k["highest"]["label"] and (k["highest"]["figure"], k["highest"]["value_tone"]) == ("100.0%", "x-st-green")
+        real = role_kpis.role_kpis(code)
+        assert k["lowest"]["caption"] == real["lowest"]["caption"] and k["highest"]["caption"] == real["highest"]["caption"]
+
+
+@pytest.mark.parametrize("login_name,role", PERSONAS.items())
+def test_lowest_and_highest_are_the_engines_for_asm_and_rsm_and_absent_for_tse_and_dsr(test_db, login_name, role):
+    k, real = cards_by_key(screen(login_name)), role_kpis.role_kpis(login_name.upper())
+    if role in ("ASM", "RSM"):
+        assert real["lowest"]["persona_code"] in k["lowest"]["label"] and real["highest"]["persona_code"] in k["highest"]["label"]
+        assert k["lowest"]["figure"] == f"{real['lowest']['value']:.1%}" and k["highest"]["figure"] == f"{real['highest']['value']:.1%}"
+    else:
+        assert "lowest" not in k and "highest" not in k
+
+
+@pytest.fixture
+def first_day(fresh_db):
+    clock.set_now("2026-12-01 12:00:00")            # the first working day: no completed working day yet
+    return fresh_db
+
+
+@pytest.fixture
+def absent_day(fresh_db):
+    clock.set_now("2026-12-08 12:00:00")            # DS006 is absent 7 to 9 Dec
+    return fresh_db
+
+
+def test_a_kpi_that_cannot_be_computed_shows_no_number_and_its_reason_in_neutral(first_day):
+    at = screen_for("DS006", "DSR")
+    assert not at.exception and not at.error
+    k = cards_by_key(at)
+    for key in ("month_score", "month_completion", "month_end_billing"):
+        card = k[key]
+        assert card["figure"] == "No data" and card["unit"] == "" and card["change"] is None
+        assert card["value_tone"] == card["caption_tone"] == "" and card["dot"] == ""            # neutral
+        assert "no completed working day" in card["caption"] or "no planned visits" in card["caption"]
+        assert not re.search(r"\d", card["figure"])
+    assert k["month_end_billing"]["badge"] == "ESTIMATE"                                          # the badge stays
+    assert "No completed working day yet this month." in html_of(at) and k["visits_today"]["figure"] != "No data"
+
+
+def test_an_absent_dsr_has_no_visits_number_and_a_grey_reason(absent_day):
+    card = cards_by_key(screen_for("DS006", "DSR"))["visits_today"]
+    assert (card["figure"], card["value_tone"], card["dot"]) == ("No data", "", "") and "no plan today" in card["caption"]
+
+
+@pytest.mark.parametrize("error", [NotFound, NotAllowed, BadInput])
+def test_a_refusal_of_the_engine_is_a_short_grey_line_not_a_crash(test_db, monkeypatch, error):
+    def refuse(viewer_code, persona_code=None, as_of=None):
+        raise error(f"{error.__name__}: refused")
+    monkeypatch.setattr(role_kpis, "role_kpis", refuse)
+    at = screen("as003")
+    assert not at.exception and not at.error and [c.value for c in at.caption] == [f"{error.__name__}: refused"]
+    assert "rb-grid" not in html_of(at) and "<div class=\"rb-card" not in html_of(at)          # no strip, no number
+
+
+def test_the_real_refusals_too(test_db):
+    for code, role, name in (("DS999", "DSR", "NotFound"), ("GT001", "RSM", "BadInput")):          # unknown person; the Head of GT has cards
+        at = screen_for(code, role)
+        assert not at.exception and not at.error and at.caption[0].value not in ("", role_blocks.NO_TASKS) and "rb-card" not in html_of(at)
+
+
+def test_the_strip_is_cached_for_five_minutes_and_a_new_demo_time_reads_again(test_db, monkeypatch):
+    calls = []
+    real = role_kpis.role_kpis
+    monkeypatch.setattr(role_kpis, "role_kpis", lambda *a, **kw: calls.append(a) or real(*a, **kw))
+    assert role_blocks.CACHE_SECONDS == 300
+    first = role_blocks.strip_data("TS003", "2026-12-10 12:00:00")
+    assert role_blocks.strip_data("TS003", "2026-12-10 12:00:00") == first and len(calls) == 1
+    role_blocks.strip_data("TS003", "2026-12-10 12:05:00")
+    assert len(calls) == 2
+
+
+@pytest.mark.parametrize("login_name,role", PERSONAS.items())
+def test_a_person_sees_only_their_own_scope_on_the_real_screen(test_db, login_name, role):
+    own = {r["persona_code"] for r in accounts.scope(login_name.upper())}
+    body = html_of(screen(login_name))
+    assert set(re.findall(r"\b(?:GT|CH|RS|AS|TS|DS)\d{3}\b", body)) <= own
+    assert role_kpis.role_kpis(login_name.upper())["persona_code"] == login_name.upper()
+    others = [c for c in ("DS005", "DS006", "DS007", "DS008") if c not in own]
+    assert not [c for c in others if c in body]
+    if role == "DSR":
+        with pytest.raises(NotAllowed):                                  # the engine itself refuses a DSR the colleague's strip
+            role_kpis.role_kpis("DS005", "DS006")
+
+
 # ---- lowest and highest DSR, my tasks ------------------------------------------------------------------------------
 @pytest.mark.parametrize("login_name,role", PERSONAS.items())
-def test_lowest_and_highest_dsr_for_asm_and_rsm_only(test_db, login_name, role):
+def test_stand_in_lowest_and_highest_dsr_for_asm_and_rsm_only(test_db, stand_in, login_name, role):
     at = screen(login_name)
     cards = parse_cards(html_of(at))
     people = [c for c in cards if c["key"] in ("lowest", "highest")]
