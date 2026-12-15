@@ -2,7 +2,7 @@
 import pandas as pd
 import streamlit as st
 
-from core import auth, charts, exec_blocks, role_blocks, ui
+from core import auth, charts, exec_blocks, report, role_blocks, ui
 from engine import checklist, kpi, plans, tasks, team, visits
 from engine.errors import ContractError
 
@@ -616,6 +616,7 @@ def main() -> None:
     user = auth.require_login(auth.PAGES["dashboard"][2])
     st.title("Dashboard")
     ui.dashboard_css()
+    report.draw_download(user["persona_code"], user["role"])          # the Head of GT and the Cluster Heads only
     live_sections(user["persona_code"], user["role"])
     if user["role"] in exec_blocks.ROLES:
         exec_blocks.draw_method(user["persona_code"])          # last on the page

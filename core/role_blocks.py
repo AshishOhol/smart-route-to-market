@@ -89,7 +89,7 @@ def card_html(entry: dict) -> str:
     figure, unit = value_parts(entry["value"], entry["unit"])
     suffix = f'<span class="rb-unit">{escape(unit)}</span>' if unit else ""
     change = entry.get("change_pts")
-    moved = f'<span class="rb-change">{change:+.1f} pts</span>' if change is not None else ""
+    moved = f'<span class="rb-change">{"flat" if change == 0 else f"{change:+.1f} pts"}</span>' if change is not None else ""
     return (f'<div class="rb-card kpi" data-key="{escape(entry["key"])}"><div class="kpi-head">{dot(status)}'
             f'<div class="kpi-title rb-title">{escape(entry["label"])}</div></div>'
             f'<div class="kpi-value{tone(status)}">{escape(figure)}{suffix}</div>'
@@ -177,13 +177,14 @@ def do_comment(viewer: str, task_id: str) -> None:
 def draw_task(viewer: str, task: dict, accepted: bool, said: dict = None) -> None:
     """One task: its text, then Accept (or 'Accepted', nothing when done) and Comment."""
     task_id = task["task_id"]
+    shown = actions.display_status(task, {task_id} if accepted else set())          # a Snoozed, Escalated or Done task is never Accepted
     with st.container(border=True, key=f"rb_task_{task_id}"):
         st.html(exec_blocks.CSS + '<div class="x">' + task_html(task, said) + "</div>")
         first, second, _ = st.columns([1, 1, 6], vertical_alignment="center")
         with first:
-            if accepted:
+            if shown == "Accepted":
                 st.caption("Accepted")
-            elif task["status"] != "Done":
+            elif task["status"] != "Done" and not accepted:
                 st.button("Accept", key=f"rb_accept_{task_id}", on_click=do_accept, args=(viewer, task_id))
         with second:
             with st.popover("Comment"):

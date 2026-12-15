@@ -180,7 +180,7 @@ def test_the_stand_in_line_is_absent_with_the_real_data_but_the_period_line_stay
 def test_stand_in_a_null_change_shows_nothing_and_a_change_shows_in_points(test_db, stand_in, login_name, role):
     wanted = [k["change_pts"] for k in mock_kpis.example(role)["kpis"]]
     cards = parse_cards(html_of(screen(login_name)))[:6]
-    assert [c["change"] for c in cards] == [None if w is None else f"{w:+.1f} pts" for w in wanted]
+    assert [c["change"] for c in cards] == [change_text(w) for w in wanted]
     assert sum(w is not None for w in wanted) == 1                  # one KPI has a change; the others show no change line
 
 
@@ -231,6 +231,11 @@ SIX = {"DSR": 6, "TSE": 6, "ASM": 6, "RSM": 6}
 CHANGE_KEYS = {"month_score", "team_score", "not_working_share"}          # the KPIs that may carry change_pts (CONTRACT 3.13)
 
 
+def change_text(change) -> str:
+    """The change as the screen writes it: nothing for null, 'flat' for 0.0, otherwise points with a sign."""
+    return None if change is None else "flat" if change == 0 else f"{change:+.1f} pts"
+
+
 def shown_figure(entry: dict) -> str:
     """The value as the screen writes it: null as 'No data', a share with one decimal, rupees whole."""
     if entry["value"] is None:
@@ -253,7 +258,7 @@ def test_each_screen_shows_every_kpi_exactly_as_the_engine_returned_it(test_db, 
         assert card["label"] == entry["label"] and card["caption"] == entry["caption"]          # the caption carries its window
         assert card["figure"] == shown_figure(entry) and card["badge"] == entry["kind"]
         assert card["value_tone"] == card["caption_tone"] == (f"x-st-{entry['status']}" if entry["status"] else "")
-        assert card["change"] == (None if entry["change_pts"] is None else f"{entry['change_pts']:+.1f} pts")
+        assert card["change"] == change_text(entry["change_pts"])
         assert entry["change_pts"] is None or entry["key"] in CHANGE_KEYS
 
 
@@ -262,7 +267,7 @@ def test_ds006_on_the_screen(test_db):
     k = cards_by_key(at)
     assert (k["visits_today"]["figure"], k["visits_today"]["unit"], k["visits_today"]["value_tone"]) == ("7", "visits", "x-st-amber")
     assert "of 30 planned, target 20" in k["visits_today"]["caption"] and "today, day open" in k["visits_today"]["caption"]
-    assert (k["month_score"]["figure"], k["month_score"]["value_tone"], k["month_score"]["change"]) == ("50.0%", "x-st-red", "+0.0 pts")
+    assert (k["month_score"]["figure"], k["month_score"]["value_tone"], k["month_score"]["change"]) == ("50.0%", "x-st-red", "flat")
     assert "to 9 Dec" in k["month_score"]["caption"]
     assert (k["absent_days"]["figure"], k["absent_days"]["unit"], k["absent_days"]["value_tone"]) == ("3", "days", "x-st-red")
     assert (k["month_end_billing"]["figure"], k["month_end_billing"]["value_tone"], k["month_end_billing"]["badge"]) == \
@@ -305,6 +310,19 @@ def test_lowest_and_highest_are_the_engines_for_asm_and_rsm_and_absent_for_tse_a
         assert k["lowest"]["figure"] == f"{real['lowest']['value']:.1%}" and k["highest"]["figure"] == f"{real['highest']['value']:.1%}"
     else:
         assert "lowest" not in k and "highest" not in k
+
+
+@pytest.mark.parametrize("change,text", [(0.0, "flat"), (-0.0, "flat"), (2.4, "+2.4 pts"), (-1.7, "-1.7 pts"), (0.1, "+0.1 pts"), (None, None)])
+def test_a_zero_change_reads_flat_and_null_reads_nothing(change, text):
+    card = parse_cards(role_blocks.card_html({**ENTRY, "change_pts": change}))[0]
+    assert card["change"] == text
+    assert "+0.0" not in role_blocks.card_html({**ENTRY, "change_pts": change})
+
+
+def test_a_flat_score_reads_flat_on_the_real_screens(test_db):
+    ds006, ds005 = cards_by_key(screen_for("DS006", "DSR")), cards_by_key(screen_for("DS005", "DSR"))
+    assert ds006["month_score"]["change"] == "flat" and ds005["month_score"]["change"] == "+2.4 pts"
+    assert "+0.0" not in html_of(screen_for("DS006", "DSR"))
 
 
 @pytest.fixture
@@ -488,6 +506,41 @@ role_blocks.draw_task("TS003", {"task_id": "TK1", "title": "Closed", "due_at": "
 """, default_timeout=60).run()
     assert not script.exception and not [b for b in script.button if b.key == "rb_accept_TK1"]   # Accept is hidden on a Done task
     assert script.button(key="rb_save_TK1")                                                      # Comment is still there
+
+
+def draw_one(status: str, accepted: bool) -> AppTest:
+    """draw_task for a task of this stored status."""
+    return AppTest.from_string(f"""
+import streamlit as st
+from core import role_blocks
+role_blocks.draw_task("TS003", {{"task_id": "TK1", "title": "T", "due_at": "2026-12-11 10:00:00", "status": "{status}"}}, {accepted})
+""", default_timeout=60).run()
+
+
+@pytest.mark.parametrize("status", ["Snoozed", "Escalated", "Done"])
+def test_a_snoozed_escalated_or_done_task_is_never_shown_as_accepted(status):
+    at = draw_one(status, True)                                     # accepted earlier, but the stored status wins
+    assert not at.exception and "Accepted" not in [c.value for c in at.caption]
+    assert not [b for b in at.button if b.key == "rb_accept_TK1"]
+
+
+def test_an_open_accepted_task_shows_accepted_and_an_open_one_shows_accept():
+    assert "Accepted" in [c.value for c in draw_one("Open", True).caption]
+    open_one = draw_one("Open", False)
+    assert "Accepted" not in [c.value for c in open_one.caption] and [b.label for b in open_one.button if b.key == "rb_accept_TK1"] == ["Accept"]
+
+
+def test_a_task_accepted_and_then_snoozed_or_escalated_loses_the_accepted_label(fresh_db):
+    snoozed, escalated = make_task("To snooze"), make_task("To escalate")
+    actions.accept_task(snoozed, "TS003")
+    actions.accept_task(escalated, "TS003")
+    assert [c.value for c in screen("ts003").caption].count("Accepted") == 2
+    tasks.update_task(snoozed, "TS003", "snooze", hours=2)
+    at = screen("ts003")
+    assert [c.value for c in at.caption].count("Accepted") == 1 and "Snoozed" in html_of(at)
+    tasks.escalate_task(escalated, "TS003")
+    at = screen("ts003")
+    assert "Accepted" not in [c.value for c in at.caption] and "Escalated" in html_of(at) and accept_ids(at) == []
 
 
 def test_both_writes_clear_the_caches_this_block_reads(fresh_db, monkeypatch):
