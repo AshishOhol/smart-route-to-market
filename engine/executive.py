@@ -740,15 +740,21 @@ def card_adherence(viewer_code: str, ctx: dict, people: dict) -> tuple:
 
 
 # ---------------------------------------------------------------- card 5: month-end forecast
+def month_end_pace(rows: list, done: int, month_days: int) -> tuple:
+    """(invoiced, target, run) from dsr_sales_rows: invoiced so far, the month target in whole rupees, and the month-end run rate
+    (invoiced / completed working days x working days in the month; None before the first completed day). Card 5 and the KPI strips use it."""
+    invoiced = sum(r["invoiced"] for r in rows)
+    target = rupees(sum(r["target_value"] for r in rows))
+    return invoiced, target, (rupees(invoiced / done * month_days) if done else None)
+
+
 def card_forecast(viewer_code: str, ctx: dict, people: dict) -> tuple:
     """Card 5 and its facts."""
     per, c, patch = ctx["period"], ctx["counts"], ctx["patch"]
     recovery = value_of("INTERVENTION_RECOVERY_PCT")
     sales = dsr_sales_rows(viewer_code, per["start"], per["q_end"])
-    invoiced = sum(r["invoiced"] for r in sales)
-    target = rupees(sum(r["target_value"] for r in sales))
     done, month = per["completed"], per["month_days"]
-    run = rupees(invoiced / done * month) if done else None
+    invoiced, target, run = month_end_pace(sales, done, month)
     open_in = per["as_of"] in per["working_dates"] and done > 0
     with_open = sum(r["invoiced"] for r in dsr_sales_rows(viewer_code, per["start"], per["as_of"].isoformat()))
     base_open = rupees(with_open / (done + 1) * month) if open_in else None
