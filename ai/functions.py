@@ -93,3 +93,35 @@ def cluster_performance(viewer_code: str, entity=None, as_of=None) -> dict:
                                        else f"There is no one under {summary['persona_name']} to compare."]
     return {"function": "cluster_performance", "title": f"Team performance: {summary['persona_name']}", "window": window,
             "facts": facts, "rows": [_score_row(r, sales) for r in reports], "unavailable": unavailable}
+
+
+def _team_codes(viewer_code: str, person: str) -> set:
+    """The people below `person` inside the viewer's scope (reports_to chain of sales_by_person's rows), or {person} if nobody."""
+    parent = {r["persona_code"]: r["reports_to"] for r in kpi.sales_by_person(viewer_code, "all")}
+    team = set()
+    for code in parent:
+        up = parent.get(code)
+        while up is not None:
+            if up == person:
+                team.add(code)
+                break
+            up = parent.get(up)
+    return team or {person}
+
+
+def attendance_summary(viewer_code: str, entity=None, as_of=None) -> dict:
+    """This month's absent / leave / late days of the team of `entity`, and today's DSR counts, from kpi.attendance_counts and kpi.today_progress."""
+    from ai import intents
+    _check_as_of(as_of)
+    person = kpi._person(viewer_code, entity)
+    team = _team_codes(viewer_code, person)
+    rows = [{k: r[k] for k in ("persona_code", "persona_name", "role", "absent_days", "leave_days", "late_days")}
+            for r in kpi.attendance_counts(viewer_code, persona_codes=team)]
+    today = kpi.today_progress(viewer_code, person)
+    facts = {"absent_days": sum(r["absent_days"] for r in rows), "leave_days": sum(r["leave_days"] for r in rows),
+             "late_days": sum(r["late_days"] for r in rows), "dsrs_absent_today": int(today["dsrs_absent"]),
+             "dsrs_on_leave_today": int(today["dsrs_on_leave"]), "dsrs_working_today": int(today["dsrs_working"])}
+    name = today["persona_name"]
+    return {"function": "attendance_summary", "title": f"Attendance this month: {name}",
+            "window": role_kpis.to_today(ex.period_for()), "facts": facts, "rows": rows,
+            "unavailable": [intents.future_leave_text()]}

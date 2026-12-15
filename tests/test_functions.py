@@ -162,3 +162,63 @@ def test_cluster_errors():
     with pytest.raises(BadInput):
         functions.cluster_performance("GT001", as_of="2026-12-11")
     assert functions.cluster_performance("GT001", as_of=clock.today()) == functions.cluster_performance("GT001")
+
+
+# ---------------------------------------------------------------- attendance_summary
+AT_FACTS = {"absent_days", "leave_days", "late_days", "dsrs_absent_today", "dsrs_on_leave_today", "dsrs_working_today"}
+AT_ROWS = {"persona_code", "persona_name", "role", "absent_days", "leave_days", "late_days"}
+
+
+@pytest.mark.parametrize("code", ["DS006", "TS004", "AS004", "GT001", "CH002"])
+def test_attendance_figures_equal_kpi(code):
+    result = functions.attendance_summary(code)
+    assert set(result) == KEYS and result["function"] == "attendance_summary" and set(result["facts"]) == AT_FACTS
+    src = kpi.attendance_counts(code)
+    assert codes(result) == {r["persona_code"] for r in src}
+    assert all(set(r) == AT_ROWS for r in result["rows"])
+    for k in ("absent_days", "leave_days", "late_days"):
+        assert result["facts"][k] == sum(r[k] for r in src) == sum(r[k] for r in result["rows"])
+    today = kpi.today_progress(code)
+    assert (result["facts"]["dsrs_absent_today"], result["facts"]["dsrs_on_leave_today"], result["facts"]["dsrs_working_today"]) == \
+        (today["dsrs_absent"], today["dsrs_on_leave"], today["dsrs_working"])
+    assert all(isinstance(v, int) for v in result["facts"].values())
+    assert "day open" in result["window"]
+    assert len(result["unavailable"]) == 1 and "no future leave data" in result["unavailable"][0]
+
+
+def test_attendance_ds006_has_three_absent_days():
+    result = functions.attendance_summary("DS006")
+    assert codes(result) == {"DS006"} and result["facts"]["absent_days"] == 3
+    assert result["facts"]["dsrs_working_today"] == 1
+
+
+def test_attendance_dsr_sees_only_themselves():
+    with pytest.raises(NotAllowed):
+        functions.attendance_summary("DS006", "DS005")
+    with pytest.raises(NotAllowed):
+        functions.attendance_summary("DS006", "TS003")
+
+
+def test_attendance_ch_never_sees_the_other_cluster():
+    mine = {r["persona_code"] for r in fetch("SELECT persona_code FROM APP.V_SCOPE WHERE viewer_code = 'CH002'")}
+    assert codes(functions.attendance_summary("CH002")) <= mine
+    with pytest.raises(NotAllowed):
+        functions.attendance_summary("CH002", "CH001")
+    with pytest.raises(NotAllowed):
+        functions.attendance_summary("CH002", "DS001")
+
+
+def test_attendance_entity_below_the_viewer():
+    result = functions.attendance_summary("GT001", "TS004")
+    assert codes(result) == {r["persona_code"] for r in kpi.attendance_counts("TS004")}
+    assert result["facts"]["absent_days"] == sum(r["absent_days"] for r in kpi.attendance_counts("TS004"))
+
+
+def test_attendance_errors():
+    with pytest.raises(NotFound):
+        functions.attendance_summary("GT001", "XX999")
+    with pytest.raises(NotFound):
+        functions.attendance_summary("XX999")
+    with pytest.raises(BadInput):
+        functions.attendance_summary("GT001", as_of="2026-12-11")
+    assert functions.attendance_summary("GT001", as_of=clock.today()) == functions.attendance_summary("GT001")
