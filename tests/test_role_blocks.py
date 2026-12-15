@@ -9,8 +9,8 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from core import auth, exec_blocks, mock_kpis, role_blocks
-from engine import accounts, tasks
-from engine.errors import BadInput, NotAllowed, NotFound
+from engine import accounts, action_store, actions, tasks
+from engine.errors import BadInput, InvalidState, NotAllowed, NotFound
 
 ROOT = Path(__file__).resolve().parent.parent
 DOC = (ROOT / "docs" / "kpi_signatures.md").read_text(encoding="utf-8")
@@ -243,7 +243,7 @@ def test_only_the_tse_sees_my_tasks(test_db):
     assert role_blocks.TASK_ROLES == ("TSE",)
 
 
-def test_my_tasks_lists_three_open_tasks_with_due_dates_and_nothing_to_click(fresh_db):
+def test_my_tasks_lists_three_open_tasks_with_due_dates_and_an_accept_button_each(fresh_db):
     tasks.create_task("AS003", "TS003", "Fourth", "2026-12-12 17:00:00")
     tasks.create_task("AS003", "TS003", "Second", "2026-12-10 17:00:00")
     done = tasks.create_task("AS003", "TS003", "Already done", "2026-12-09 10:00:00")
@@ -256,9 +256,126 @@ def test_my_tasks_lists_three_open_tasks_with_due_dates_and_nothing_to_click(fre
     titles = re.findall(r'<div class="x-task"><b>(.*?)</b>', body)
     assert titles == ["First", "Second", "Third"] and "Already done" not in body and "Fourth" not in body
     assert "due 9 Dec 17:00 · Open" in body and "overdue" in body                    # due 9 Dec is before 10 Dec 12:00
-    assert not at.button and not at.text_input and role_blocks.NO_TASKS not in [c.value for c in at.caption]
+    assert role_blocks.NO_TASKS not in [c.value for c in at.caption]
+    assert [b.label for b in at.button if b.key.startswith("rb_accept_")] == ["Accept"] * 3      # one Accept per task, nothing else to click
     dsr = screen("ds005")                                                 # the DSR has a task but no "My tasks" block here
     assert "My tasks" not in [s.value for s in dsr.subheader] and "x-task" not in html_of(dsr)
+
+
+# ---- Accept and Comment on the TSE's tasks (engine.actions, on a temporary database) ---------------------------------
+def accept_ids(at) -> list:
+    """The task ids that still have an Accept button."""
+    return [b.key[len("rb_accept_"):] for b in at.button if b.key.startswith("rb_accept_")]
+
+
+def make_task(title="Meet the DSR", due="2026-12-11 17:00:00", to="TS003", by="AS003") -> str:
+    return tasks.create_task(by, to, title, due)["task_id"]
+
+
+def comment_on(at, task_id: str, text: str):
+    at.text_input(key=f"rb_text_{task_id}").set_value(text)
+    return at.button(key=f"rb_save_{task_id}").click().run()
+
+
+def test_accept_marks_the_task_accepted_and_replaces_the_button(fresh_db):
+    task_id = make_task()
+    at = screen("ts003")
+    assert accept_ids(at) == [task_id] and "Accepted" not in [c.value for c in at.caption]
+    at = at.button(key=f"rb_accept_{task_id}").click().run()
+    assert not at.exception and not at.error
+    assert accept_ids(at) == [] and "Accepted" in [c.value for c in at.caption]            # the old status is gone at once
+    assert action_store.accepted_task_ids([task_id]) == {task_id}
+    assert accept_ids(screen("ts003")) == []                                                # and it stays accepted on a new draw
+
+
+def test_accepting_twice_changes_nothing(fresh_db):
+    task_id = make_task()
+    first = actions.accept_task(task_id, "TS003")
+    second = actions.accept_task(task_id, "TS003")
+    assert first == second and len(action_store.events("Task", task_id, "Accepted")) == 1
+    at = screen("ts003")
+    assert accept_ids(at) == [] and [c.value for c in at.caption].count("Accepted") == 1
+    assert len(action_store.events("Task", task_id, "Accepted")) == 1
+
+
+def test_a_comment_appears_under_the_task(fresh_db):
+    task_id = make_task()
+    at = comment_on(screen("ts003"), task_id, "Meeting set for Friday")
+    assert not at.exception and not at.error
+    assert "Meeting set for Friday" in html_of(at) and action_store.latest_comments([task_id])[task_id]["text"] == "Meeting set for Friday"
+    assert accept_ids(at) == [task_id]                                                      # a comment does not accept
+
+
+def test_a_done_task_is_not_listed_and_has_no_accept_button(fresh_db):
+    done = make_task("Finished")
+    tasks.update_task(done, "TS003", "done")
+    open_one = make_task("Still open")
+    at = screen("ts003")
+    assert accept_ids(at) == [open_one] and "Finished" not in html_of(at)
+    script = AppTest.from_string("""
+import streamlit as st
+from core import role_blocks
+role_blocks.draw_task("TS003", {"task_id": "TK1", "title": "Closed", "due_at": "2026-12-09 10:00:00", "status": "Done"}, False)
+""", default_timeout=60).run()
+    assert not script.exception and not [b for b in script.button if b.key == "rb_accept_TK1"]   # Accept is hidden on a Done task
+    assert script.button(key="rb_save_TK1")                                                      # Comment is still there
+
+
+def test_both_writes_clear_the_caches_this_block_reads(fresh_db, monkeypatch):
+    cleared = []
+    monkeypatch.setattr(role_blocks.strip_data, "clear", lambda: cleared.append("strip"))
+    monkeypatch.setattr(role_blocks.exec_blocks.real_data, "clear", lambda: cleared.append("exec"))
+    task_id = make_task()
+    at = screen("ts003").button(key=f"rb_accept_{task_id}").click().run()
+    assert cleared == ["strip", "exec"]
+    comment_on(at, task_id, "On it")
+    assert cleared == ["strip", "exec"] * 2
+    cleared.clear()
+    comment_on(screen("ts003"), task_id, "   ")                          # a refused write clears nothing
+    assert cleared == []
+
+
+@pytest.mark.parametrize("error", [InvalidState, NotAllowed, BadInput, NotFound])
+def test_each_error_of_accept_task_shows_st_error_and_the_page_survives(fresh_db, monkeypatch, error):
+    def refuse(task_id, actor_code):
+        raise error(f"{error.__name__} message")
+    monkeypatch.setattr(actions, "accept_task", refuse)
+    task_id = make_task()
+    at = screen("ts003").button(key=f"rb_accept_{task_id}").click().run()
+    assert not at.exception and [e.value for e in at.error] == [f"{error.__name__} message"]
+    assert accept_ids(at) == [task_id]                                       # nothing changed on screen
+
+
+@pytest.mark.parametrize("error", [InvalidState, NotAllowed, BadInput, NotFound])
+def test_each_error_of_comment_task_shows_st_error_and_the_page_survives(fresh_db, monkeypatch, error):
+    def refuse(task_id, actor_code, body):
+        raise error(f"{error.__name__} message")
+    monkeypatch.setattr(actions, "comment_task", refuse)
+    task_id = make_task()
+    at = comment_on(screen("ts003"), task_id, "Hello")
+    assert not at.exception and [e.value for e in at.error] == [f"{error.__name__} message"]
+
+
+def test_the_real_refusals_show_a_message_too(fresh_db):
+    task_id = make_task()
+    at = comment_on(screen("ts003"), task_id, "   ")                         # an empty comment: BadInput
+    assert not at.exception and len(at.error) == 1 and at.error[0].value
+    stale = screen("ts003")                                                  # accept after the task was closed elsewhere: InvalidState
+    tasks.update_task(task_id, "TS003", "done")
+    stale = stale.button(key=f"rb_accept_{task_id}").click().run()
+    assert not stale.exception and [e.value for e in stale.error] == ["Task is already done"]
+    assert not action_store.accepted_task_ids([task_id])
+    assert not stale.run().error                                             # a message about a task that left the list shows once
+
+
+def test_a_tse_sees_and_changes_only_their_own_tasks(fresh_db):
+    mine, theirs, below = make_task("Mine"), make_task("Theirs", to="TS004", by="AS004"), make_task("Given to a DSR", to="DS005", by="TS003")
+    at = screen("ts003")
+    assert re.findall(r'<div class="x-task"><b>(.*?)</b>', html_of(at)) == ["Mine"] and accept_ids(at) == [mine]
+    assert not [k for k in (f"rb_accept_{theirs}", f"rb_accept_{below}") if any(b.key == k for b in at.button)]
+    with pytest.raises(NotAllowed):                                          # and the engine refuses the rest
+        actions.accept_task(theirs, "TS003")
+    assert not action_store.accepted_task_ids([theirs])
 
 
 def test_no_source_tables_and_no_kpi_that_cannot_be_computed(test_db):

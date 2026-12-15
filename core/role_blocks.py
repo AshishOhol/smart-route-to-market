@@ -1,5 +1,5 @@
 """Role screens for the RSM, ASM, TSE and DSR dashboards (CONTRACT 3.13): a strip of six KPI cards, for ASM and RSM the
-lowest and highest DSR, for the TSE a short "My tasks" list (the DSR page has its own "My open tasks" list).
+lowest and highest DSR, for the TSE a short "My tasks" list with Accept and Comment (the DSR page has its own "My open tasks" list).
 
 Drawing only. The numbers, captions and statuses come from engine.role_kpis (or core/mock_kpis.py while
 USE_STAND_IN_KPI is True). A status is never worked out here: green, amber or red colours the value and the caption;
@@ -11,8 +11,8 @@ from html import escape
 import streamlit as st
 
 from core import exec_blocks, mock_kpis
-from engine import clock, tasks
-from engine.errors import ContractError
+from engine import action_store, actions, clock, tasks
+from engine.errors import BadInput, ContractError, InvalidState, NotAllowed, NotFound
 
 USE_STAND_IN_KPI = True        # THE SWITCH: True draws core/mock_kpis.py, False calls engine.role_kpis once it exists
 
@@ -22,6 +22,7 @@ TASK_ROLES = ("TSE",)                                             # the DSR dash
 SHOW_TASKS = 3
 CACHE_SECONDS = 300
 NO_TASKS = "No open tasks."
+TASK_ERRORS = (InvalidState, NotAllowed, BadInput, NotFound)      # what accept_task and comment_task raise (CONTRACT 3.12)
 STAND_IN_NOTE = "Stand-in figures, not computed from live data."
 DOT = {"green": "g", "amber": "a", "red": "r"}                      # the dot classes of ui.DASHBOARD_CSS
 SINGULAR = {"visits": "visit", "days": "day", "outlets": "outlet", "people": "person", "points": "point"}
@@ -134,22 +135,82 @@ def open_tasks(viewer: str) -> list:
     return [t for t in tasks.list_tasks(viewer, "assigned_to_me") if t["status"] != "Done"][:SHOW_TASKS]
 
 
-def task_html(task: dict) -> str:
-    """Title, due date and status; an overdue task says so."""
+def task_html(task: dict, said: dict = None) -> str:
+    """Title, due date and status; an overdue task says so; the latest comment, when there is one."""
     late = ' · <span class="x-late">overdue</span>' if task.get("is_overdue") else ""
     due = f"{exec_blocks.day(task['due_at'])} {task['due_at'][11:16]}"
+    note = f'<div class="x-note">{escape(said["author_name"])}: {escape(said["text"])}</div>' if said else ""
     return (f'<div class="x-task"><b>{escape(task["title"])}</b>'
-            f'<div class="x-meta">due {escape(due)} · {escape(task["status"])}{late}</div></div>')
+            f'<div class="x-meta">due {escape(due)} · {escape(task["status"])}{late}</div>{note}</div>')
+
+
+# ---------------------------------------------------------------- accept and comment (engine.actions, CONTRACT 3.12)
+def error_key(task_id: str) -> str:
+    """Session key of the message a refused write leaves under its task."""
+    return f"rb_error_{task_id}"
+
+
+def write_task(task_id: str, call) -> None:
+    """Button callback: run one write; a refusal becomes a message under the task. Streamlit reruns after a callback, and a
+    successful write first clears the caches this block reads, so the screen never shows the old status."""
+    st.session_state.pop(error_key(task_id), None)
+    try:
+        call()
+    except TASK_ERRORS as error:
+        st.session_state[error_key(task_id)] = str(error) or type(error).__name__
+        return
+    strip_data.clear()
+    exec_blocks.real_data.clear()
+
+
+def do_accept(viewer: str, task_id: str) -> None:
+    """Accept button: the assignee accepts the task."""
+    write_task(task_id, lambda: actions.accept_task(task_id, viewer))
+
+
+def do_comment(viewer: str, task_id: str) -> None:
+    """Save button of the comment box: the typed text is added to the task."""
+    write_task(task_id, lambda: actions.comment_task(task_id, viewer, st.session_state.get(f"rb_text_{task_id}", "")))
+
+
+def draw_task(viewer: str, task: dict, accepted: bool, said: dict = None) -> None:
+    """One task: its text, then Accept (or 'Accepted', nothing when done) and Comment."""
+    task_id = task["task_id"]
+    with st.container(border=True, key=f"rb_task_{task_id}"):
+        st.html(exec_blocks.CSS + '<div class="x">' + task_html(task, said) + "</div>")
+        first, second, _ = st.columns([1, 1, 6], vertical_alignment="center")
+        with first:
+            if accepted:
+                st.caption("Accepted")
+            elif task["status"] != "Done":
+                st.button("Accept", key=f"rb_accept_{task_id}", on_click=do_accept, args=(viewer, task_id))
+        with second:
+            with st.popover("Comment"):
+                with st.form(f"rb_form_{task_id}", clear_on_submit=True, border=False):
+                    st.text_input("Comment", key=f"rb_text_{task_id}", placeholder="Add a comment", label_visibility="collapsed")
+                    st.form_submit_button("Save", key=f"rb_save_{task_id}", on_click=do_comment, args=(viewer, task_id))
+        if st.session_state.get(error_key(task_id)):
+            st.error(st.session_state[error_key(task_id)])
 
 
 def draw_tasks(viewer: str) -> None:
-    """Read-only list; read on every draw (not cached), so a task made a moment ago shows."""
+    """The tasks, read on every draw (not cached), so a task made a moment ago shows."""
     st.subheader("My tasks")
     rows = open_tasks(viewer)
-    if not rows:
+    ids = [t["task_id"] for t in rows]
+    if rows:
+        accepted, said = action_store.accepted_task_ids(ids), action_store.latest_comments(ids)
+        for task in rows:
+            draw_task(viewer, task, task["task_id"] in accepted, said.get(task["task_id"]))
+    else:
         st.caption(NO_TASKS)
-        return
-    st.html(exec_blocks.CSS + '<div class="x">' + "".join(task_html(t) for t in rows) + "</div>")
+    draw_lost_errors(ids)
+
+
+def draw_lost_errors(listed: list) -> None:
+    """A refusal about a task that is no longer in the list (closed elsewhere): show it once, here, so it is never lost."""
+    for key in [k for k in st.session_state if k.startswith("rb_error_") and k[len("rb_error_"):] not in listed]:
+        st.error(st.session_state.pop(key))
 
 
 # ---------------------------------------------------------------- the page part
