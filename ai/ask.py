@@ -3,10 +3,10 @@ import json
 import logging
 import re
 
-from ai import fit, guard, intents, intents_more, llm, rag, suggest
+from ai import fit, functions, guard, intents, intents_more, llm, rag, suggest, why_parts
 from core import db
 from engine import clock
-from engine._util import fetch_one, insert_once, next_id
+from engine._util import config_value, fetch_one, insert_once, next_id
 from engine.errors import AIError, BadInput, NotFound
 
 VIEWS = ["V_DSR_DAY", "V_TSE_DAY", "V_TEAM_CHECKLIST", "V_SALES_MTD", "V_VISIT_QUALITY", "V_KPI_SUMMARY",
@@ -14,6 +14,7 @@ VIEWS = ["V_DSR_DAY", "V_TSE_DAY", "V_TEAM_CHECKLIST", "V_SALES_MTD", "V_VISIT_Q
          "V_KPI_ATTENDANCE", "V_KPI_ATTENDANCE_MTD", "V_KPI_ESCALATION_COUNTS", "V_SCOPE"]      # V_KPI_OUTLETS (outlet and closed counts) is read by the outlet_counts intent only
 ROW_LIMIT = 200
 log = logging.getLogger("ai.ask")
+MODEL_BANNER = "Not certified: written by the AI model"      # CONTRACT 3.14 E: present only on the model-written SQL stage
 CODE_RE = re.compile(r"^[A-Z]{2}\d{3}$")
 NO_ANSWER = "I could not find an answer to that in the rule book, the standard team questions or your team's data."
 NO_OUTLET_COUNT = (" The data I can read has no count of outlets in the territory, only outlets planned and outlets billed.")
@@ -476,7 +477,7 @@ def _data_answer(viewer: str, question: str) -> dict:
     verdict = fit.check_result(question, clean, rows)
     if verdict.ok:
         return {"answer": answer_from_rows(rows), "table": rows, "sql": shown_sql(scoped, viewer), "source": "sql",
-                "tier": "model", "fit": _fit_verdict(verdict, False)}
+                "tier": "model", "banner": MODEL_BANNER, "fit": _fit_verdict(verdict, False)}
     _log(viewer, question, {"sql": shown_sql(scoped, viewer)}, "Error", "FitCheck: " + " ".join(verdict.problems))
     problem = f"it does not fit the question ({' '.join(verdict.problems)}) The rejected query was: {clean}"
     clean, scoped, rows = _model_rows(viewer, question, problem, attempts=1)
@@ -486,7 +487,7 @@ def _data_answer(viewer: str, question: str) -> dict:
         log.warning("ai_ask %s: the repaired query still fails the fit check: %s", viewer, verdict.problems)
         return _not_reliable(viewer, question, verdict)
     return {"answer": answer_from_rows(rows), "table": rows, "sql": shown_sql(scoped, viewer), "source": "sql",
-            "tier": "model", "fit": _fit_verdict(verdict, True)}
+            "tier": "model", "banner": MODEL_BANNER, "fit": _fit_verdict(verdict, True)}
 
 
 def _rule_answer(question: str) -> dict:
@@ -564,8 +565,10 @@ def _cached(viewer: str, question: str):
                     "ORDER BY asked_at DESC, chat_id DESC LIMIT 1", [viewer, question.lower(), clock.today()])
     if row is None:
         return None
-    if str(row["source"]).startswith("intent:"):
-        return None                                     # intents are cheap and must show today's numbers: run again
+    if str(row["source"]).startswith(("intent:", "function:")):
+        return None                                     # intents and functions are cheap and must show today's numbers: run again
+    if row["source"] == "sql" and (functions.is_why(question) or not sql_fallback_on()):
+        return None                                     # CONTRACT 3.14 E: no stored model answer for a why-question, or when the setting is 'off'
     if str(row["source"]).startswith("rag:"):
         return {"answer": row["answer"], "table": [], "sql": None, "source": row["source"]}
     if row["answer"].startswith((intents.NO_PERSON, intents.NO_AREA)):
@@ -587,7 +590,7 @@ def _cached(viewer: str, question: str):
         log.warning("Cached query not reused: the fit check flags it: %s", verdict.problems)
         return None
     return {"answer": answer_from_rows(rows), "table": rows, "sql": shown_sql(scoped, viewer), "source": "sql",
-            "tier": "model", "fit": _fit_verdict(verdict, False)}
+            "tier": "model", "banner": MODEL_BANNER, "fit": _fit_verdict(verdict, False)}
 
 
 # ---------------------------------------------------------------- provenance: sources and highlights (CONTRACT 3.10 A16)
@@ -727,6 +730,15 @@ def _guide_source(result: dict) -> dict:
             "guide_file": path, "checked": True, "reconciled": "none", "columns": [], "row_key": None, "rows": []}
 
 
+def _function_source(result: dict) -> dict:
+    """The source of a fixed-function answer: the function's own rows, not recomputed here (tier rule)."""
+    name, rows = result["source"].split(":", 1)[1], result.get("table") or []
+    return {"id": "S1", "tier": "rule", "path": "function", "view": None, "base_tables": [],
+            "logic": f"Fixed function '{name}': a standard team question answered from the team's KPI figures; same numbers as the dashboard.",
+            "sql": None, "guide_file": None, "checked": True, "reconciled": "none", "columns": list(rows[0].keys()) if rows else [],
+            "row_key": _row_key(rows), "rows": rows[:SOURCE_ROWS]}
+
+
 def with_provenance(viewer: str, question: str, result: dict) -> dict:
     """Add `sources` and `highlights` to an ai_ask result (empty lists when the answer states no figure). Never raises."""
     result.setdefault("sources", [])
@@ -738,6 +750,8 @@ def with_provenance(viewer: str, question: str, result: dict) -> dict:
             result["sources"], result["highlights"] = [source], marks
         elif src == "sql":
             result["sources"] = [_sql_source(result)]
+        elif src.startswith("function:"):
+            result["sources"] = [_function_source(result)]
         elif src.startswith("rag:"):
             result["sources"] = [_guide_source(result)]
     except Exception as err:            # provenance is extra information: log it, never lose the answer
@@ -921,6 +935,9 @@ def _known(viewer: str, question: str):
         if "missing" in area:
             return _no_person(viewer, question) if area["missing"] == "person" else _no_area(viewer, question)
         return area
+    name = functions.match(question, viewer)           # CONTRACT 3.14 F: the fixed functions come before the intent table
+    if name is not None:
+        return why_parts.answer(viewer, question, name)
     intent = intents.match(question)
     if intent is None:
         return None
@@ -944,11 +961,27 @@ def _names_guard(question: str, result: dict, role=None):
     return None
 
 
+def sql_fallback_on() -> bool:
+    """False only when ASSISTANT_SQL_FALLBACK is 'off' (CONTRACT 3.14 E). Any other value counts as 'on' and is logged."""
+    setting = str(config_value("ASSISTANT_SQL_FALLBACK", "on")).strip().lower()
+    if setting not in ("on", "off"):
+        log.warning("ASSISTANT_SQL_FALLBACK is '%s': treated as 'on'", setting)
+    return setting != "off"
+
+
+def sql_stage_on(question: str) -> bool:
+    """False when the setting is 'off' or the question is a why-question: the model-written SQL stage is skipped (CONTRACT 3.14 E)."""
+    return sql_fallback_on() and not functions.is_why(question)
+
+
 def _route_answer(viewer: str, question: str) -> dict:
     """rule -> rule book; data -> SQL; vague -> SQL, then rule book; nothing found -> the no-answer text with suggestions."""
     if OUTLET_COUNT.search(question):
         return _no_answer(viewer, question)
     route = _route(question)
+    if route != "rule" and not sql_stage_on(question):          # the model-written SQL stage is skipped: rule book or no answer
+        result = _rule_answer(question)
+        return result if _rule_shown(question, result) else _no_answer(viewer, question)
     if route == "rule":
         result = _rule_answer(question)
         return result if _rule_shown(question, result) else _no_answer(viewer, question)
