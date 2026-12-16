@@ -14,7 +14,8 @@ from core import auth, db
 from engine import actions as ac
 from engine import escalation, jobs
 from engine import executive as ex
-from engine import tasks
+from engine import action_store as store
+from engine import clock, tasks
 from engine.errors import BadInput
 from loader import apply_sql, reset_actions
 
@@ -250,3 +251,76 @@ def test_the_reset_names_only_the_two_action_tables_and_takes_no_table_argument(
     assert reset_actions.ACTION_TABLES == ("APP.ACTION_EVENT", "APP.ACTION_ITEM")
     with pytest.raises(TypeError):
         reset_actions.reset("APP.TASKS")
+
+
+# ---------------------------------------------------------------- reset of multi-assigned actions
+def two_assignable(viewer="CH002"):
+    """Two different Top-5 actions the viewer may assign."""
+    ac.clear_candidate_cache()
+    return [r["action_id"] for r in ac.top_actions(viewer) if r["assignable"]][:2]
+
+
+def dsrs_below(viewer, action_id, n):
+    return [p["code"] for p in ac.assignable_people(viewer, action_id) if p["role"] == "DSR"][:n]
+
+
+def pointing(ids, esc_ids):
+    """Rows of every table that point at these tasks (and their escalations), plus their Task events."""
+    marks = "(" + ", ".join("?" for _ in ids) + ")"
+    emarks = "(" + ", ".join("?" for _ in esc_ids) + ")"
+    return {
+        "APP.TASKS": rows(f"SELECT COUNT(*) AS n FROM APP.TASKS WHERE task_id IN {marks}", ids)[0]["n"],
+        "APP.NOTIFICATIONS": rows(f"SELECT COUNT(*) AS n FROM APP.NOTIFICATIONS WHERE (ref_type = 'Task' AND ref_id IN {marks}) "
+                                  f"OR (ref_type = 'Escalation' AND ref_id IN {emarks})", ids + esc_ids)[0]["n"],
+        "APP.DAILY_CHECKLIST": rows(f"SELECT COUNT(*) AS n FROM APP.DAILY_CHECKLIST WHERE item_type = 'Task' AND ref_id IN {marks}", ids)[0]["n"],
+        "APP.ESCALATION_LOG": rows(f"SELECT COUNT(*) AS n FROM APP.ESCALATION_LOG WHERE escalation_id IN {emarks}", esc_ids)[0]["n"],
+        "APP.EMAIL_LOG": rows(f"SELECT COUNT(*) AS n FROM APP.EMAIL_LOG WHERE trigger_type = 'Escalation' AND trigger_ref IN {emarks}", esc_ids)[0]["n"],
+        "task events": rows(f"SELECT COUNT(*) AS n FROM APP.ACTION_EVENT WHERE ref_type = 'Task' AND ref_id IN {marks}", ids)[0]["n"],
+    }
+
+
+def test_reset_removes_every_task_of_a_multi_assigned_action(fresh_db):
+    clock.set_now("2026-12-10 12:00:00")
+    seed = tasks.create_task("TS003", "DS005", "Seed task, not from an action", "2026-12-11 17:00:00")["task_id"]
+    seed_esc = add_dependents(seed, "DS005")
+    a_id, b_id = two_assignable()
+    a_dsrs = dsrs_below("CH002", a_id, 3)
+    first = ac.assign_action_multi("CH002", a_id, assignees=a_dsrs)["tasks"]
+    other = ac.assign_action_multi("CH002", b_id, assignees=dsrs_below("CH002", b_id, 1))["tasks"]
+    a_ids, b_ids = [t["task_id"] for t in first], [t["task_id"] for t in other]
+    assert len(a_ids) == 3 and not set(a_ids) & set(b_ids) and seed not in a_ids + b_ids
+    linked = [r["related_ref"] for r in rows("SELECT related_ref FROM APP.ACTION_EVENT WHERE ref_type = 'Action' AND event_type = 'Assigned'")]
+    assert seed not in linked and sorted(linked) == sorted(a_ids + b_ids)                  # the seed task is linked to no action
+    esc = add_dependents(a_ids[1], a_dsrs[1])                                              # an escalation on the 2nd task
+    store.accept_task(a_ids[1], a_dsrs[1])
+    store.accept_task(a_ids[2], a_dsrs[2])
+    store.comment_task(a_ids[1], a_dsrs[1], "On it")
+    store.comment_task(a_ids[2], a_dsrs[2], "Will start Monday")
+    every = a_ids + b_ids
+    before = pointing(every, esc)
+    assert before["APP.TASKS"] == len(every) and before["task events"] >= 3 and all(n >= 1 for n in before.values())
+    seed_before = points_at(seed, seed_esc)
+    others = {t: fingerprint(f"APP.{t}") for t in ("PLAN_APPROVAL_LOG", "MESSAGES", "ESCALATION_RULE", "AI_SUMMARY", "CHAT_LOG")}
+    res = reset_actions.reset()
+    assert set(pointing(every, esc).values()) == {0}
+    assert res["tasks_removed"] == before["APP.TASKS"] and set(res["left_behind"].values()) == {0}
+    assert {t: res["removed"][t] for t in ("APP.NOTIFICATIONS", "APP.DAILY_CHECKLIST", "APP.ESCALATION_LOG", "APP.EMAIL_LOG")} == \
+           {t: before[t] for t in ("APP.NOTIFICATIONS", "APP.DAILY_CHECKLIST", "APP.ESCALATION_LOG", "APP.EMAIL_LOG")}
+    assert res["after"] == {"APP.ACTION_EVENT": 0, "APP.ACTION_ITEM": 0}
+    assert points_at(seed, seed_esc) == seed_before and set(seed_before.values()) != {0}   # the seed task is handled as before
+    assert {t: fingerprint(f"APP.{t}") for t in others} == others
+
+
+def test_reset_of_a_single_task_action_is_unchanged(fresh_db):
+    clock.set_now("2026-12-10 12:00:00")
+    a_id = two_assignable()[0]
+    dsr = dsrs_below("CH002", a_id, 1)
+    task = ac.assign_action_multi("CH002", a_id, assignees=dsr)["tasks"][0]["task_id"]
+    esc = add_dependents(task, dsr[0])
+    store.comment_task(task, dsr[0], "Noted")
+    before = pointing([task], esc)
+    assert all(n >= 1 for n in before.values())
+    assert reset_actions.action_task_ids() == [task]
+    res = reset_actions.reset()
+    assert set(pointing([task], esc).values()) == {0}
+    assert res["tasks_removed"] == 1 and res["removed"]["APP.ACTION_ITEM"] == 1 and set(res["left_behind"].values()) == {0}

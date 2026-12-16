@@ -1,6 +1,7 @@
 """Reset the saved actions only (A18): python -m loader.reset_actions
 
-For the tasks that were created from an action (task_id listed in APP.ACTION_ITEM) it removes, in this order:
+For the tasks that were created from an action (ACTION_ITEM.task_id, and every task named by an Assigned event of a saved
+action, so all tasks of a multi-assigned action) it removes, in this order:
 1. the rows that point at those task ids: APP.NOTIFICATIONS (ref_type 'Task'), APP.DAILY_CHECKLIST (item_type 'Task') and
    APP.ESCALATION_LOG (subject_type 'Task'), plus what hangs off those escalations by their own keys: later steps
    (subject_type 'Escalation', subject_id = an escalation id of the chain), their notifications (ref_type 'Escalation') and
@@ -32,8 +33,14 @@ def _column(sql: str, params=None) -> list:
 
 
 def action_task_ids() -> list:
-    """The task ids saved in ACTION_ITEM (tasks created from an action; seed tasks are never in this list)."""
-    return sorted(set(_column("SELECT task_id FROM APP.ACTION_ITEM WHERE task_id IS NOT NULL")))
+    """Task ids made from actions: ACTION_ITEM.task_id plus every task named by an Assigned event of a saved action.
+
+    The guard: an Assigned event counts only when its ref_id is an action present in ACTION_ITEM. Seed tasks are never listed.
+    """
+    first = _column("SELECT task_id FROM APP.ACTION_ITEM WHERE task_id IS NOT NULL")
+    extra = _column("SELECT e.related_ref FROM APP.ACTION_EVENT e JOIN APP.ACTION_ITEM i ON i.action_id = e.ref_id "
+                    "WHERE e.ref_type = 'Action' AND e.event_type = 'Assigned' AND e.related_ref IS NOT NULL")
+    return sorted(set(first) | set(extra))
 
 
 def escalation_chain(task_ids: list) -> list:
