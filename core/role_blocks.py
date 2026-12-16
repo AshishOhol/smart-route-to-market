@@ -153,7 +153,8 @@ def error_key(task_id: str) -> str:
 
 def write_task(task_id: str, call) -> None:
     """Button callback: run one write; a refusal becomes a message under the task. Streamlit reruns after a callback, and a
-    successful write first clears the caches this block reads, so the screen never shows the old status."""
+    successful write first clears the strip cache, so the screen never shows the old status. No cache of exec_blocks is
+    cleared: a task Accept or Comment changes none of them, and the "Tasks you assigned" list is read on every draw."""
     st.session_state.pop(error_key(task_id), None)
     try:
         call()
@@ -161,7 +162,6 @@ def write_task(task_id: str, call) -> None:
         st.session_state[error_key(task_id)] = str(error) or type(error).__name__
         return
     strip_data.clear()
-    exec_blocks.real_data.clear()
 
 
 def do_accept(viewer: str, task_id: str) -> None:

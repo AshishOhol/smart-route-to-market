@@ -132,7 +132,7 @@ def test_a_refresh_tick_before_the_answer_leaves_the_chip_pending_and_the_next_r
     at = panel("GT001", "GT")
     target = chips(at)[0]
     target.click().run()
-    assert at.exception and "asst_chat_GT001" not in at.session_state
+    assert at.exception and turns(at) == []                                # no turn added (render_chat made the empty list)
     assert at.session_state["asst_chip_run_GT001"] == target.label       # still waiting
     mode[0] = "ok"
     at.run()                                                  # the tick's own run finishes the job

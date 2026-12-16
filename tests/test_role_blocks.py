@@ -546,12 +546,13 @@ def test_a_task_accepted_and_then_snoozed_or_escalated_loses_the_accepted_label(
 def test_both_writes_clear_the_caches_this_block_reads(fresh_db, monkeypatch):
     cleared = []
     monkeypatch.setattr(role_blocks.strip_data, "clear", lambda: cleared.append("strip"))
-    monkeypatch.setattr(role_blocks.exec_blocks.real_data, "clear", lambda: cleared.append("exec"))
+    for name in ("real_figures_cards", "real_actions", "real_people"):      # a task write makes none of these stale
+        monkeypatch.setattr(getattr(exec_blocks, name), "clear", lambda name=name: cleared.append(name))
     task_id = make_task()
     at = screen("ts003").button(key=f"rb_accept_{task_id}").click().run()
-    assert cleared == ["strip", "exec"]
-    comment_on(at, task_id, "On it")
-    assert cleared == ["strip", "exec"] * 2
+    assert not at.exception and cleared == ["strip"]
+    at = comment_on(at, task_id, "On it")
+    assert not at.exception and cleared == ["strip"] * 2
     cleared.clear()
     comment_on(screen("ts003"), task_id, "   ")                          # a refused write clears nothing
     assert cleared == []
