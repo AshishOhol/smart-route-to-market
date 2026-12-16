@@ -1,0 +1,47 @@
+{
+ "action_id": "AC032636",
+ "total": 3,
+ "done": 0,
+ "summary": "0 of 3 done",
+ "counts": {
+  "Open": 1,
+  "Accepted": 1,
+  "Snoozed": 1,
+  "Escalated": 0,
+  "Done": 0
+ },
+ "assignees": [
+  {
+   "task_id": "TK000001",
+   "persona_code": "DS005",
+   "persona_name": "Mahesh Rao",
+   "status": "Accepted",
+   "accepted": true,
+   "due_at": "2026-12-14 17:00:00",
+   "last_comment": {
+    "text": "On it",
+    "author": "DS005",
+    "author_name": "Mahesh Rao",
+    "at": "2026-12-10 12:00:00"
+   }
+  },
+  {
+   "task_id": "TK000002",
+   "persona_code": "DS006",
+   "persona_name": "Ganesh Nayak",
+   "status": "Snoozed",
+   "accepted": false,
+   "due_at": "2026-12-14 17:00:00",
+   "last_comment": null
+  },
+  {
+   "task_id": "TK000003",
+   "persona_code": "DS007",
+   "persona_name": "Venkat Swamy",
+   "status": "Open",
+   "accepted": false,
+   "due_at": "2026-12-14 17:00:00",
+   "last_comment": null
+  }
+ ]
+}
