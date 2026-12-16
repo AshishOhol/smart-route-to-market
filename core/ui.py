@@ -1,4 +1,5 @@
 """Shared screen pieces: header, notification bell, nudge dialog, dashboard cards."""
+import importlib
 import re
 from html import escape
 
@@ -770,7 +771,7 @@ background:linear-gradient(135deg,#0F2A6B,#0089CC);box-shadow:0 6px 18px rgba(15
 font:600 15px Inter,sans-serif}
 [data-testid="stPopoverBody"]:has(.st-key-asst_body){min-width:min(520px,calc(100vw - 2rem)) !important;max-width:calc(100vw - 2rem) !important}
 .st-key-asst_body{max-height:calc(100vh - 190px) !important}
-.st-key-asst_history{height:clamp(200px,calc(100vh - 500px),360px) !important}
+.st-key-asst_history{height:clamp(200px,calc(100vh - 536px),320px) !important}
 .st-key-asst_chips{gap:.3rem}
 .st-key-asst_chips button{min-height:30px;padding:3px 12px;border-radius:999px;background:#E8F1FA;border:1px solid #C9DAF0;color:#0F2A6B;
 justify-content:flex-start;text-align:left}
@@ -781,6 +782,8 @@ ASSISTANT_PENDING = "Assistant is being connected"
 PANEL_WIDTH, PANEL_HEIGHT = 460, 600           # inside the popover padding and the header (was 342 x 451). SHELL_CSS widens the popover,
                                                # caps the height by the window (max-height) and sets the chat height (.st-key-asst_history)
 CHIP_LIMIT = 5                                 # suggested questions shown (ai.intents.suggestions(role, CHIP_LIMIT))
+WHY_CHIPS = ("Why are sales low this month?",  # then, for every role, two why-questions that get the six-part answer
+             "Why is attendance low this month?")          # (tests/test_assistant_parts.py asks each one for each role)
 
 
 def _initials(name: str) -> str:
@@ -824,9 +827,10 @@ def tab_bar(pages: list, current) -> None:
 
 
 def chip_questions(role) -> list:
-    """The role's suggested questions from ai.intents; none when ai.intents has no list for the role (it would give GT's)."""
+    """The role's suggested questions from ai.intents and the two why-questions; none when ai.intents has no list for the
+    role (it would give GT's)."""
     from ai import intents
-    return intents.suggestions(role, CHIP_LIMIT) if role in intents.SUGGESTIONS else []
+    return intents.suggestions(role, CHIP_LIMIT) + list(WHY_CHIPS) if role in intents.SUGGESTIONS else []
 
 
 def ask_chip(viewer: str, question: str) -> None:
@@ -861,6 +865,20 @@ def suggestion_chips(user: dict, reply_to) -> None:
                               args=(user["persona_code"], questions[number]))
 
 
+def install_parts_drawing(panel) -> None:
+    """Put core.assistant_parts.draw around panel.draw_reply, once: the six-part answer and the "Not certified" strip are
+    drawn by Lane B without changing ai/assistant_panel.py, whose chat still calls draw_reply for every turn."""
+    original = getattr(panel, "draw_reply", None)
+    if original is None or getattr(original, "draws_parts", False):
+        return
+    from core import assistant_parts                      # imported here: assistant_parts imports this module
+
+    def draw_reply(res: dict) -> None:
+        assistant_parts.draw(res, original)
+    draw_reply.draws_parts = True
+    panel.draw_reply = draw_reply
+
+
 def _assistant_body(user: dict) -> None:
     """The assistant (ai/assistant_panel.py): the role's suggested questions, then the chat; a grey line until that file exists."""
     try:
@@ -870,6 +888,7 @@ def _assistant_body(user: dict) -> None:
             raise                                   # a missing library inside the panel is a real error, not "not connected yet"
         st.caption(ASSISTANT_PENDING)
         return
+    install_parts_drawing(importlib.import_module("ai.assistant_panel"))
     suggestion_chips(user, reply_to)
     render_assistant_body(user, key_prefix="asst", chat_only=True)
 

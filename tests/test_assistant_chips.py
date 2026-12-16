@@ -57,8 +57,9 @@ def reply(text="stub answer") -> dict:
 def test_the_chips_show_for_each_role_with_the_right_count(panel, persona, role, count):
     at = panel(persona, role)
     assert not at.exception and not at.error
-    assert len(chips(at)) == count == len(SUGGESTIONS[role][:5])
-    assert [b.label for b in chips(at)] == suggestions(role, 5)
+    assert count == len(SUGGESTIONS[role][:5]) and len(chips(at)) == count + 2        # the role's, then the two why-questions
+    assert [b.label for b in chips(at)] == suggestions(role, 5) + ["Why are sales low this month?",
+                                                                   "Why is attendance low this month?"]
     assert at.caption[0].value == "Try one of these:"       # above the chat, whose own grey line comes after
     assert len(at.chat_input) == 1 and not at.chat_message
 
@@ -88,7 +89,7 @@ def test_a_chip_click_adds_one_turn_in_the_chat_shape(panel):
     assert saved[0]["res"].get("answer") and "error" not in saved[0]["res"]
     assert [m.name for m in at.chat_message] == ["user", "assistant"]
     assert "asst_chip_run_GT001" not in at.session_state     # nothing left waiting
-    assert len(chips(at)) == 5                                # the chips stay
+    assert len(chips(at)) == 7                                # the chips stay
 
 
 def test_chips_and_typed_questions_share_one_chat_with_the_newest_at_the_bottom(panel):
@@ -158,7 +159,8 @@ def test_the_css_widens_the_popover_overrides_the_chat_height_and_keeps_it_insid
 
 
 def test_the_panel_has_room_for_every_chip_and_the_chat():
-    rows = -(-ui.CHIP_LIMIT // 2)                              # two chips to a row
-    rough_chips, rough_input, chat = 24 + rows * 36, 80, 360   # grey line + rows, the input box, the chat height at full size
+    rows = -(-(ui.CHIP_LIMIT + len(ui.WHY_CHIPS)) // 2)        # two chips to a row
+    chat = int(re.search(r"\.st-key-asst_history\{height:clamp\([^}]*?,(\d+)px\)", ui.SHELL_CSS).group(1))     # at full size
+    rough_chips, rough_input = 24 + rows * 36, 80              # grey line + rows, the input box
     assert ui.CHIP_LIMIT == 5 and max(len(v[:ui.CHIP_LIMIT]) for v in SUGGESTIONS.values()) == ui.CHIP_LIMIT
     assert ui.PANEL_HEIGHT >= rough_chips + rough_input + chat
