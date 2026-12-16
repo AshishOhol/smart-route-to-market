@@ -4,7 +4,7 @@ import re
 import pytest
 
 from ai import ask, functions, guard, intents, llm, why_parts
-from engine import clock, kpi
+from engine import actions, clock, kpi
 from engine._util import fetch
 from engine.errors import AIError
 
@@ -113,6 +113,7 @@ def test_every_number_in_every_part_is_a_displayed_form_of_a_fact():
     assert f"{sales['facts']['achievement_pct'] * 100:.1f}%" in text and f"Rs {sales['facts']['invoiced_value']:,}" in text
     assert f"{q['invalid_pct'] * 100:.1f}%" in " ".join(texts(r))                 # the displayed percentage of the real invalid share
     assert round(q["invalid_pct"] * 100, 1) in why_parts.forms({"x": q["invalid_pct"]})
+    assert [e["value"] for e in r["parts"]["evidence"] if e["figure"] == "invalid_pct"] == [q["invalid_pct"]]   # unrounded: the same value the text prints
 
 
 def test_the_guard_accepts_displayed_forms_and_rejects_others():
@@ -176,7 +177,11 @@ def test_attendance_is_the_cannot_establish_case():
     why = r["parts"]["why"]
     assert len(why) == 1 and why[0]["link"] == "checked" and why[0]["tag"] == "observed"
     assert why[0]["text"].startswith("The data shows what happened but not why")
-    assert r["parts"]["business_impact"] is None and r["parts"]["recommended_action"]
+    assert r["parts"]["business_impact"] is None
+    top = [a for a in actions.top_actions("GT001") if a["kpi"] == "not_working_share"]          # an attendance action, else none
+    assert r["parts"]["recommended_action"] == (top[0]["title"] if top else None)
+    assert r["parts"]["owner"] == (f"{top[0]['owner_name']} ({top[0]['owner_code']})" if top else None)
+    assert "Recover the CL001 month-end gap" not in r["answer"]
 
 
 def test_sales_with_no_explaining_figure_is_the_cannot_establish_case(monkeypatch):

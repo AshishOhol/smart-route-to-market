@@ -87,7 +87,7 @@ def action_parts(viewer: str):
     if not res["rows"]:
         return None, None, []
     top = res["rows"][0]
-    return top["title"], f"{top['owner_name']} ({top['owner_code']})", [ev("rank_1_action", top["action_id"], "function:recommended_actions", res["window"])]
+    return top["title"], f"{top['owner_name']} ({top['owner_code']})", [ev("rank_1_action", top["title"], "function:recommended_actions", res["window"])]
 
 
 def finish(name: str, res: dict, viewer: str, parts: dict, allowed: list) -> dict:
@@ -182,7 +182,7 @@ def kpi_links(sig: dict, window: str, plausible: bool, who=None) -> tuple:
     if sig["high_invalid"]:
         why.append({"link": "issue", "tag": "observed", "text": lead + f"{quality['invalid']} of {quality['visits']} visits were invalid "
                     f"({ex.pct(quality['invalid_pct'])}), above the alert level of {ex.pct(sig['alert'])}."})
-        evid.append(ev("invalid_pct", round(quality["invalid_pct"], 4), "kpi.kpi_quality", window))
+        evid.append(ev("invalid_pct", quality["invalid_pct"], "kpi.kpi_quality", window))
     return why, evid
 
 
@@ -243,7 +243,7 @@ def attendance_why(viewer: str, res: dict) -> dict:
     why = [cannot("absences and leave are recorded without a reason. I checked who was absent, who started late and who took leave "
                   "for these people and none of it explains it." + who)]
     evid = [ev(k, f[k], "function:attendance_summary", window) for k in f]
-    action, owner, extra = action_parts(viewer) if leader else (None, None, [])
+    action, owner, extra = action_by_kpi(viewer, "not_working_share") if leader else (None, None, [])     # an attendance action, else none
     parts = {"what_happened": what, "why": why, "business_impact": None, "recommended_action": action, "owner": owner,
              "evidence": evid + extra}
     return finish("attendance_summary", res, viewer, parts, forms(f, rows))
@@ -280,7 +280,7 @@ def actions_leader(viewer: str, res: dict) -> dict:
     allowed = forms(f, {"value": fig["value"]}) + own + chips
     first = f"There {'is' if f['count'] == 1 else 'are'} {f['count']} recommended action{'' if f['count'] == 1 else 's'} today; the first is: {top['title']} ({window})."
     impact = {"text": impact_text(fig), "label": "ESTIMATE" if fig["kind"] == "ESTIMATE" else None}
-    evid = [ev("count", f["count"], "function:recommended_actions", window), ev("rank_1_action", top["action_id"], "actions.top_actions", window),
+    evid = [ev("count", f["count"], "function:recommended_actions", window), ev("rank_1_action", top["title"], "actions.top_actions", window),
             ev(fig["key"], fig["value"], "actions.top_actions", window)]
     parts = {"what_happened": first, "why": engine_why(top, allowed), "business_impact": impact, "recommended_action": top["action"],
              "owner": f"{top['owner_name']} ({top['owner_code']})", "evidence": evid}
@@ -313,7 +313,7 @@ def action_by_kpi(viewer: str, kpi_name: str) -> tuple:
     row = next((r for r in res["rows"] if r["kpi"] == kpi_name), None)
     if row is None:
         return None, None, []
-    return row["title"], f"{row['owner_name']} ({row['owner_code']})", [ev(f"rank_{row['rank']}_action", row["action_id"], "function:recommended_actions", res["window"])]
+    return row["title"], f"{row['owner_name']} ({row['owner_code']})", [ev(f"rank_{row['rank']}_action", row["title"], "function:recommended_actions", res["window"])]
 
 
 # ---------------------------------------------------------------- billing_conversion
