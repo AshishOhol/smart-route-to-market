@@ -5,6 +5,12 @@ from core import auth
 from engine import plans, team, visits
 from engine.errors import ContractError
 
+CARD_CSS = """<style>
+[class*="st-key-planrow_"],[class*="st-key-planopen_"]{background:#FFFFFF;border-radius:10px}
+[class*="st-key-planopen_"]{border:2px solid #0069A8}
+</style>"""
+STATUS_COLOUR = {"Approved": "green", "Pending": "orange", "Rejected": "red"}
+
 
 def act(action, *args, **kwargs) -> None:
     """Run a plan decision; rerun on success, show the message if refused."""
@@ -90,18 +96,43 @@ def show_outlets(user: dict, dsr: str) -> None:
     outlet_table(plans.plan_detail(plan["plan_header_id"], user["persona_code"])["outlets"])
 
 
+def toggle_person(key: str, code: str) -> None:
+    """Button callback: open this person's outlets, or close them when they are already open."""
+    st.session_state[key] = None if st.session_state.get(key) == code else code
+
+
+def status_badge(status: str | None) -> str:
+    """The plan status as a coloured badge; the word is always written."""
+    return f":{STATUS_COLOUR.get(status, 'gray')}-badge[{status or 'No plan'}]"
+
+
+def person_card(user: dict, row: dict, key: str) -> None:
+    """One DSR: name, plan status, outlet count and a button; the outlets open inside the same card."""
+    code, name = row["persona_code"], row["persona_name"]
+    opened = st.session_state.get(key) == code
+    with st.container(border=True, key=f"{'planopen' if opened else 'planrow'}_{code}"):
+        who, status, count, action = st.columns([4, 2, 2, 2], vertical_alignment="center")
+        who.markdown(f"**{name}** ({code})")
+        status.markdown(status_badge(row["plan_status"]))
+        count.markdown("–" if row["planned"] is None else f"{row['planned']} outlets")
+        action.button("Hide outlets" if opened else "Show outlets", key=f"plan_show_{code}", on_click=toggle_person,
+                      args=(key, code), width="stretch")
+        if opened:
+            st.markdown(f"**Today's outlets of {name}**")
+            show_outlets(user, code)
+
+
 def plan_overview(user: dict) -> None:
-    """Read-only list of today's DSR plans in the viewer's team."""
+    """Read-only list of today's DSR plans in the viewer's team: every person is listed, one can be opened."""
     st.subheader("Today's DSR plans")
     rows = [r for r in team.team_table(user["persona_code"]) if r["role"] == "DSR"]
-    st.dataframe([{"DSR": r["persona_code"], "Name": r["persona_name"],
-                   "Plan status": r["plan_status"], "Outlets": r["planned"]} for r in rows],
-                 hide_index=True)
-    names = {r["persona_code"]: r["persona_name"] for r in rows}
-    dsr = st.selectbox("Show outlets of", list(names), index=None,
-                       format_func=lambda c: f"{names[c]} ({c})")
-    if dsr:
-        show_outlets(user, dsr)
+    if not rows:
+        st.caption("No DSRs in your team.")
+        return
+    st.caption("Press Show outlets to see a person's outlets for today.")
+    st.html(CARD_CSS)
+    for row in rows:
+        person_card(user, row, f"plan_open_{user['persona_code']}")
 
 
 def main() -> None:

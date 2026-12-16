@@ -1,5 +1,6 @@
 """B3: plans, tasks, team and messages through the engine."""
 from datetime import time
+import re
 from pathlib import Path
 
 import pytest
@@ -308,7 +309,7 @@ def test_team_page_drill_down(built):
 
 def test_messages_page_tag_and_email():
     app = page("ts003", "5_Messages.py")
-    app.selectbox(key="thread").set_value("GRP:TSE:TS003").run()
+    app.selectbox(key="thread_group").set_value("GRP:TSE:TS003").run()
     app.text_area[0].input("please call")
     app.multiselect[0].set_value(["DS005"])
     app.checkbox[0].check()
@@ -321,7 +322,7 @@ def test_messages_page_tag_and_email():
 def test_messages_page_shows_the_engine_refusal():
     messages.send_nudge("GT001", "DS005", "Start now")
     app = page("ds005", "5_Messages.py")
-    app.selectbox(key="thread").set_value("GRP:TSE:TS003").run()
+    app.selectbox(key="thread_group").set_value("GRP:TSE:TS003").run()
     app.text_area[0].input("@DS001 hello")                      # DS001 is not in this team chat
     button(app, "Send").click().run()
     assert app.error[0].value == "@DS001 is not in this conversation"
@@ -330,14 +331,14 @@ def test_messages_page_shows_the_engine_refusal():
 def test_messages_page_peer_chat():
     thread = "DM:DS005|DS006"
     app = page("ds005", "5_Messages.py")
-    app.selectbox(key="thread").set_value(thread).run()
+    app.selectbox(key="thread_dm").set_value(thread).run()
     assert not app.multiselect                                   # a direct chat has one other person: no @ picker, the draft box instead
     assert app.text_area[0].value                                # pre-filled with the suggested text
     app.text_area[0].input("Which beat are you on?")
     button(app, "Send").click().run()
     assert not app.exception and not app.error
     other = page("ds006", "5_Messages.py")
-    other.selectbox(key="thread").set_value(thread).run()
+    other.selectbox(key="thread_dm").set_value(thread).run()
     assert any(t.value == "Which beat are you on?" for t in other.text)
 
 
@@ -444,7 +445,7 @@ def test_team_page_shows_leave_and_absent():
 
 def test_messages_page_send_once_and_clears_the_form():
     app = page("ts003", "5_Messages.py")
-    app.selectbox(key="thread").set_value("GRP:TSE:TS003").run()
+    app.selectbox(key="thread_group").set_value("GRP:TSE:TS003").run()
     app.text_area[0].input("please call")
     app.checkbox[0].check()
     button(app, "Send").click().run()
@@ -456,7 +457,7 @@ def test_messages_page_send_once_and_clears_the_form():
 
 def test_messages_page_keeps_the_text_when_refused():
     app = page("ts003", "5_Messages.py")
-    app.selectbox(key="thread").set_value("GRP:TSE:TS003").run()
+    app.selectbox(key="thread_group").set_value("GRP:TSE:TS003").run()
     app.text_area[0].input("@DS001 hello")
     button(app, "Send").click().run()
     assert app.error[0].value == "@DS001 is not in this conversation"
@@ -466,27 +467,41 @@ def test_messages_page_keeps_the_text_when_refused():
 def test_system_nudge_thread_has_no_reply_box():
     messages.send_nudge("SYSTEM", "DS005", "Please check in")
     app = page("ds005", "5_Messages.py")
-    app.selectbox(key="thread").set_value("DM:DS005|SYSTEM").run()
+    app.selectbox(key="thread_dm").set_value("DM:DS005|SYSTEM").run()
     assert not app.exception and any(t.value == "Please check in" for t in app.text)
     assert not app.text_area and "Send" not in [b.label for b in app.button]
     assert any(c.value == "System messages can't be replied to." for c in app.caption)
-    app.selectbox(key="thread").set_value("GRP:TSE:TS003").run()
+    app.selectbox(key="thread_group").set_value("GRP:TSE:TS003").run()
     assert app.text_area  # other threads keep the box
 
 
-def test_messages_page_labels_group_chats():
-    options = page("ds005", "5_Messages.py").selectbox(key="thread").options
-    assert {"TSE team - TS003 (Kiran Naik) (Group)", "ASM area - AS003 (Arjun Singh) (Group)",
-            "DSRs (Group)", "Chat with Kiran Naik (Direct, DS005|TS003)"} <= set(options)
-    manager = page("rs003", "5_Messages.py").selectbox(key="thread").options
-    assert "Team of Kavitha Reddy (Team, RS003)" in manager
+def test_messages_page_has_a_dropdown_for_groups_and_one_for_people():
+    app = page("ds005", "5_Messages.py")
+    assert [s.label for s in app.selectbox] == ["Group chat", "One-to-one chat"]
+    groups = app.selectbox(key="thread_group").options
+    people = app.selectbox(key="thread_dm").options
+    assert {"TSE team - Kiran Naik", "ASM area - Arjun Singh", "All DSRs"} <= set(groups)
+    assert "Kiran Naik (TSE)" in people and not set(groups) & set(people)
+    assert not [name for name in groups + people if re.search(r"\b[A-Z]{2}\d{3}\b", name)]      # names, not codes
+    manager = page("rs003", "5_Messages.py").selectbox(key="thread_group").options
+    assert "Team of Kavitha Reddy" in manager and "All RSMs" in manager
+
+
+def test_picking_in_one_dropdown_empties_the_other():
+    app = page("ds005", "5_Messages.py")
+    app.selectbox(key="thread_group").set_value("GRP:TSE:TS003").run()
+    assert app.multiselect                                       # the group form, with the @ picker
+    app.selectbox(key="thread_dm").set_value("DM:DS005|DS006").run()
+    assert app.selectbox(key="thread_group").value is None and not app.multiselect
+    app.selectbox(key="thread_group").set_value("GRP:ROLE:DSR").run()
+    assert app.selectbox(key="thread_dm").value is None and app.multiselect and not app.exception
 
 
 def test_messages_page_marks_a_reply_to_a_nudge():
     thread = messages.send_nudge("TS003", "DS005", "Please start")["thread_id"]
     messages.send_message("DS005", thread, "On my way")
     app = page("ts003", "5_Messages.py")
-    app.selectbox(key="thread").set_value(thread).run()
+    app.selectbox(key="thread_dm").set_value(thread).run()
     names = [m.value for m in app.markdown]
     assert "**Kiran Naik** :orange-badge[Nudge]" in names
     assert "**Mahesh Rao** :blue-badge[Reply]" in names

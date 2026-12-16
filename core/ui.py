@@ -682,6 +682,26 @@ def dm_thread(first: str, second: str) -> str:
     return "DM:" + "|".join(sorted((first, second)))
 
 
+# ---------------------------------------------------------------- group chats (Messages page)
+def group_name(thread: dict) -> str:
+    """A group thread's name in words, without codes: 'All ASMs', 'TSE team - <name>', 'ASM area - <name>'."""
+    thread_id, kind, title = thread["thread_id"], thread.get("kind"), thread["title"]
+    if kind == "role":
+        return f"All {title}"
+    if kind in ("tse_team", "asm_area"):
+        leader = thread.get("member_names", {}).get(thread_id.rsplit(":", 1)[1])
+        if leader:
+            return f"{'TSE team' if kind == 'tse_team' else 'ASM area'} - {leader}"
+    return title                                  # a manager's team thread is already "Team of <name>"
+
+
+def group_choices(viewer: str, threads: dict) -> dict:
+    """{thread_id: name} of the group chats the viewer can open, in the order of `threads` ({thread_id: thread}).
+
+    THE ONE PLACE for the group list: when Lane A has a named-groups function, call it here (the viewer is passed for that)."""
+    return {thread_id: group_name(thread) for thread_id, thread in threads.items() if not thread_id.startswith("DM:")}
+
+
 def show_notification(persona_code: str, item: dict) -> None:
     """One notification, with a button to mark it read."""
     key = item["notification_id"]

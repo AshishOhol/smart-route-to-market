@@ -1,11 +1,10 @@
-"""Messages page: direct, team and group threads, @ tags, nudges, send as email."""
+"""Messages page: group chats and one-to-one chats (a dropdown each), @ tags, nudges, send as email."""
 import streamlit as st
 
 from core import a11, auth, drafts, ui
 from engine import accounts, messages
 from engine.errors import ContractError
 
-GROUP_KINDS = ("role", "tse_team", "asm_area")
 BADGE_COLOUR = {"Nudge": "orange", "Reply": "blue"}
 
 
@@ -19,18 +18,35 @@ def thread_list(me: str) -> dict:
     return threads
 
 
+def person_choices(me: str, threads: dict) -> dict:
+    """{thread_id: 'Name (ROLE)'} of the one-to-one chats, in the order of `threads`."""
+    roles = {c["persona_code"]: c["role"] for c in accounts.chat_contacts(me)}
+    choices = {}
+    for thread_id, thread in threads.items():
+        if not thread_id.startswith("DM:"):
+            continue
+        other = next(code for code in thread_id.removeprefix("DM:").split("|") if code != me)
+        name = "System messages" if other == "SYSTEM" else thread["title"].removeprefix("Chat with ")
+        choices[thread_id] = f"{name} ({roles[other]})" if other in roles else name
+    return choices
+
+
+def clear_choice(key: str) -> None:
+    """Dropdown callback: one chat is open at a time, so picking in one dropdown empties the other."""
+    st.session_state[key] = None
+
+
 def choose_thread(user: dict) -> dict | None:
-    """Pick an existing thread or start a direct chat."""
-    threads = thread_list(user["persona_code"])
-
-    def label(thread_id: str) -> str:
-        title, kind = threads[thread_id]["title"], threads[thread_id].get("kind", "dm")
-        if kind in GROUP_KINDS:
-            return f"{title} (Group)"
-        return f"{title} ({'Team' if kind == 'team' else 'Direct'}, {thread_id.split(':')[1]})"
-
-    chosen = st.selectbox("Chat", list(threads), index=None, format_func=label, key="thread")
-    return threads.get(chosen)
+    """Pick a group chat or a one-to-one chat."""
+    me = user["persona_code"]
+    threads = thread_list(me)
+    groups, people = ui.group_choices(me, threads), person_choices(me, threads)
+    left, right = st.columns(2)
+    left.selectbox("Group chat", list(groups), index=None, format_func=groups.get, key="thread_group",
+                   placeholder="Choose a group", on_change=clear_choice, args=("thread_dm",))
+    right.selectbox("One-to-one chat", list(people), index=None, format_func=people.get, key="thread_dm",
+                    placeholder="Choose a person", on_change=clear_choice, args=("thread_group",))
+    return threads.get(st.session_state.get("thread_group") or st.session_state.get("thread_dm"))
 
 
 def member_names(me: str, thread_id: str) -> dict:
