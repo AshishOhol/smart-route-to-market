@@ -769,18 +769,60 @@ background:linear-gradient(135deg,#0F2A6B,#0089CC);box-shadow:0 6px 18px rgba(15
 .st-key-asst_fab button span{font-size:30px;color:#fff}
 .asst-head{background:linear-gradient(100deg,#0F2A6B,#0089CC);color:#fff;border-radius:8px;padding:10px 14px;margin-bottom:6px;
 font:600 15px Inter,sans-serif}
-[data-testid="stPopoverBody"]:has(.st-key-asst_body){min-width:min(520px,calc(100vw - 2rem)) !important;max-width:calc(100vw - 2rem) !important}
-.st-key-asst_body{max-height:calc(100vh - 190px) !important}
-.st-key-asst_history{height:clamp(200px,calc(100vh - 536px),320px) !important}
 .st-key-asst_chips{gap:.3rem}
 .st-key-asst_chips button{min-height:30px;padding:3px 12px;border-radius:999px;background:#E8F1FA;border:1px solid #C9DAF0;color:#0F2A6B;
 justify-content:flex-start;text-align:left}
 .st-key-asst_chips button:hover{background:#DCEBFA;border-color:#0069A8;color:#0F2A6B}
 .st-key-asst_chips button p{font-size:12px;line-height:1.25;color:#0F2A6B}
 </style>"""
+PANEL_WIDTH = 520                              # the floating assistant: px, narrower only when the window is
+PANEL_HEIGHT, PANEL_MIN_HEIGHT, PANEL_VH = 780, 420, 86      # 86% of the window, at most 780 px, at least 420 px if it fits
+PANEL_BOTTOM, PANEL_TOP_GAP = 100, 12          # it stands above the round button (24 + 64 px) and never leaves the window
+
+# The panel is one column: header and chips at their own size, the chat takes what is left and scrolls by itself, the
+# typing box stays at the bottom. Streamlit caps a popover at 70vh with its own scrollbar, so that is overridden here.
+_POP = '[data-testid="stPopoverBody"]:has(.st-key-asst_body)'
+_ROOM = f"calc(100vh - {PANEL_BOTTOM + PANEL_TOP_GAP}px)"                       # the most the window can give
+PANEL_WIDTH_CSS = f"min({PANEL_WIDTH}px,calc(100vw - 2rem))"
+PANEL_HEIGHT_CSS = f"min(max({PANEL_MIN_HEIGHT}px,min({PANEL_VH}vh,{PANEL_HEIGHT}px)),{_ROOM})"
+PANEL_CSS = f"""<style>
+{_POP}{{position:fixed !important;top:auto !important;left:auto !important;right:24px !important;bottom:{PANEL_BOTTOM}px !important;
+transform:none !important;box-sizing:border-box !important;width:{PANEL_WIDTH_CSS} !important;min-width:{PANEL_WIDTH_CSS} !important;
+max-width:{PANEL_WIDTH_CSS} !important;height:{PANEL_HEIGHT_CSS} !important;max-height:{_ROOM} !important;padding:12px !important;
+overflow:hidden !important;display:flex !important;flex-direction:column !important}}
+{_POP} div:has(.st-key-asst_body){{display:flex !important;flex-direction:column !important;flex:1 1 0 !important;
+min-height:0 !important;height:auto !important;max-height:none !important}}
+.st-key-asst_body{{display:flex !important;flex-direction:column !important;flex-wrap:nowrap !important;flex:1 1 0 !important;
+min-height:0 !important;height:auto !important;max-height:none !important;overflow:hidden !important;gap:.5rem !important}}
+.st-key-asst_body>*{{flex:0 0 auto !important}}
+.st-key-asst_body>:has(.st-key-asst_history),.st-key-asst_body .st-key-asst_history{{flex:1 1 0 !important;min-height:0 !important;
+height:auto !important;max-height:none !important}}
+.st-key-asst_history{{overflow-y:auto !important}}
+.st-key-asst_chips{{max-height:clamp(96px,calc(100vh - 640px),190px);overflow-y:auto}}
+.st-key-asst_body>:has(.st-key-asst_scroll),.st-key-asst_body .st-key-asst_scroll{{display:none !important}}
+</style>"""
+SHELL_CSS = SHELL_CSS + PANEL_CSS
+
+# A new answer is shown from its first line. Streamlit keeps the chat at the bottom, so this scrolls it back up: a few
+# times, because the answer still grows while it is drawn; the wheel event stops Streamlit's own scroll; a real touch or
+# wheel by the user ends it. __TURN__ changes with every answer, so the script runs once per answer.
+SCROLL_SCRIPT = """<script>/* answer __TURN__ */
+(function () {
+  const chat = () => document.querySelector('.st-key-asst_history');
+  const show = () => {
+    const box = chat();
+    const messages = box ? box.querySelectorAll('[data-testid="stChatMessage"]') : [];
+    if (!messages.length) return;
+    box.dispatchEvent(new Event('wheel'));
+    box.scrollTop += messages[messages.length - 1].getBoundingClientRect().top - box.getBoundingClientRect().top - 4;
+  };
+  const timers = [80, 300, 700, 1300].map((ms) => setTimeout(show, ms));
+  const stop = (event) => { if (event.isTrusted) timers.forEach(clearTimeout); };
+  const box = chat();
+  if (box) ['wheel', 'pointerdown', 'touchstart'].forEach((type) => box.addEventListener(type, stop, { passive: true }));
+})();
+</script>"""
 ASSISTANT_PENDING = "Assistant is being connected"
-PANEL_WIDTH, PANEL_HEIGHT = 460, 600           # inside the popover padding and the header (was 342 x 451). SHELL_CSS widens the popover,
-                                               # caps the height by the window (max-height) and sets the chat height (.st-key-asst_history)
 CHIP_LIMIT = 5                                 # suggested questions shown (ai.intents.suggestions(role, CHIP_LIMIT))
 WHY_CHIPS = ("Why are sales low this month?",  # then, for every role, two why-questions that get the six-part answer
              "Why is attendance low this month?")          # (tests/test_assistant_parts.py asks each one for each role)
@@ -891,6 +933,15 @@ def _assistant_body(user: dict) -> None:
     install_parts_drawing(importlib.import_module("ai.assistant_panel"))
     suggestion_chips(user, reply_to)
     render_assistant_body(user, key_prefix="asst", chat_only=True)
+    scroll_to_answer(user["persona_code"])
+
+
+def scroll_to_answer(viewer: str) -> None:
+    """Show the newest answer from its start (SCROLL_SCRIPT); nothing before the first answer."""
+    turns = st.session_state.get(f"asst_chat_{viewer}")
+    if turns:
+        with st.container(key="asst_scroll"):
+            st.html(SCROLL_SCRIPT.replace("__TURN__", str(len(turns))), unsafe_allow_javascript=True)
 
 
 def assistant_button(user: dict) -> None:
@@ -902,7 +953,7 @@ def assistant_button(user: dict) -> None:
         with panel:
             st.html('<div class="asst-head">Smart RTM Assistant</div>')
             if panel.open:
-                with st.container(key="asst_body", width=PANEL_WIDTH, height=PANEL_HEIGHT):
+                with st.container(key="asst_body"):              # its size is set by PANEL_CSS
                     _assistant_body(user)
 
 

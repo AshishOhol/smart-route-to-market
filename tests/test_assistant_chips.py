@@ -143,24 +143,66 @@ def test_a_refresh_tick_before_the_answer_leaves_the_chip_pending_and_the_next_r
     assert len(turns(at)) == 1 and calls == [target.label, target.label]
 
 
-# ---- the bigger panel ---------------------------------------------------------------------------------------------
-def test_the_panel_is_bigger_than_before():
-    assert ui.PANEL_WIDTH > OLD_WIDTH and ui.PANEL_HEIGHT > OLD_HEIGHT
+# ---- the panel: a column that fits the window, with the typing box always at the bottom ---------------------------
+def rule(selector: str) -> str:
+    """The declarations of the CSS rule that ends with exactly this selector."""
+    found = re.findall(rf"(?:^|[}}>\n,]){re.escape(selector)}\{{([^}}]*)\}}", ui.PANEL_CSS)
+    assert found, selector
+    return found[-1]
 
 
-def test_the_css_widens_the_popover_overrides_the_chat_height_and_keeps_it_inside_a_laptop_window():
-    css = ui.SHELL_CSS
-    assert re.search(r'\[data-testid="stPopoverBody"\]:has\(\.st-key-asst_body\)\{[^}]*min-width:[^}]*!important', css)
-    history = re.search(r"\.st-key-asst_history\{([^}]*)\}", css).group(1)
-    assert "height:" in history and "!important" in history and "100vh" in history      # beats CHAT_HEIGHT, follows the window
-    body = re.search(r"\.st-key-asst_body\{([^}]*)\}", css).group(1)
-    assert "max-height:calc(100vh" in body and "!important" in body                        # never taller than the window
-    assert assistant_panel.CHAT_HEIGHT == 340                                              # the Lane A constant is not touched
+def test_the_panel_is_bigger_and_follows_the_window():
+    assert (ui.PANEL_WIDTH, ui.PANEL_HEIGHT, ui.PANEL_MIN_HEIGHT, ui.PANEL_VH) == (520, 780, 420, 86)
+    assert ui.PANEL_WIDTH > OLD_WIDTH and ui.PANEL_HEIGHT > OLD_HEIGHT and ui.PANEL_CSS in ui.SHELL_CSS
+    pop = rule('[data-testid="stPopoverBody"]:has(.st-key-asst_body)')
+    assert "height:min(max(420px,min(86vh,780px)),calc(100vh - 112px)) !important" in pop       # never taller than the window
+    assert "max-height:calc(100vh - 112px) !important" in pop                                    # beats Streamlit's 70vh
+    assert "width:min(520px,calc(100vw - 2rem)) !important" in pop
+    assert "position:fixed !important" in pop and "bottom:100px !important" in pop and "top:auto !important" in pop
+    assert "overflow:hidden !important" in pop                                # the popover itself never scrolls the input away
 
 
-def test_the_panel_has_room_for_every_chip_and_the_chat():
-    rows = -(-(ui.CHIP_LIMIT + len(ui.WHY_CHIPS)) // 2)        # two chips to a row
-    chat = int(re.search(r"\.st-key-asst_history\{height:clamp\([^}]*?,(\d+)px\)", ui.SHELL_CSS).group(1))     # at full size
-    rough_chips, rough_input = 24 + rows * 36, 80              # grey line + rows, the input box
-    assert ui.CHIP_LIMIT == 5 and max(len(v[:ui.CHIP_LIMIT]) for v in SUGGESTIONS.values()) == ui.CHIP_LIMIT
-    assert ui.PANEL_HEIGHT >= rough_chips + rough_input + chat
+@pytest.mark.parametrize("window", [480, 600, 700, 800, 1080, 1440])
+def test_the_panel_and_its_offset_fit_in_the_window(window):
+    height = min(max(ui.PANEL_MIN_HEIGHT, min(ui.PANEL_VH * window / 100, ui.PANEL_HEIGHT)),
+                 window - ui.PANEL_BOTTOM - ui.PANEL_TOP_GAP)
+    assert ui.PANEL_BOTTOM + height <= window - ui.PANEL_TOP_GAP
+
+
+def test_the_chat_takes_the_room_that_is_left_and_scrolls_by_itself():
+    assert "flex:0 0 auto !important" in rule(".st-key-asst_body>*")          # header, chips and input keep their size
+    history = rule(".st-key-asst_body .st-key-asst_history")
+    assert "flex:1 1 0 !important" in history and "min-height:0 !important" in history
+    assert "height:auto !important" in history and "max-height:none !important" in history    # no fixed height on the chat
+    assert "overflow-y:auto !important" in rule(".st-key-asst_history")
+    assert ui.SHELL_CSS.count(".st-key-asst_history{") == 2 and "clamp(200px" not in ui.SHELL_CSS
+    assert assistant_panel.CHAT_HEIGHT == 340                                 # the Lane A constant is not touched
+
+
+def test_many_chips_scroll_in_their_own_small_block():
+    chip_block = rule(".st-key-asst_chips")
+    assert "max-height:clamp(96px,calc(100vh - 640px),190px)" in chip_block and "overflow-y:auto" in chip_block
+
+
+def scripts(at) -> list:
+    return [h.proto for h in at.get("html") if "<script>" in h.proto.body]
+
+
+def test_each_new_answer_runs_the_scroll_to_its_start_once(panel):
+    at = panel("GT001", "GT")
+    assert scripts(at) == []                                                  # nothing to scroll to yet
+    chips(at)[0].click().run()
+    first = scripts(at)
+    assert len(first) == 1 and first[0].unsafe_allow_javascript and "/* answer 1 */" in first[0].body
+    at.run()
+    assert [s.body for s in scripts(at)] == [first[0].body]                   # unchanged, so it does not run again
+    at.chat_input(key="asst_chat_input").set_value("How is my team doing?").run()
+    assert "/* answer 2 */" in scripts(at)[0].body
+    assert not at.exception and len(turns(at)) == 2
+
+
+def test_the_scroll_aims_at_the_start_of_the_last_message_in_the_chat():
+    js = ui.SCROLL_SCRIPT
+    assert ".st-key-asst_history" in js and '[data-testid="stChatMessage"]' in js
+    assert "messages[messages.length - 1].getBoundingClientRect().top" in js and "event.isTrusted" in js
+    assert "scrollHeight" not in js                                           # never to the bottom
