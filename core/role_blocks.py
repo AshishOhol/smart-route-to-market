@@ -169,28 +169,40 @@ def do_accept(viewer: str, task_id: str) -> None:
     write_task(task_id, lambda: actions.accept_task(task_id, viewer))
 
 
-def do_comment(viewer: str, task_id: str) -> None:
+def do_comment(viewer: str, task_id: str, text_key: str = None) -> None:
     """Save button of the comment box: the typed text is added to the task."""
-    write_task(task_id, lambda: actions.comment_task(task_id, viewer, st.session_state.get(f"rb_text_{task_id}", "")))
+    write_task(task_id, lambda: actions.comment_task(task_id, viewer, st.session_state.get(text_key or f"rb_text_{task_id}", "")))
+
+
+def accept_control(viewer: str, task: dict, accepted: bool, prefix: str = "rb") -> None:
+    """The Accept button, or 'Accepted'; nothing for a done task. `prefix` keeps the widget keys of two screens apart."""
+    task_id = task["task_id"]
+    shown = actions.display_status(task, {task_id} if accepted else set())          # a Snoozed, Escalated or Done task is never Accepted
+    if shown == "Accepted":
+        st.caption("Accepted")
+    elif task["status"] != "Done" and not accepted:
+        st.button("Accept", key=f"{prefix}_accept_{task_id}", on_click=do_accept, args=(viewer, task_id))
+
+
+def comment_control(viewer: str, task_id: str, prefix: str = "rb") -> None:
+    """A Comment popover with a one-line form."""
+    with st.popover("Comment"):
+        with st.form(f"{prefix}_form_{task_id}", clear_on_submit=True, border=False):
+            st.text_input("Comment", key=f"{prefix}_text_{task_id}", placeholder="Add a comment", label_visibility="collapsed")
+            st.form_submit_button("Save", key=f"{prefix}_save_{task_id}", on_click=do_comment,
+                                  args=(viewer, task_id, f"{prefix}_text_{task_id}"))
 
 
 def draw_task(viewer: str, task: dict, accepted: bool, said: dict = None) -> None:
     """One task: its text, then Accept (or 'Accepted', nothing when done) and Comment."""
     task_id = task["task_id"]
-    shown = actions.display_status(task, {task_id} if accepted else set())          # a Snoozed, Escalated or Done task is never Accepted
     with st.container(border=True, key=f"rb_task_{task_id}"):
         st.html(exec_blocks.CSS + '<div class="x">' + task_html(task, said) + "</div>")
         first, second, _ = st.columns([1, 1, 6], vertical_alignment="center")
         with first:
-            if shown == "Accepted":
-                st.caption("Accepted")
-            elif task["status"] != "Done" and not accepted:
-                st.button("Accept", key=f"rb_accept_{task_id}", on_click=do_accept, args=(viewer, task_id))
+            accept_control(viewer, task, accepted)
         with second:
-            with st.popover("Comment"):
-                with st.form(f"rb_form_{task_id}", clear_on_submit=True, border=False):
-                    st.text_input("Comment", key=f"rb_text_{task_id}", placeholder="Add a comment", label_visibility="collapsed")
-                    st.form_submit_button("Save", key=f"rb_save_{task_id}", on_click=do_comment, args=(viewer, task_id))
+            comment_control(viewer, task_id)
         if st.session_state.get(error_key(task_id)):
             st.error(st.session_state[error_key(task_id)])
 

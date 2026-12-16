@@ -1,12 +1,13 @@
 """B3: plans, tasks, team and messages through the engine."""
 from datetime import time
+import re
 from pathlib import Path
 
 import pytest
 from streamlit.testing.v1 import AppTest
 
 from core import auth, ui
-from engine import accounts, clock, jobs, messages, notifications, plans, tasks, team, visits
+from engine import accounts, action_store, actions, clock, jobs, messages, notifications, plans, tasks, team, visits
 from engine.errors import BadInput, InvalidState, NotAllowed
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -308,7 +309,7 @@ def test_team_page_drill_down(built):
 
 def test_messages_page_tag_and_email():
     app = page("ts003", "5_Messages.py")
-    app.selectbox(key="thread").set_value("GRP:TSE:TS003").run()
+    app.selectbox(key="thread_group").set_value("GRP:TSE:TS003").run()
     app.text_area[0].input("please call")
     app.multiselect[0].set_value(["DS005"])
     app.checkbox[0].check()
@@ -321,7 +322,7 @@ def test_messages_page_tag_and_email():
 def test_messages_page_shows_the_engine_refusal():
     messages.send_nudge("GT001", "DS005", "Start now")
     app = page("ds005", "5_Messages.py")
-    app.selectbox(key="thread").set_value("GRP:TSE:TS003").run()
+    app.selectbox(key="thread_group").set_value("GRP:TSE:TS003").run()
     app.text_area[0].input("@DS001 hello")                      # DS001 is not in this team chat
     button(app, "Send").click().run()
     assert app.error[0].value == "@DS001 is not in this conversation"
@@ -330,14 +331,14 @@ def test_messages_page_shows_the_engine_refusal():
 def test_messages_page_peer_chat():
     thread = "DM:DS005|DS006"
     app = page("ds005", "5_Messages.py")
-    app.selectbox(key="thread").set_value(thread).run()
+    app.selectbox(key="thread_dm").set_value(thread).run()
     assert not app.multiselect                                   # a direct chat has one other person: no @ picker, the draft box instead
     assert app.text_area[0].value                                # pre-filled with the suggested text
     app.text_area[0].input("Which beat are you on?")
     button(app, "Send").click().run()
     assert not app.exception and not app.error
     other = page("ds006", "5_Messages.py")
-    other.selectbox(key="thread").set_value(thread).run()
+    other.selectbox(key="thread_dm").set_value(thread).run()
     assert any(t.value == "Which beat are you on?" for t in other.text)
 
 
@@ -444,7 +445,7 @@ def test_team_page_shows_leave_and_absent():
 
 def test_messages_page_send_once_and_clears_the_form():
     app = page("ts003", "5_Messages.py")
-    app.selectbox(key="thread").set_value("GRP:TSE:TS003").run()
+    app.selectbox(key="thread_group").set_value("GRP:TSE:TS003").run()
     app.text_area[0].input("please call")
     app.checkbox[0].check()
     button(app, "Send").click().run()
@@ -456,7 +457,7 @@ def test_messages_page_send_once_and_clears_the_form():
 
 def test_messages_page_keeps_the_text_when_refused():
     app = page("ts003", "5_Messages.py")
-    app.selectbox(key="thread").set_value("GRP:TSE:TS003").run()
+    app.selectbox(key="thread_group").set_value("GRP:TSE:TS003").run()
     app.text_area[0].input("@DS001 hello")
     button(app, "Send").click().run()
     assert app.error[0].value == "@DS001 is not in this conversation"
@@ -466,27 +467,134 @@ def test_messages_page_keeps_the_text_when_refused():
 def test_system_nudge_thread_has_no_reply_box():
     messages.send_nudge("SYSTEM", "DS005", "Please check in")
     app = page("ds005", "5_Messages.py")
-    app.selectbox(key="thread").set_value("DM:DS005|SYSTEM").run()
+    app.selectbox(key="thread_dm").set_value("DM:DS005|SYSTEM").run()
     assert not app.exception and any(t.value == "Please check in" for t in app.text)
     assert not app.text_area and "Send" not in [b.label for b in app.button]
     assert any(c.value == "System messages can't be replied to." for c in app.caption)
-    app.selectbox(key="thread").set_value("GRP:TSE:TS003").run()
+    app.selectbox(key="thread_group").set_value("GRP:TSE:TS003").run()
     assert app.text_area  # other threads keep the box
 
 
-def test_messages_page_labels_group_chats():
-    options = page("ds005", "5_Messages.py").selectbox(key="thread").options
-    assert {"TSE team - TS003 (Kiran Naik) (Group)", "ASM area - AS003 (Arjun Singh) (Group)",
-            "DSRs (Group)", "Chat with Kiran Naik (Direct, DS005|TS003)"} <= set(options)
-    manager = page("rs003", "5_Messages.py").selectbox(key="thread").options
-    assert "Team of Kavitha Reddy (Team, RS003)" in manager
+def test_messages_page_has_a_dropdown_for_groups_and_one_for_people():
+    app = page("ds005", "5_Messages.py")
+    assert [s.label for s in app.selectbox] == ["Group chat", "One-to-one chat"]
+    groups = app.selectbox(key="thread_group").options
+    people = app.selectbox(key="thread_dm").options
+    assert {"TSE team - Kiran Naik", "ASM area - Arjun Singh", "All DSRs"} <= set(groups)
+    assert "Kiran Naik (TSE)" in people and not set(groups) & set(people)
+    assert not [name for name in groups + people if re.search(r"\b[A-Z]{2}\d{3}\b", name)]      # names, not codes
+    manager = page("rs003", "5_Messages.py").selectbox(key="thread_group").options
+    assert "Team of Kavitha Reddy" in manager and "All RSMs" in manager
+
+
+def test_picking_in_one_dropdown_empties_the_other():
+    app = page("ds005", "5_Messages.py")
+    app.selectbox(key="thread_group").set_value("GRP:TSE:TS003").run()
+    assert app.multiselect                                       # the group form, with the @ picker
+    app.selectbox(key="thread_dm").set_value("DM:DS005|DS006").run()
+    assert app.selectbox(key="thread_group").value is None and not app.multiselect
+    app.selectbox(key="thread_group").set_value("GRP:ROLE:DSR").run()
+    assert app.selectbox(key="thread_dm").value is None and app.multiselect and not app.exception
 
 
 def test_messages_page_marks_a_reply_to_a_nudge():
     thread = messages.send_nudge("TS003", "DS005", "Please start")["thread_id"]
     messages.send_message("DS005", thread, "On my way")
     app = page("ts003", "5_Messages.py")
-    app.selectbox(key="thread").set_value(thread).run()
+    app.selectbox(key="thread_dm").set_value(thread).run()
     names = [m.value for m in app.markdown]
     assert "**Kiran Naik** :orange-badge[Nudge]" in names
     assert "**Mahesh Rao** :blue-badge[Reply]" in names
+
+
+# ---- Tasks page: Accept and Comment for every role ----------------------------------------------------------------
+VIEW = "assigned_to_me"
+
+
+def badges(app: AppTest) -> str:
+    return " ".join(m.value for m in app.markdown if m.value.startswith("**"))
+
+
+@pytest.mark.parametrize("code", ["CH002", "RS003", "AS003", "TS003", "DS005"])
+def test_tasks_page_every_role_can_work_on_their_own_task(code):
+    task_id = tasks.create_task("GT001", code, "Visit the A-class outlets", DUE)["task_id"]
+    app = page(code.lower(), "3_Tasks.py")
+    key = f"{VIEW}_{task_id}"
+    keys = {b.key for b in app.button}
+    assert {f"tp_{VIEW}_accept_{task_id}", f"done_{key}", f"snooze_{key}", f"escalate_{key}"} <= keys
+    assert "Visit the A-class outlets** :blue-badge[Open]" in badges(app)
+    app.button(key=f"tp_{VIEW}_accept_{task_id}").click().run()
+    assert not app.exception and not app.error and ":blue-badge[Accepted]" in badges(app)
+    assert f"tp_{VIEW}_accept_{task_id}" not in {b.key for b in app.button}
+    app.text_input(key=f"tp_{VIEW}_text_{task_id}").set_value("Starting today")
+    app.button(key=f"tp_{VIEW}_save_{task_id}").click().run()
+    assert not app.exception and not app.error
+    assert any(t.value.endswith(": Starting today") for t in app.text)
+    assert action_store.latest_comments([task_id])[task_id]["author"] == code
+    app.button(key=f"done_{key}").click().run()
+    assert not app.exception and tasks.list_tasks(code)[0]["status"] == "Done"
+
+
+def test_tasks_page_shows_accepted_for_a_task_accepted_elsewhere():
+    task_id = tasks.create_task("TS003", "DS005", "Call", DUE)["task_id"]
+    actions.accept_task(task_id, "DS005")
+    app = page("ts003", "3_Tasks.py")                                        # the assigner sees it as well
+    assert "Call** :blue-badge[Accepted]" in badges(app)
+    keys = {b.key for b in app.button}
+    assert f"tp_assigned_by_me_save_{task_id}" in keys                       # the assigner comments but cannot accept
+    assert f"tp_assigned_by_me_accept_{task_id}" not in keys
+
+
+def test_tasks_page_a_task_in_two_tabs_has_its_own_controls_in_each():
+    task_id = tasks.create_task("TS003", "DS005", "Call", DUE)["task_id"]
+    tasks.escalate_task(task_id, "DS005")                                    # now in 'Assigned by me' and 'Escalated to me'
+    app = page("ts003", "3_Tasks.py")
+    keys = {b.key for b in app.button}
+    assert not app.exception
+    assert {f"tp_assigned_by_me_save_{task_id}", f"tp_escalated_to_me_save_{task_id}"} <= keys
+
+
+def test_tasks_page_shows_a_refused_accept_once(monkeypatch):
+    task_id = tasks.create_task("TS003", "DS005", "Call", DUE)["task_id"]
+
+    def refuse(*args):
+        raise InvalidState("Task is already done")
+    monkeypatch.setattr(actions, "accept_task", refuse)
+    app = page("ds005", "3_Tasks.py")
+    app.button(key=f"tp_{VIEW}_accept_{task_id}").click().run()
+    assert not app.exception and [e.value for e in app.error] == ["Task is already done"]
+    app.run()
+    assert not app.error
+
+
+# ---- Messages page: the engine's group and people lists -----------------------------------------------------------
+def test_messages_page_offers_a_cluster_head_the_cluster_groups_and_sends_to_one():
+    app = page("ch002", "5_Messages.py")
+    groups = app.selectbox(key="thread_group").options
+    offered = {g["name"] for g in messages.message_groups("CH002")}
+    assert {"ASMs · Cluster CH002", "DSRs · Cluster CH002"} <= set(groups) and len(groups) == len(offered)
+    app.selectbox(key="thread_group").set_value("GRP:ROLE:ASM:CH002").run()
+    app.text_area[0].set_value("Plan review at 4 pm")
+    button(app, "Send").click().run()
+    assert not app.exception and not app.error
+    assert [m["body"] for m in messages.list_messages("GRP:ROLE:ASM:CH002", "CH002")] == ["Plan review at 4 pm"]
+
+
+def test_messages_page_people_come_from_the_engine_messaged_first():
+    messages.send_message("DS005", ui.dm_thread("DS005", "DS006"), "hi")
+    app = page("ds005", "5_Messages.py")
+    people = app.selectbox(key="thread_dm").options
+    found = messages.message_people("DS005")
+    assert len(people) == len(found) and found[0]["persona_code"] == "DS006"
+    assert people[0] == f"{found[0]['persona_name']} ({found[0]['role']})"
+
+
+def test_messages_page_legacy_team_thread_still_works():
+    team_id = next(g["thread_id"] for g in messages.message_groups("RS003") if g["kind"] == "team")
+    assert team_id.startswith("TEAM:")
+    app = page("rs003", "5_Messages.py")
+    app.selectbox(key="thread_group").set_value(team_id).run()
+    app.text_area[0].set_value("Team call tomorrow")
+    button(app, "Send").click().run()
+    assert not app.exception and not app.error
+    assert [m["body"] for m in messages.list_messages(team_id, "RS003")][-1] == "Team call tomorrow"
