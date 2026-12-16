@@ -13,8 +13,8 @@ from collections import Counter
 from engine import executive as ex
 from core import db
 from engine import action_store as store
-from engine import clock, signal_rules, tasks
-from engine._util import TS_FMT, config_value, fetch_one, parse_date, parse_ts
+from engine import clock, messages, signal_rules, tasks
+from engine._util import TS_FMT, config_value, fetch, fetch_one, parse_date, parse_ts
 from engine.action_store import accept_task, comment_task, remind_task    # noqa: F401  (re-exported: the screen calls engine.actions)
 from engine.errors import BadInput, InvalidState, NotAllowed, NotFound
 
@@ -639,3 +639,102 @@ def assigned_tasks(viewer_code: str, status=None, as_of=None) -> list:
             "assigned_to_name": t["assigned_to_name"], "due_at": t["due_at"], "status": display_status(t, accepted),
             "latest_comment": comments.get(t["task_id"]), "is_overdue": t["is_overdue"]} for t in rows]
     return [r for r in out if status is None or r["status"] == status]
+
+
+# ---------------------------------------------------------------- E. several assignees and their status (additive)
+MAX_ASSIGNEES_SETTING = "ACTION_MAX_ASSIGNEES"     # not in CONFIG_THRESHOLD: read with a code fallback, no settings row added
+MAX_ASSIGNEES_FALLBACK = "3"                       # working assumption: up to 3 individuals per action
+
+
+def _assignee_inputs(assignees, group_id) -> list:
+    """The checked list of individual codes ([] when a group is used); BadInput for both, neither, too many, duplicates."""
+    people = list(assignees) if assignees else []
+    if people and group_id:
+        raise BadInput("choose up to 3 people or one group, not both")
+    if not people and not group_id:
+        raise BadInput("choose at least one person or one group")
+    if group_id and not isinstance(group_id, str):
+        raise BadInput("group_id must be text")
+    limit = int(config_value(MAX_ASSIGNEES_SETTING, MAX_ASSIGNEES_FALLBACK))
+    if not all(isinstance(p, str) and p.strip() for p in people):
+        raise BadInput("assignees must be a list of person codes")
+    if len(people) > limit:
+        raise BadInput(f"choose at most {limit} people, or use a group")
+    if len(set(people)) != len(people):
+        raise BadInput("the same person is listed twice")
+    return people
+
+
+def _assignee_codes(viewer_code: str, people: list, group_id) -> list:
+    """Who gets a task: the checked individuals (NotFound / NotAllowed) or the members of the group (same scope as assignable_people)."""
+    if group_id:
+        members = [m["persona_code"] for m in messages.group_by_id(viewer_code, group_id)["members"]]
+        if not members:
+            raise BadInput("This group has nobody you can assign to")
+        return members
+    for code in people:
+        if fetch_one("SELECT 1 AS ok FROM CORE.HIERARCHY_MASTER WHERE persona_code = ?", [code]) is None:
+            raise NotFound(f"Unknown person {code}")
+        if not tasks._below(viewer_code, code):
+            raise NotAllowed("You can only assign tasks to people below you")
+    return people
+
+
+def assign_action_multi(viewer_code: str, action_id: str, assignees=None, group_id=None, due_at=None, note=None) -> dict:
+    """Assign the action to up to 3 people OR one group: one NEW task per person (engine.tasks.create_task), all in one transaction.
+
+    ACTION_ITEM keeps the first assignee (task_id, assigned_to); every task has its own Assigned event (related_ref = task_id),
+    which is how action_assignees finds them. Errors: NotFound, NotAllowed, BadInput (both or neither, > 3, duplicate, due_at),
+    InvalidState (not Open).
+    """
+    people = _assignee_inputs(assignees, group_id)
+    if due_at is not None:
+        try:
+            due_at = parse_ts(due_at).strftime(TS_FMT)
+        except (ValueError, TypeError) as err:
+            raise BadInput("due_at must look like 'YYYY-MM-DD HH:MM:SS'") from err
+    item = find_action(viewer_code, action_id)
+    require_write(viewer_code, item)
+    if item["status"] != "Open":
+        raise InvalidState(f"Action {action_id} is already {item['status'].lower()}")
+    codes = _assignee_codes(viewer_code, people, group_id)
+    sid = item["action_id"]
+    due_day = item["due_date"] or ex.due_date(parse_date(clock.today()))
+    note = note.strip() if note and note.strip() else None
+    created = []
+    with db.transaction():
+        ensure_saved(item)
+        for code in codes:
+            task = tasks.create_task(viewer_code, code, item["title"], due_at or f"{due_day} 17:00:00",
+                                     " ".join(t for t in (item["text"], note) if t) or None)
+            created.append(task)
+            store.add_event("Action", sid, "Assigned", viewer_code, note, task["task_id"])
+        store.update_item(sid, status="Assigned", assigned_by=viewer_code, assigned_to=created[0]["assigned_to"],
+                          due_at=created[0]["due_at"], task_id=created[0]["task_id"])
+    names = {r["persona_code"]: r["persona_name"] for r in
+             fetch("SELECT persona_code, persona_name FROM CORE.HIERARCHY_MASTER WHERE persona_code IN ("
+                   + ",".join("?" * len(codes)) + ")", codes)}
+    return {"action_id": action_id, "status": "Assigned", "group_id": group_id or None,
+            "tasks": [{"task_id": t["task_id"], "assigned_to": t["assigned_to"], "assigned_to_name": names[t["assigned_to"]],
+                       "due_at": t["due_at"]} for t in created]}
+
+
+def action_assignees(viewer_code: str, action_id: str) -> dict:
+    """One row per assignee of the action with the task's live display status, plus counts ('2 of 3 done').
+
+    Reads ACTION_EVENT (Assigned) and TASKS on every call, never the candidate cache. Errors: NotFound, NotAllowed
+    (same visibility as action_comments).
+    """
+    item = find_action(viewer_code, action_id)
+    ids = [e["related_ref"] for e in store.events("Action", item["action_id"], "Assigned")] if item["saved"] else []
+    rows = {t["task_id"]: t for t in fetch(
+        "SELECT t.*, h.persona_name FROM APP.TASKS t JOIN CORE.HIERARCHY_MASTER h ON h.persona_code = t.assigned_to "
+        "WHERE t.task_id IN (" + ",".join("?" * len(ids)) + ")", ids)} if ids else {}
+    accepted, comments = store.accepted_task_ids(ids), store.latest_comments(ids)
+    out = [{"task_id": i, "persona_code": rows[i]["assigned_to"], "persona_name": rows[i]["persona_name"],
+            "status": display_status(rows[i], accepted), "accepted": i in accepted, "due_at": store.full_ts(rows[i]["due_at"]),
+            "last_comment": comments.get(i)} for i in dict.fromkeys(ids) if i in rows]
+    counts = {s: sum(1 for r in out if r["status"] == s) for s in TASK_STATUSES}
+    done = counts["Done"]
+    return {"action_id": action_id, "total": len(out), "done": done,
+            "summary": f"{done} of {len(out)} done" if out else "not assigned", "counts": counts, "assignees": out}

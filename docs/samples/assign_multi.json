@@ -1,0 +1,25 @@
+{
+ "action_id": "AC032636",
+ "status": "Assigned",
+ "group_id": null,
+ "tasks": [
+  {
+   "task_id": "TK000001",
+   "assigned_to": "DS005",
+   "assigned_to_name": "Mahesh Rao",
+   "due_at": "2026-12-14 17:00:00"
+  },
+  {
+   "task_id": "TK000002",
+   "assigned_to": "DS006",
+   "assigned_to_name": "Ganesh Nayak",
+   "due_at": "2026-12-14 17:00:00"
+  },
+  {
+   "task_id": "TK000003",
+   "assigned_to": "DS007",
+   "assigned_to_name": "Venkat Swamy",
+   "due_at": "2026-12-14 17:00:00"
+  }
+ ]
+}

@@ -294,7 +294,7 @@ GUIDE_PHRASINGS = {
     "guide-nudges-and-bell.md": ["what does the bell show", "how do I send a nudge", "where are my notifications"],
     "guide-escalations.md": ["where do escalations show up for me", "what happens when something is escalated to me", "what does Open escalations with me show"],
     "guide-dashboard.md": ["what does the Dashboard show", "what does behind the usual pace mean", "what do the score bands mean"],
-    "guide-ai-page.md": ["what is the AI page for", "how do I ask a question in the AI page", "how do I generate the executive summary"],
+    "guide-ai-page.md": ["where is the executive summary", "how do I generate the executive summary", "how do I ask a question in the assistant", "what was the AI page for"],
     "guide-admin.md": ["what does the Admin page do", "what does Run 07:30 job do", "what does advance to next day do"],
 }
 
