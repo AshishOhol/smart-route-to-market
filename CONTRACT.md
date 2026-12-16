@@ -1038,7 +1038,7 @@ The first four KPIs are the headline figures of cards 1, 5, 3 and 4 of section 3
 - **Checked on the demo data (10 Dec 12:00).** `today_progress` for AS004 and RS004 gives `dsrs_on_target` 0 over `dsrs_working` 2, as one row each, as this section assumes; the ASM and RSM strips are equal.
 
 ### 3.14 Assistant fixed functions and the six-part answer [ai/functions.py, ai/ask.py] (NEW, proposed, additive)
-**Status: the six functions of A are implemented in `ai/functions.py` and routed from `ai_ask`. The six-part answer (B, C, D) is built only for why-questions on sales and attendance (`sales_performance`, `attendance_summary`): the full chain for the Head of GT and Cluster Heads, the reduced chain for RSM, ASM, TSE and DSR. The other four functions answer plain facts with source "function:<name>" and tier "rule", and return no `parts` key. `sales_variance_drivers` is not built.** Additions only: sections 3.12 and 3.13 are not touched. Lane B (Ashish) builds the panel against the shapes below; the layout example in G is **"layout only, not real figures"**. The first function (`sales_performance`) is pushed first; the others follow in the order of A.
+**Status: the six functions of A are implemented in `ai/functions.py` and routed from `ai_ask`. The six-part answer (B, C, D) is built for all six: `sales_performance`, `attendance_summary`, `billing_conversion`, `cluster_performance` and `outlet_coverage` give it for why-questions, and `recommended_actions` gives it on its plain question patterns (it has no why route). A plain question to the other five still gets plain facts with source "function:<name>", tier "rule" and no `parts` key. `billing_conversion` has no recommended action and no owner for any role. `sales_variance_drivers` is not built.** Additions only: sections 3.12 and 3.13 are not touched. Lane B (Ashish) builds the panel against the shapes below; the layout example in G is **"layout only, not real figures"**. The first function (`sales_performance`) is pushed first; the others follow in the order of A.
 
 **Scope of the build (agreed with Ashish).** In this order: `sales_performance`, `cluster_performance`, `attendance_summary`, `outlet_coverage`, `recommended_actions`, `billing_conversion`. `beat_adherence` is dropped (not computable yet: no view lists a beat's visits). `sales_variance_drivers` is a stretch item, built only if everything above is done and tested; it is not promised and has no shape here. Every function reads existing `engine/` functions only (no new SQL) and only the viewer's V_SCOPE.
 
@@ -1089,7 +1089,7 @@ billing_conversion(viewer_code, entity=None, as_of=None) -> dict
 | `business_impact` | `{"text": str, "label": "ESTIMATE" or null}` or null | what it costs; `label` is "ESTIMATE" when the figure is an estimate (a card ESTIMATE figure), null when it is a counted gap. null when no figure exists |
 | `recommended_action` | str or null | the top action for the entity (its `action` text) when one exists |
 | `owner` | str or null | "Name (CODE)" of the action's owner, the nearest manager of the affected entity (a suggestion the leader confirms) |
-| `evidence` | list of `{"figure": str, "value": number or str or null, "source": str, "window": str}` | every figure used in any part. `figure` is the key in `facts`; `source` is "function:<name>" of the function the figure came from, or "kpi.kpi_summary" / "kpi.kpi_quality" (the KPI figures the reduced chain and the why-chain read), or "executive.card_facts(month_end_forecast)"; `window` as in A |
+| `evidence` | list of `{"figure": str, "value": number or str or null, "source": str, "window": str}` | every figure used in any part. `figure` is the key in `facts`; `source` is "function:<name>" of the function the figure came from, or "kpi.kpi_summary" / "kpi.kpi_quality" (the KPI figures the reduced chain and the why-chain read), or "kpi.attendance_counts", "actions.top_actions", "executive.card_facts(month_end_forecast)" or "executive.card_facts(no_tse_outlets)"; `window` as in A |
 
 - **`answer`** is the six parts joined as plain text, in this order, one heading per line: "What happened: …", "Why: …" (one entry per line, each starting "- "), "Business impact: …" (starts "ESTIMATE: " when the label is set), "Recommended action: …", "Owner: …", "Evidence: …" (each item as "figure value (window)"). A part that is null is left out. An old panel that shows only `answer` therefore still shows something useful.
 - **Number guard.** Every number in the text of every part is checked against `facts` of the functions used (`ai/guard.py`). A part that fails is set to null; the other parts and the evidence stay.
@@ -1107,6 +1107,12 @@ The cards, `top_actions` and `context` of 3.12 are for the Head of GT and Cluste
 - `recommended_action`: null. `owner`: null.
 - `evidence`: filled.
 - A GT or CH viewer always gets the full chain (cards, signals and the top action).
+
+**Per function (what the chain reads).** Every number passes the guard; a part that fails is left out.
+- `recommended_actions` (on its plain patterns): a GT or CH viewer gets the rank-1 action explained from the engine's own `problem` and `evidence` text, its `expected_impact` (ESTIMATE only when the engine marks it so), its `action` and its owner. Each engine text is kept only if every number in it is backed by a figure of the row; a text the guard rejects is left out and the title and action stay. Other roles get the reduced chain: the sentence that actions are not shown at their level, then their KPI figures.
+- `billing_conversion` (invoiced / ordered, to confirm with the manager): above 1 the answer starts with the fixed sentence "Invoiced is higher than ordered this month. This is not an error: the definition of billing conversion is still to be confirmed with the manager."; at or below 1 the business impact is the counted rupees ordered but not invoiced. `recommended_action` and `owner` are null for every role. The outside-app share is shown to the Head of GT and Cluster Heads only, as a counted share and not as a cause.
+- `cluster_performance`: the direct reports furthest from target, then the completion, absence and invalid-visit links of the one furthest. The Head of GT and Cluster Heads get the month-end ESTIMATE and the top action; others get the counted gap. A DSR has nobody below, so the answer is the D case.
+- `outlet_coverage` (reached / owned, to confirm with the manager): the TSEs with the lowest coverage, then the lowest one's market days against working days and its absent days; "fewer market days means fewer visits" is tagged "plausible". The Head of GT and Cluster Heads get the card 3 ESTIMATE (a different group of outlets from the coverage figure) when outlets have no TSE in market; otherwise the impact is the counted outlets not reached. A DSR has no TSE outlets, so the answer is the D case.
 
 ---
 
@@ -1169,3 +1175,47 @@ Keys (layout only; `<...>` is the value the named function returns):
 Impact figure titles (fixed, same as the page): `field_cost_no_market_work` "Field cost, no market work"; `field_cost_forecast` "Field cost, month-end"; `market_days_lost` "Market days lost"; `outlet_visits_not_made` "Outlet visits not made"; `outlets_no_tse_in_market` "Outlets with no TSE in market"; `secondary_sales_at_risk` "Secondary sales at risk".
 
 Real output, not a stand-in: `docs/samples/report_GT001.json` is the return value of `executive_report("GT001", "2026-12-10")` on the database built from the CSV files; a test compares it with the function.
+
+
+### 3.16 Beat map data [engine/beat_map.py] (NEW, additive)
+**Status: implemented (Lane A), tests in `tests/test_beat_map.py`; real return value in `docs/samples/beat_map_DS001.json`.** Full text: `docs/beat_map_signatures.md`. No existing function or line is changed.
+
+```python
+beat_map(viewer_code: str, person_code: str | None = None) -> dict    # engine/beat_map.py
+```
+
+**What it returns.** The plan lines of the demo date (`clock.today()`, 2026-12-10 in the demo) grouped into beats, each outlet with `latitude`, `longitude` and a status. There is no `as_of` parameter and no other day. Read-only: it writes nothing.
+
+**Who may ask for whom.** `person_code` (default the viewer) must be the viewer or below the viewer in `APP.V_SCOPE`, checked through `kpi._person`; every plan line is also joined to `V_SCOPE` for the viewer. Errors: `BadInput` (viewer code missing or blank), `NotFound` (unknown person), `NotAllowed` (person not in the viewer's team).
+
+**Whose beats.**
+- A DSR or a TSE as `person_code`: their own plan lines only (a TSE does not get the DSRs below).
+- A manager (ASM, RSM, CH, GT): the beats of every DSR and TSE below them. Each beat appears once. A TSE's joint lines on a beat that a DSR in the result also plans are left out (the DSR's list is the beat; on 10 Dec every TSE beat is one of its DSR's). A TSE beat that no DSR in the result plans is listed under the TSE.
+- Lines with `visit_status = 'Removed'` are left out. A person with no plan today gets `beats: []` and all counts 0.
+- Carry-overs are listed under the plan's beat, with `source = "Carry-over"` and `carry_from_beat`.
+
+**Status** (from the plan line, the way `engine/visits.py` writes it): `visited` = `Visited`; `invalid` = `Missed` with a `miss_reason` that starts with `Invalid visit`; `missed` = any other `Missed`; `pending` = `Open` or `Awaiting approval`. Any other `visit_status` raises `InvalidState`.
+
+**Return value**
+```json
+{"role": "DSR", "persona_code": "DS001", "persona_name": "...", "as_of": "2026-12-10",
+ "counts": {"visited": 0, "missed": 0, "invalid": 0, "pending": 0, "outlets": 0, "without_location": 0},
+ "beats": [{"beat_code": "BT004", "beat_name": "...", "locality": "...", "area": "...", "centre_lat": 13.03, "centre_lon": 77.58,
+            "owner_code": "DS001", "owner_name": "...", "owner_role": "DSR",
+            "counts": {"visited": 0, "missed": 0, "invalid": 0, "pending": 0, "outlets": 0, "without_location": 0},
+            "outlets": [{"outlet_code": "OL000076", "outlet_name": "...", "outlet_class": "B", "latitude": 13.03, "longitude": 77.58,
+                         "status": "visited", "miss_reason": null, "source": "Beat", "carry_from_beat": null,
+                         "plan_seq": 1, "permanently_closed": false}]}]}
+```
+- `visited + missed + invalid + pending = outlets`, per beat and in total; the top-level counts are the sums of the beats.
+- Order: beats by `owner_code`, then `beat_code`; outlets by `plan_seq`, then `outlet_code`.
+- Coordinates come from `OUTLET_MASTER.latitude` and `longitude`. If an outlet has none they stay `null` and the outlet is counted in `without_location`; nothing is invented. In the data all 1,000 outlets have coordinates.
+- `permanently_closed` is returned as a flag, the outlet is not hidden.
+- `owner_role` is an addition to the keys asked for.
+
+**Cost.** About 5 small reads for scope and the person, and one read of the plan lines joined to `HIERARCHY_MASTER`, `OUTLET_MASTER` and `BEAT_MASTER`. For the Head of GT on 10 Dec: 8 beats and 215 outlets (the 8 DSRs' lines), not 1,000 outlets, because only the people working that day have plan lines.
+
+**Open items (not confirmed by the manager)**
+1. `pending` for `Open` and `Awaiting approval` was decided by Ashish. After the 19:00 close the job turns them into `Missed` (`Not visited`), so the map changes after the job.
+2. Visits with no plan line (264 in the data) are not on the map.
+3. On 10 Dec no outlet is `invalid` for DS001; `invalid` is covered in the tests by the engine rule and by `V_VISIT_QUALITY`.

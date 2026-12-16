@@ -190,12 +190,12 @@ def test_sales_with_no_explaining_figure_is_the_cannot_establish_case(monkeypatc
                                                  "plan completion for these people and none explains it.")
 
 
-# ---------------------------------------------------------------- the other functions: plain facts until phase 2
+# ---------------------------------------------------------------- the other functions: six-part answers (their plain questions still give plain facts)
 @pytest.mark.parametrize("question,name", [("why is outlet coverage low", "outlet_coverage"), ("why is conversion low", "billing_conversion"),
                                            ("why is one cluster weaker", "cluster_performance"), ("recommended actions", "recommended_actions")])
-def test_phase_two_functions_answer_with_plain_facts_and_no_parts(question, name):
+def test_phase_two_functions_answer_with_the_six_parts(question, name):
     r = ask.ai_ask("GT001", question)
-    assert r["source"] == f"function:{name}" and "parts" not in r and r["tier"] == "rule" and r["sources"][0]["tier"] == "rule"
+    assert r["source"] == f"function:{name}" and list(r["parts"]) == PARTS and r["tier"] == "rule" and r["sources"][0]["tier"] == "rule"
 
 
 def test_conversion_above_one_says_so_in_plain_words():
