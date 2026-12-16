@@ -145,7 +145,7 @@ def test_recommended_actions_rank_one_is_explained(viewer):
     assert p["owner"] == f"{top['owner_name']} ({top['owner_code']})"
     assert str(functions.recommended_actions(viewer)["facts"]["count"]) in p["what_happened"]
     assert p["business_impact"]["label"] == ("ESTIMATE" if top["expected_impact"]["kind"] == "ESTIMATE" else None)
-    assert any(e["figure"] == "rank_1_action" and e["value"] == top["action_id"] and e["source"] == "actions.top_actions" for e in p["evidence"])
+    assert any(e["figure"] == "rank_1_action" and e["value"] == top["title"] and e["source"] == "actions.top_actions" for e in p["evidence"])
     assert top["problem"] in [e["text"] for e in p["why"]]
 
 

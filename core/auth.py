@@ -11,6 +11,7 @@ EVERYONE = LEADERS + ("TSE", "DSR")
 PAGES = {
     "my_day": ("pages/1_My_Day.py", "My Day", EVERYONE),
     "dashboard": ("pages/8_Dashboard.py", "Dashboard", EVERYONE),
+    "beat_map": ("pages/9_Beat_map.py", "Beat map", EVERYONE),
     "plans": ("pages/2_Plans.py", "Plans", LEADERS + ("TSE",)),
     "tasks": ("pages/3_Tasks.py", "Tasks", EVERYONE),
     "team": ("pages/4_Team.py", "Team", LEADERS + ("TSE",)),
