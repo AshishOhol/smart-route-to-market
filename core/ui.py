@@ -6,7 +6,7 @@ from html import escape
 import streamlit as st
 
 from core import a11, auth
-from engine import clock, notifications
+from engine import clock, messages, notifications
 
 BELL_REFRESH_SECONDS = 20
 EMAIL_NOTES = {
@@ -684,23 +684,17 @@ def dm_thread(first: str, second: str) -> str:
 
 
 # ---------------------------------------------------------------- group chats (Messages page)
-def group_name(thread: dict) -> str:
-    """A group thread's name in words, without codes: 'All ASMs', 'TSE team - <name>', 'ASM area - <name>'."""
-    thread_id, kind, title = thread["thread_id"], thread.get("kind"), thread["title"]
-    if kind == "role":
-        return f"All {title}"
-    if kind in ("tse_team", "asm_area"):
-        leader = thread.get("member_names", {}).get(thread_id.rsplit(":", 1)[1])
-        if leader:
-            return f"{'TSE team' if kind == 'tse_team' else 'ASM area'} - {leader}"
-    return title                                  # a manager's team thread is already "Team of <name>"
+def group_name(group: dict) -> str:
+    """The name as messages.message_groups gives it; only a TSE team or ASM area loses its person code:
+    'TSE team - TS003 (Kiran Naik)' becomes 'TSE team - Kiran Naik'."""
+    if group["kind"] in ("tse_team", "asm_area"):
+        return re.sub(r" - \S+ \((.+)\)$", r" - \1", group["name"])
+    return group["name"]
 
 
-def group_choices(viewer: str, threads: dict) -> dict:
-    """{thread_id: name} of the group chats the viewer can open, in the order of `threads` ({thread_id: thread}).
-
-    THE ONE PLACE for the group list: when Lane A has a named-groups function, call it here (the viewer is passed for that)."""
-    return {thread_id: group_name(thread) for thread_id, thread in threads.items() if not thread_id.startswith("DM:")}
+def group_choices(viewer: str) -> dict:
+    """{thread_id: name} of the group chats the viewer can open. THE ONE PLACE for the group list."""
+    return {group["thread_id"]: group_name(group) for group in messages.message_groups(viewer)}
 
 
 def show_notification(persona_code: str, item: dict) -> None:

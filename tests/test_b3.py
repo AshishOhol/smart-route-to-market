@@ -7,7 +7,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from core import auth, ui
-from engine import accounts, clock, jobs, messages, notifications, plans, tasks, team, visits
+from engine import accounts, action_store, actions, clock, jobs, messages, notifications, plans, tasks, team, visits
 from engine.errors import BadInput, InvalidState, NotAllowed
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -505,3 +505,96 @@ def test_messages_page_marks_a_reply_to_a_nudge():
     names = [m.value for m in app.markdown]
     assert "**Kiran Naik** :orange-badge[Nudge]" in names
     assert "**Mahesh Rao** :blue-badge[Reply]" in names
+
+
+# ---- Tasks page: Accept and Comment for every role ----------------------------------------------------------------
+VIEW = "assigned_to_me"
+
+
+def badges(app: AppTest) -> str:
+    return " ".join(m.value for m in app.markdown if m.value.startswith("**"))
+
+
+@pytest.mark.parametrize("code", ["CH002", "RS003", "AS003", "TS003", "DS005"])
+def test_tasks_page_every_role_can_work_on_their_own_task(code):
+    task_id = tasks.create_task("GT001", code, "Visit the A-class outlets", DUE)["task_id"]
+    app = page(code.lower(), "3_Tasks.py")
+    key = f"{VIEW}_{task_id}"
+    keys = {b.key for b in app.button}
+    assert {f"tp_{VIEW}_accept_{task_id}", f"done_{key}", f"snooze_{key}", f"escalate_{key}"} <= keys
+    assert "Visit the A-class outlets** :blue-badge[Open]" in badges(app)
+    app.button(key=f"tp_{VIEW}_accept_{task_id}").click().run()
+    assert not app.exception and not app.error and ":blue-badge[Accepted]" in badges(app)
+    assert f"tp_{VIEW}_accept_{task_id}" not in {b.key for b in app.button}
+    app.text_input(key=f"tp_{VIEW}_text_{task_id}").set_value("Starting today")
+    app.button(key=f"tp_{VIEW}_save_{task_id}").click().run()
+    assert not app.exception and not app.error
+    assert any(t.value.endswith(": Starting today") for t in app.text)
+    assert action_store.latest_comments([task_id])[task_id]["author"] == code
+    app.button(key=f"done_{key}").click().run()
+    assert not app.exception and tasks.list_tasks(code)[0]["status"] == "Done"
+
+
+def test_tasks_page_shows_accepted_for_a_task_accepted_elsewhere():
+    task_id = tasks.create_task("TS003", "DS005", "Call", DUE)["task_id"]
+    actions.accept_task(task_id, "DS005")
+    app = page("ts003", "3_Tasks.py")                                        # the assigner sees it as well
+    assert "Call** :blue-badge[Accepted]" in badges(app)
+    keys = {b.key for b in app.button}
+    assert f"tp_assigned_by_me_save_{task_id}" in keys                       # the assigner comments but cannot accept
+    assert f"tp_assigned_by_me_accept_{task_id}" not in keys
+
+
+def test_tasks_page_a_task_in_two_tabs_has_its_own_controls_in_each():
+    task_id = tasks.create_task("TS003", "DS005", "Call", DUE)["task_id"]
+    tasks.escalate_task(task_id, "DS005")                                    # now in 'Assigned by me' and 'Escalated to me'
+    app = page("ts003", "3_Tasks.py")
+    keys = {b.key for b in app.button}
+    assert not app.exception
+    assert {f"tp_assigned_by_me_save_{task_id}", f"tp_escalated_to_me_save_{task_id}"} <= keys
+
+
+def test_tasks_page_shows_a_refused_accept_once(monkeypatch):
+    task_id = tasks.create_task("TS003", "DS005", "Call", DUE)["task_id"]
+
+    def refuse(*args):
+        raise InvalidState("Task is already done")
+    monkeypatch.setattr(actions, "accept_task", refuse)
+    app = page("ds005", "3_Tasks.py")
+    app.button(key=f"tp_{VIEW}_accept_{task_id}").click().run()
+    assert not app.exception and [e.value for e in app.error] == ["Task is already done"]
+    app.run()
+    assert not app.error
+
+
+# ---- Messages page: the engine's group and people lists -----------------------------------------------------------
+def test_messages_page_offers_a_cluster_head_the_cluster_groups_and_sends_to_one():
+    app = page("ch002", "5_Messages.py")
+    groups = app.selectbox(key="thread_group").options
+    offered = {g["name"] for g in messages.message_groups("CH002")}
+    assert {"ASMs · Cluster CH002", "DSRs · Cluster CH002"} <= set(groups) and len(groups) == len(offered)
+    app.selectbox(key="thread_group").set_value("GRP:ROLE:ASM:CH002").run()
+    app.text_area[0].set_value("Plan review at 4 pm")
+    button(app, "Send").click().run()
+    assert not app.exception and not app.error
+    assert [m["body"] for m in messages.list_messages("GRP:ROLE:ASM:CH002", "CH002")] == ["Plan review at 4 pm"]
+
+
+def test_messages_page_people_come_from_the_engine_messaged_first():
+    messages.send_message("DS005", ui.dm_thread("DS005", "DS006"), "hi")
+    app = page("ds005", "5_Messages.py")
+    people = app.selectbox(key="thread_dm").options
+    found = messages.message_people("DS005")
+    assert len(people) == len(found) and found[0]["persona_code"] == "DS006"
+    assert people[0] == f"{found[0]['persona_name']} ({found[0]['role']})"
+
+
+def test_messages_page_legacy_team_thread_still_works():
+    team_id = next(g["thread_id"] for g in messages.message_groups("RS003") if g["kind"] == "team")
+    assert team_id.startswith("TEAM:")
+    app = page("rs003", "5_Messages.py")
+    app.selectbox(key="thread_group").set_value(team_id).run()
+    app.text_area[0].set_value("Team call tomorrow")
+    button(app, "Send").click().run()
+    assert not app.exception and not app.error
+    assert [m["body"] for m in messages.list_messages(team_id, "RS003")][-1] == "Team call tomorrow"

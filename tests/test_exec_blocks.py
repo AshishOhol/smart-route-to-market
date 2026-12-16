@@ -9,7 +9,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from core import auth, db, exec_blocks, mock
-from engine import actions, executive, tasks
+from engine import actions, executive, messages, tasks
 from engine.errors import BadInput, InvalidState, NotAllowed, NotFound
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -152,7 +152,7 @@ def mock_ranks(at) -> int:
 def test_assign_comment_and_done_change_only_the_session(stand_in):
     at = screen("CH002")
     at.button(key="exec_assign_AC000001").click().run()
-    assert any("Assigned to Meena Krishnan, due 14 Dec" in s.value for s in at.success)
+    assert "0 of 1 done" in drawn(at) and "Meena Krishnan ASM · Open · due 14 Dec 17:00" in " ".join(drawn(at).split())
     assert "exec_assign_AC000001" not in [b.key for b in at.button]          # Assigned: no Assign button any more
     at.text_input(key="exec_text_AC000001").set_value("Please include the A-class list")
     at.button(key="exec_save_AC000001").click().run()
@@ -167,6 +167,15 @@ def test_an_empty_comment_gives_a_clean_message(stand_in):
     at = screen("GT001")
     at.button(key="exec_save_AC000001").click().run()
     assert [e.value for e in at.error] == ["Type a comment first"]
+
+
+def test_one_group_on_the_stand_in(stand_in):
+    at = screen("CH002")
+    at.radio(key="exec_mode_AC000001").set_value("One group").run()
+    assert at.selectbox(key="exec_group_AC000001").options == ["ASMs · Cluster CH002"]
+    at.selectbox(key="exec_group_AC000001").set_value("GRP:ROLE:ASM:CH002")
+    at.button(key="exec_assign_AC000001").click().run()
+    assert not at.exception and not at.error and "0 of 2 done" in drawn(at) and "Arjun Singh" in drawn(at)
 
 
 # ---- the real functions (the switch is off) ----------------------------------------------------------------------
@@ -213,7 +222,7 @@ def test_real_actions_in_order_with_only_the_functions_chips(fresh_db, viewer):
         assert action["title"] in unescape(head)
         chips = [unescape(c) for c in re.findall(r'<span class="x-chip[^"]*">(.*?)</span>', head)]
         assert chips == [c["text"] for c in action["chips"]]
-    assert buttons(at, "exec_assign_") == [a["action_id"] for a in ranked if a["assignable"]]
+    assert buttons(at, "exec_assign_") == [a["action_id"] for a in ranked if a["status"] == "Open"]
 
 
 @pytest.mark.parametrize("count", [0, 2, 7])
@@ -261,60 +270,128 @@ def test_the_note_about_screen_only_saving_is_gone(fresh_db):
     assert not hasattr(exec_blocks, "SCREEN_ONLY_NOTE") and not hasattr(exec_blocks, "saved_key")
 
 
-def test_assign_in_one_click_to_the_suggested_owner(fresh_db):
+def who(at) -> str:
+    """The assignee lines ('2 of 3 done' and one per person) as readable text."""
+    html = "".join(h.proto.body for h in at.get("html") if '<div class="x-who">' in h.proto.body)
+    return " ".join(unescape(re.sub(r"<[^>]+>", " ", re.sub(r"<style>.*?</style>", "", html, flags=re.S))).split())
+
+
+def latest_tasks(count: int) -> list:
+    return db.query(f"select * from app.tasks order by task_id desc limit {count}").to_dict("records")
+
+
+def test_the_suggested_owner_is_already_picked_so_one_click_assigns(fresh_db):
     action = first_assignable("CH002")
+    key = action["action_id"]
     before = task_count()
     at = screen("CH002")
-    assert at.button(key=f"exec_assign_{action['action_id']}").label == f"Assign to {action['owner_name']}"
-    at.button(key=f"exec_assign_{action['action_id']}").click().run()
+    assert at.radio(key=f"exec_mode_{key}").value == "People"
+    assert at.multiselect(key=f"exec_people_{key}").value == [action["owner_code"]]
+    assert at.multiselect(key=f"exec_people_{key}").proto.max_selections == 3
+    assert at.button(key=f"exec_assign_{key}").label == "Assign"
+    at.button(key=f"exec_assign_{key}").click().run()
     assert not at.exception and not at.error and task_count() == before + 1
-    saved = next(a for a in actions.top_actions("CH002") if a["action_id"] == action["action_id"])
+    saved = next(a for a in actions.top_actions("CH002") if a["action_id"] == key)
     assert saved["status"] == "Assigned" and saved["assigned_to"] == action["owner_code"]
-    line = next(s.value for s in at.success if s.value.startswith("Assigned to"))
-    assert action["owner_name"] in line and f"due {exec_blocks.day(saved['due_at'])} 17:00" in line and saved["task_id"] in line
-    assert f"exec_assign_{action['action_id']}" not in [b.key for b in at.button]      # status Assigned: no Assign button
-    assert not at.button(key=f"exec_done_{action['action_id']}").disabled
+    assert "0 of 1 done" in who(at) and f"{action['owner_name']} " in who(at)
+    assert f"Open · due {exec_blocks.day(saved['due_at'])} 17:00" in who(at)
+    assert f"exec_assign_{key}" not in [b.key for b in at.button]                     # assigned: no form any more
+    assert not at.button(key=f"exec_done_{key}").disabled
 
 
 def test_the_status_survives_a_new_session(fresh_db):
     action = first_assignable("CH002")
-    actions.assign_action("CH002", action["action_id"])
+    actions.assign_action("CH002", action["action_id"])              # the old one-person save shows the same way
     at = screen("CH002")                                             # a fresh page: no session memory of the click
-    line = next(s.value for s in at.success if s.value.startswith("Assigned to"))
-    assert action["owner_name"] in line and f"exec_assign_{action['action_id']}" not in [b.key for b in at.button]
+    assert "0 of 1 done" in who(at) and action["owner_name"] in who(at)
+    assert f"exec_assign_{action['action_id']}" not in [b.key for b in at.button]
 
 
-def test_assign_to_someone_else_with_a_due_date_and_a_note(fresh_db):
-    action = first_assignable("CH002")
-    key = action["action_id"]
-    people = actions.assignable_people("CH002", key)
-    other = people[1]
+def test_assign_to_two_people_with_a_due_date_and_a_note(fresh_db):
+    key = first_assignable("CH002")["action_id"]
+    two = actions.assignable_people("CH002", key)[1:3]
+    before = task_count()
     at = screen("CH002")
-    assert not at.selectbox                                              # the picker opens on request
-    at.button(key=f"exec_other_{key}").click().run()
-    picker = at.selectbox(key=f"exec_pick_{key}")
-    assert picker.options[0].endswith("suggested") and len(picker.options) == len(people)
-    picker.select_index(1)
+    at.multiselect(key=f"exec_people_{key}").set_value([p["code"] for p in two])
     at.date_input(key=f"exec_due_{key}").set_value(date(2026, 12, 14))
     at.text_input(key=f"exec_note_{key}").set_value("Start with the A-class list")
-    at.button(key=f"exec_assignto_{key}").click().run()
-    assert not at.exception and not at.error
-    row = db.query("select assigned_to, assigned_by, due_at, description from app.tasks order by task_id desc limit 1").iloc[0]
-    assert (row["assigned_to"], row["assigned_by"]) == (other["code"], "CH002") and str(row["due_at"]).startswith("2026-12-14 17:00")
-    assert "Start with the A-class list" in row["description"]
-    line = next(s.value for s in at.success if s.value.startswith("Assigned to"))
-    assert line.startswith(f"Assigned to {other['name']}, due 14 Dec 17:00")
+    at.button(key=f"exec_assign_{key}").click().run()
+    assert not at.exception and not at.error and task_count() == before + 2
+    rows = latest_tasks(2)
+    assert {r["assigned_to"] for r in rows} == {p["code"] for p in two}
+    assert all(r["assigned_by"] == "CH002" and str(r["due_at"]).startswith("2026-12-14 17:00") for r in rows)
+    assert all("Start with the A-class list" in r["description"] for r in rows)
+    assert "0 of 2 done" in who(at) and all(f"{p['name']} {p['role']} · Open · due 14 Dec 17:00" in who(at) for p in two)
 
 
-def test_the_picker_lists_only_people_below_the_viewer(fresh_db):
-    key = first_assignable("CH001")["action_id"] if any(a["assignable"] for a in actions.top_actions("CH001")) else None
-    if key is None:
-        pytest.skip("CH001 has no assignable action in the seed data")
+@pytest.mark.parametrize("viewer", ["GT001", "CH002"])
+def test_assign_to_one_group_with_the_names_the_function_gives(fresh_db, viewer):
+    key = first_assignable(viewer)["action_id"]
+    offered = messages.groups(viewer)
+    group = next(g for g in offered if g["role"] == "ASM")
+    before = task_count()
+    at = screen(viewer)
+    at.radio(key=f"exec_mode_{key}").set_value("One group").run()
+    assert f"exec_people_{key}" not in [m.key for m in at.multiselect]               # never both
+    box = at.selectbox(key=f"exec_group_{key}")
+    assert box.value is None and box.options == [g["name"] for g in offered]
+    box.set_value(group["group_id"])
+    at.button(key=f"exec_assign_{key}").click().run()
+    assert not at.exception and not at.error and task_count() == before + group["size"]
+    assert f"0 of {group['size']} done" in who(at) and all(m["persona_name"] in who(at) for m in group["members"])
+
+
+@pytest.mark.parametrize("mode", ["People", "One group"])
+def test_assign_with_nothing_chosen_says_so(fresh_db, mode):
+    key = first_assignable("CH002")["action_id"]
+    before = task_count()
+    at = screen("CH002")
+    if mode == "People":
+        at.multiselect(key=f"exec_people_{key}").set_value([])
+    else:
+        at.radio(key=f"exec_mode_{key}").set_value(mode).run()
+    at.button(key=f"exec_assign_{key}").click().run()
+    assert not at.exception and [e.value for e in at.error] == ["choose at least one person or one group"]
+    assert task_count() == before
+
+
+def test_the_people_list_has_only_people_below_the_viewer(fresh_db):
     at = screen("CH001")
-    at.button(key=f"exec_other_{key}").click().run()
-    codes = set(re.findall(r"\((\w+)\)", " ".join(at.selectbox(key=f"exec_pick_{key}").options)))
     scope = set(auth.check_login("ch001", "Demo@123")["scope"]) - {"CH001"}
-    assert codes and codes <= scope
+    boxes = [m for m in at.multiselect if m.key.startswith("exec_people_")]
+    assert boxes
+    for box in boxes:
+        codes = set(re.findall(r"\((\w+)\)", " ".join(box.options)))
+        assert codes and codes <= scope
+
+
+def test_each_status_is_read_again_on_every_draw(fresh_db):
+    action = first_assignable("CH002")
+    key = action["action_id"]
+    two = [p["code"] for p in actions.assignable_people("CH002", key)[:2]]
+    at = screen("CH002")
+    made = actions.assign_action_multi("CH002", key, assignees=two, due_at="2026-12-09 17:00:00")["tasks"]
+    first, second = made
+    at.run()                                   # assigned elsewhere while the Top 5 is still cached as Open: no form, the lines
+    assert not at.exception and "0 of 2 done" in who(at) and f"exec_assign_{key}" not in [b.key for b in at.button]
+    assert who(at).count("overdue") == 2
+    actions.accept_task(first["task_id"], first["assigned_to"])
+    actions.comment_task(second["task_id"], second["assigned_to"], "Visiting on Friday")
+    at.run()
+    assert "Accepted" in who(at) and f"{second['assigned_to_name']}: Visiting on Friday" in who(at)
+    tasks.update_task(second["task_id"], second["assigned_to"], "done")
+    at.run()
+    assert "1 of 2 done" in who(at) and "Done · due" in who(at) and who(at).count("overdue") == 1
+    assert not at.button(key=f"exec_done_{key}").disabled                           # Done stays the assigner's own button
+
+
+def test_another_leader_sees_the_status_too(fresh_db):
+    key = first_assignable("CH002")["action_id"]
+    actions.assign_action("CH002", key)
+    at = screen("GT001")
+    if key not in buttons(at, "exec_done_"):
+        pytest.skip("the cluster action is not in the Head of GT's Top 5")
+    assert not at.exception and "0 of 1 done" in who(at)
 
 
 def test_done_removes_the_action_and_the_next_one_moves_up(fresh_db):
@@ -333,6 +410,7 @@ def test_a_done_action_with_a_task_closes_the_task_too(fresh_db):
     action = first_assignable("CH002")
     at = screen("CH002")
     at.button(key=f"exec_assign_{action['action_id']}").click().run()
+    assert "0 of 1 done" in who(at)
     at.button(key=f"exec_done_{action['action_id']}").click().run()
     assert action["action_id"] not in buttons(at, "exec_done_")
     assert actions.assigned_tasks("CH002")[0]["status"] == "Done"
@@ -363,7 +441,7 @@ REFUSALS = [NotFound("Action AC000009 is not in today's list"), NotAllowed("Only
 def test_each_refusal_of_assign_shows_its_message_and_does_not_crash(fresh_db, monkeypatch, error):
     def refuse(*args, **kwargs):
         raise error
-    monkeypatch.setattr(actions, "assign_action", refuse)
+    monkeypatch.setattr(actions, "assign_action_multi", refuse)
     at = screen("CH002")
     key = first_assignable("CH002")["action_id"]
     at.button(key=f"exec_assign_{key}").click().run()
@@ -388,16 +466,22 @@ def test_each_refusal_of_done_and_comment_shows_its_message(fresh_db, monkeypatc
 def test_each_refusal_of_the_picker_and_the_reads_shows_its_message(fresh_db, monkeypatch, error):
     def refuse(*args, **kwargs):
         raise error
+    for name in ("assignable_people", "action_assignees", "action_comments"):
+        exec_blocks.refresh()
+        with monkeypatch.context() as patch:
+            patch.setattr(actions, name, refuse)
+            at = screen("CH002")
+        assert not at.exception and [e.value for e in at.error].count(str(error)) >= 1, name
+
+
+def test_each_refusal_of_the_group_list_shows_its_message(fresh_db, monkeypatch):
+    def refuse(*args, **kwargs):
+        raise NotAllowed("Named groups are for the Head of GT and Cluster Heads")
+    monkeypatch.setattr(messages, "groups", refuse)
     key = first_assignable("CH002")["action_id"]
-    monkeypatch.setattr(actions, "assignable_people", refuse)
     at = screen("CH002")
-    at.button(key=f"exec_other_{key}").click().run()
-    assert not at.exception and [e.value for e in at.error] == [str(error)]
-    monkeypatch.undo()
-    exec_blocks.refresh()
-    monkeypatch.setattr(actions, "action_comments", refuse)
-    at = screen("CH002")
-    assert not at.exception and [e.value for e in at.error].count(str(error)) >= 1
+    at.radio(key=f"exec_mode_{key}").set_value("One group").run()
+    assert not at.exception and "Named groups are for the Head of GT and Cluster Heads" in [e.value for e in at.error]
 
 
 # ---- what a click recomputes and what it does not ------------------------------------------------------------------
@@ -426,7 +510,7 @@ def counter(fresh_db, monkeypatch):
     seen = Counter(monkeypatch)
     for module, name, position in [(executive, "impact_figures", None), (executive, "cards", None), (actions, "top_actions", None),
                                    (actions, "assigned_tasks", None), (actions, "action_comments", 1),
-                                   (actions, "assignable_people", 1)]:
+                                   (actions, "assignable_people", 1), (actions, "action_assignees", 1)]:
         seen.watch(module, name, position)
     return seen
 
@@ -440,7 +524,7 @@ def test_assign_refreshes_the_top_5_and_the_tasks_but_not_the_figures_and_cards(
     assert not at.exception and not at.error
     assert (counter["impact_figures"], counter["cards"]) == (1, 1)                 # not computed again
     assert (counter["top_actions"], counter["assigned_tasks"]) == (2, 2)           # the Top 5 and the tasks list were read again
-    assert any(s.value.startswith("Assigned to") for s in at.success) and key not in " ".join(buttons(at, "exec_assign_"))
+    assert "0 of 1 done" in who(at) and key not in " ".join(buttons(at, "exec_assign_"))
     assert "Tasks you assigned" in [s.value for s in at.subheader] and exec_blocks.NO_TASKS not in [c.value for c in at.caption]
 
 
@@ -482,13 +566,21 @@ def test_assign_and_done_read_no_comments_except_for_an_action_that_moves_up(cou
 
 def test_a_write_does_not_clear_the_people_list(counter):
     key = first_assignable("CH002")["action_id"]
-    counter.calls.clear()
+    counter.calls.clear(), counter.by_id.clear()
     at = screen("CH002")
-    at.button(key=f"exec_other_{key}").click().run()
-    assert counter["assignable_people"] == 1 and at.selectbox(key=f"exec_pick_{key}")
+    assert counter.by_id[("assignable_people", key)] == 1
     at.text_input(key=f"exec_text_{key}").set_value("A note")
     at.button(key=f"exec_save_{key}").click().run()                                  # a write on the same action
-    assert at.selectbox(key=f"exec_pick_{key}") and counter["assignable_people"] == 1
+    assert at.multiselect(key=f"exec_people_{key}") and counter.by_id[("assignable_people", key)] == 1
+
+
+def test_the_assignee_status_is_never_cached(counter):
+    ids = [a["action_id"] for a in actions.top_actions("CH002")]
+    counter.calls.clear(), counter.by_id.clear()
+    at = screen("CH002")
+    at.run()                                                                         # as on the 30 second refresh
+    assert [counter.by_id[("action_assignees", i)] for i in ids] == [2] * len(ids)
+    assert counter["top_actions"] == 1
 
 
 def test_the_timing_log_goes_to_the_terminal_and_never_to_the_screen(fresh_db, capsys):
@@ -498,7 +590,7 @@ def test_the_timing_log_goes_to_the_terminal_and_never_to_the_screen(fresh_db, c
     at.button(key=f"exec_assign_{key}").click().run()
     out = capsys.readouterr().out
     line = next(l for l in out.splitlines() if l.startswith("[exec timing] Assign"))
-    assert key in line and "assign_action " in line and "top_actions " in line and "impact_figures" not in line
+    assert key in line and "assign_action_multi " in line and "top_actions " in line and "impact_figures" not in line
     assert "click to redrawn" in line
     assert not [e for e in at.get("html") if "exec timing" in e.proto.body] and not [m for m in at.markdown if "exec timing" in m.value]
     assert not [c for c in at.caption if "exec timing" in c.value] and not [t for t in at.text if "exec timing" in t.value]
@@ -817,6 +909,6 @@ def test_assigning_on_the_dashboard_writes_one_task(fresh_db):
     count = lambda: len(db.query("select task_id from app.tasks"))
     before = count()
     app = dashboard("ch002")
-    next(b for b in app.button if b.key.startswith("exec_assign_")).click().run()
+    app.button(key=f"exec_assign_{first_assignable('CH002')['action_id']}").click().run()
     assert not app.exception and not app.error and count() == before + 1
-    assert any(s.value.startswith("Assigned to") for s in app.success)
+    assert any("0 of 1 done" in h.proto.body for h in app.get("html"))
