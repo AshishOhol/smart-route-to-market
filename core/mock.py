@@ -216,7 +216,8 @@ def cards(viewer_code: str, as_of=None) -> list:
 
 
 def _state() -> dict:
-    return st.session_state.setdefault("exec_mock", {"actions": {}, "tasks": 0, "comments": 0})
+    return st.session_state.setdefault("exec_mock", {"actions": {}, "tasks": 0, "comments": 0, "action_comments": {},
+                                                     "task_comments": {}, "reminded": []})
 
 
 def top_actions(viewer_code: str, as_of=None, limit=None) -> list:
@@ -261,8 +262,25 @@ def comment_action(viewer_code: str, action_id: str, body: str) -> dict:
         raise BadInput("Type a comment first")
     state = _state()
     state["comments"] += 1
-    return {"action_id": action_id, "event_id": f"AV{state['comments']:06d}", "by": viewer_code, "at": NOW,
-            "body": body.strip()}
+    event = {"action_id": action_id, "event_id": f"AV{state['comments']:06d}", "by": viewer_code, "at": NOW,
+             "body": body.strip()}
+    state["action_comments"].setdefault(action_id, []).append(event)
+    return event
+
+
+def action_comments(viewer_code: str, action_id: str) -> list:
+    """Stand-in comments of one action, oldest first (this session only)."""
+    _action(viewer_code, action_id)
+    return [{"event_id": e["event_id"], "by": e["by"], "by_name": e["by"], "at": e["at"], "body": e["body"]}
+            for e in _state()["action_comments"].get(action_id, [])]
+
+
+def assignable_people(viewer_code: str, action_id: str) -> list:
+    """Stand-in picker list: the suggested owner first, then one other person."""
+    action = _action(viewer_code, action_id)
+    others = [("AS003", "Arjun Singh", "ASM")] if action["owner_code"] != "AS003" else []
+    return [{"code": action["owner_code"], "name": action["owner_name"], "role": "ASM", "suggested": True}] + [
+        {"code": c, "name": n, "role": r, "suggested": False} for c, n, r in others]
 
 
 def mark_action_done(viewer_code: str, action_id: str) -> dict:
@@ -282,7 +300,39 @@ def impact_figures(viewer_code: str, as_of=None) -> list:
 def assigned_tasks(viewer_code: str, status=None, as_of=None) -> list:
     """The sheet's example is CH002's; the other viewers have no stand-in tasks."""
     _cluster(viewer_code)
-    return json.loads(TASKS_CH002) if viewer_code == "CH002" else []
+    rows = json.loads(TASKS_CH002) if viewer_code == "CH002" else []
+    for row in rows:
+        said = _state()["task_comments"].get(row["task_id"])
+        if said:
+            row["latest_comment"] = {"text": said[-1]["body"], "author": viewer_code, "author_name": viewer_code, "at": NOW}
+    return rows
+
+
+def _task(viewer_code: str, task_id: str) -> dict:
+    row = next((t for t in assigned_tasks(viewer_code) if t["task_id"] == task_id), None)
+    if row is None:
+        raise NotFound(f"Unknown task {task_id}")
+    return row
+
+
+def remind_task(task_id: str, actor_code: str) -> dict:
+    """Stand-in reminder: one per task in this session; refused for a Done task."""
+    task = _task(actor_code, task_id)
+    if task["status"] == "Done":
+        raise InvalidState("Task is already done")
+    if task_id in _state()["reminded"]:
+        raise InvalidState("A reminder was already sent; wait 24 hours between reminders")
+    _state()["reminded"].append(task_id)
+    return {"task_id": task_id, "reminded": task["assigned_to"], "message_id": "MS900001", "at": NOW}
+
+
+def comment_task(task_id: str, actor_code: str, body: str) -> dict:
+    """Stand-in task comment (this session only)."""
+    _task(actor_code, task_id)
+    if not str(body or "").strip():
+        raise BadInput("Type a comment first")
+    _state()["task_comments"].setdefault(task_id, []).append({"body": body.strip()})
+    return {"task_id": task_id, "event_id": "AV900001", "by": actor_code, "at": NOW, "body": body.strip()}
 
 
 def method_and_assumptions(viewer_code: str) -> dict:

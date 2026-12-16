@@ -732,7 +732,7 @@ SHELL_CSS = """<style>
 .stApp{background:#F1F5F9;color:#0F1B3D;font-family:Inter,"Segoe UI",system-ui,sans-serif}
 [data-testid="stHeader"],[data-testid="stSidebar"],[data-testid="stSidebarCollapsedControl"]{display:none}
 .stMainBlockContainer{padding:0 2rem 6rem;max-width:none}
-.st-key-shell{background:#0F2A6B;margin:0 -2rem .5rem;padding:0 2rem;width:calc(100% + 4rem) !important;max-width:none !important;box-sizing:border-box}
+.st-key-shell{background:#0F2A6B;margin:0 -2rem .5rem;padding:0 1.25rem;width:calc(100% + 4rem) !important;max-width:none !important;box-sizing:border-box}
 .st-key-topbar{padding:10px 0}
 .st-key-topbar button{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.4);border-radius:8px;min-height:36px;padding:0 14px}
 .st-key-topbar button:hover{background:rgba(255,255,255,.12);border-color:#fff;color:#fff}
@@ -742,6 +742,13 @@ SHELL_CSS = """<style>
 .st-key-tabbar a,.st-key-tabbar a p{color:#C9D6F2 !important;font-size:14px}
 .st-key-tabbar a:hover,.st-key-tabbar a:hover p,.st-key-tab_on a,.st-key-tab_on a p{color:#fff !important}
 .st-key-tab_on a{font-weight:600;border-bottom-color:#38BDF8}
+@media (min-width:641px){
+.st-key-tabbar [data-testid="stHorizontalBlock"]{gap:24px}
+.st-key-tabbar [data-testid="stColumn"]{flex:0 0 auto !important;width:auto !important;min-width:0 !important}
+.st-key-topbar [data-testid="stHorizontalBlock"]{gap:12px}
+.st-key-topbar [data-testid="stColumn"]{flex:0 0 auto !important;width:auto !important;min-width:0 !important}
+.st-key-topbar [data-testid="stColumn"]:first-child{flex:1 1 0 !important}
+}
 .rtm-brand{display:flex;align-items:center;gap:12px;min-width:0}
 .rtm-logo{flex:none;background:#fff;color:#0F2A6B;font:700 14px "Space Grotesk",Inter,sans-serif;border-radius:8px;padding:7px 9px}
 .rtm-b1{color:#fff;font-weight:600;font-size:15px;line-height:1.2}
@@ -761,9 +768,19 @@ background:linear-gradient(135deg,#0F2A6B,#0089CC);box-shadow:0 6px 18px rgba(15
 .st-key-asst_fab button span{font-size:30px;color:#fff}
 .asst-head{background:linear-gradient(100deg,#0F2A6B,#0089CC);color:#fff;border-radius:8px;padding:10px 14px;margin-bottom:6px;
 font:600 15px Inter,sans-serif}
+[data-testid="stPopoverBody"]:has(.st-key-asst_body){min-width:min(520px,calc(100vw - 2rem)) !important;max-width:calc(100vw - 2rem) !important}
+.st-key-asst_body{max-height:calc(100vh - 190px) !important}
+.st-key-asst_history{height:clamp(200px,calc(100vh - 500px),360px) !important}
+.st-key-asst_chips{gap:.3rem}
+.st-key-asst_chips button{min-height:30px;padding:3px 12px;border-radius:999px;background:#E8F1FA;border:1px solid #C9DAF0;color:#0F2A6B;
+justify-content:flex-start;text-align:left}
+.st-key-asst_chips button:hover{background:#DCEBFA;border-color:#0069A8;color:#0F2A6B}
+.st-key-asst_chips button p{font-size:12px;line-height:1.25;color:#0F2A6B}
 </style>"""
 ASSISTANT_PENDING = "Assistant is being connected"
-PANEL_WIDTH, PANEL_HEIGHT = 342, 451           # inside the popover padding and the header: about 390 x 560 in all
+PANEL_WIDTH, PANEL_HEIGHT = 460, 600           # inside the popover padding and the header (was 342 x 451). SHELL_CSS widens the popover,
+                                               # caps the height by the window (max-height) and sets the chat height (.st-key-asst_history)
+CHIP_LIMIT = 5                                 # suggested questions shown (ai.intents.suggestions(role, CHIP_LIMIT))
 
 
 def _initials(name: str) -> str:
@@ -806,15 +823,54 @@ def tab_bar(pages: list, current) -> None:
             st.page_link(page, label=page.title)
 
 
+def chip_questions(role) -> list:
+    """The role's suggested questions from ai.intents; none when ai.intents has no list for the role (it would give GT's)."""
+    from ai import intents
+    return intents.suggestions(role, CHIP_LIMIT) if role in intents.SUGGESTIONS else []
+
+
+def ask_chip(viewer: str, question: str) -> None:
+    """Chip callback: only notes the question. It is asked in the draw (answer_chip), never on a plain redraw."""
+    st.session_state[f"asst_chip_run_{viewer}"] = question
+
+
+def answer_chip(viewer: str, reply_to) -> None:
+    """Ask the chip clicked on the last run and add its turn to the chat the way ai.assistant_panel.render_chat does
+    ({"question", "res"}, session key asst_chat_<viewer>, newest last). The click is forgotten only after the turn is saved,
+    so a refresh tick that stops this run earlier leaves it pending for the next run."""
+    key = f"asst_chip_run_{viewer}"
+    question = st.session_state.get(key)
+    if not question:
+        return
+    res = reply_to(viewer, question)
+    st.session_state.setdefault(f"asst_chat_{viewer}", []).append({"question": question, "res": res})
+    st.session_state.pop(key, None)
+
+
+def suggestion_chips(user: dict, reply_to) -> None:
+    """The role's suggested questions as small buttons, two to a row, above the chat; a click asks the question."""
+    questions = chip_questions(user.get("role"))
+    if not questions:
+        return
+    answer_chip(user["persona_code"], reply_to)
+    with st.container(key="asst_chips"):
+        st.caption("Try one of these:")
+        for start in range(0, len(questions), 2):
+            for column, number in zip(st.columns(2, gap="small"), range(start, min(start + 2, len(questions)))):
+                column.button(questions[number], key=f"asst_chip_{number}", width="stretch", on_click=ask_chip,
+                              args=(user["persona_code"], questions[number]))
+
+
 def _assistant_body(user: dict) -> None:
-    """The assistant (ai/assistant_panel.py); a grey line until that file exists."""
+    """The assistant (ai/assistant_panel.py): the role's suggested questions, then the chat; a grey line until that file exists."""
     try:
-        from ai.assistant_panel import render_assistant_body
+        from ai.assistant_panel import render_assistant_body, reply_to
     except ModuleNotFoundError as err:
         if err.name not in ("ai", "ai.assistant_panel"):
             raise                                   # a missing library inside the panel is a real error, not "not connected yet"
         st.caption(ASSISTANT_PENDING)
         return
+    suggestion_chips(user, reply_to)
     render_assistant_body(user, key_prefix="asst", chat_only=True)
 
 

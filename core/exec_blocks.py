@@ -1,24 +1,35 @@
-"""Executive screen blocks for the Head of GT and Cluster Heads (CONTRACT 3.12): impact figures, five cards, the Top 5 next
-actions, the tasks you assigned, and Method and assumptions.
+"""Executive screen blocks for the Head of GT and Cluster Heads (CONTRACT 3.12): impact figures, the executive summary, five
+cards, the Top 5 next actions, the tasks you assigned, and Method and assumptions.
 
 Drawing only. The figures, texts, chips and scope come from engine.executive and engine.actions (or core/mock.py).
-Assign, comment and done have no write functions yet, so they are kept in st.session_state only.
+Assign, comment, done, remind and task comments are the real save functions of engine.actions (CONTRACT 3.12); after each
+successful write the cached reads are cleared, and the click reruns this block, so the screen never shows an old status.
+The executive summary is read from ai.summary (saved copy only); the model is called only after a click on its button.
 """
+import logging
+import time
+from datetime import date
 from html import escape
 
 import streamlit as st
 
+from ai import assistant_panel, summary
 from core import mock
 from engine import clock
-from engine.errors import BadInput, ContractError, InvalidState
+from engine.errors import ContractError, NotAllowed, NotFound
+
+log = logging.getLogger("exec_blocks")
 
 USE_STAND_IN = False           # THE SWITCH: True draws core/mock.py instead of engine.executive and engine.actions
-REAL_WRITES = False            # True once engine.actions has assign_action, comment_action, mark_action_done, action_comments
+REAL_WRITES = True             # the save functions of engine.actions exist (CONTRACT 3.12); the screen always calls them
+
+TIMING_LOG = True              # prints the seconds of each engine call after an Assign / Done / Comment / Remind click to the
+                               # terminal (never on the screen). SWITCH IT OFF (False) BEFORE THE DEMO.
+CLICK_KEY = "exec_click"       # the click being timed (session_state)
 
 ROLES = ("GT", "CH")
 TOP = 5
 CACHE_SECONDS = 300            # the cards cover completed days only; the key also holds the demo time
-SCREEN_ONLY_NOTE = "Saved on this screen only until the action tables are added"
 NO_TASKS = "No tasks assigned yet."
 STATUSES = ("green", "amber", "red")       # card["status"] from engine.executive.cards(); None = no colour
 IMPACT_TITLES = {"field_cost_no_market_work": "Field cost, no market work", "field_cost_forecast": "Field cost, month-end",
@@ -26,6 +37,9 @@ IMPACT_TITLES = {"field_cost_no_market_work": "Field cost, no market work", "fie
                  "outlets_no_tse_in_market": "Outlets with no TSE in market",
                  "secondary_sales_at_risk": "Secondary sales at risk"}          # the function returns no title of its own
 DEMO_NOTE = "Rupee estimates use demo values that the manager has not confirmed."
+NO_SUMMARY = "No summary has been written for today yet. Click the button to write one."      # the same words the AI tab used
+SUMMARY_UNAVAILABLE = "No summary is available for this account."
+SUMMARY_FAILED = "The summary could not be written. Try again in a moment."
 
 CSS = """<style>
 [class*="st-key-execcard_"],[class*="st-key-execact_"]{background:#FFFFFF;border-radius:10px}
@@ -78,57 +92,158 @@ def actions_source():
 
 
 @st.cache_data(ttl=CACHE_SECONDS, show_spinner="Working out the figures...")
-def real_data(viewer: str, demo_now: str) -> tuple:
-    """(impact figures, cards, actions) from the engine; cached so a click does not recompute them."""
-    return cards_source().impact_figures(viewer), cards_source().cards(viewer), actions_source().top_actions(viewer)
+def real_figures_cards(viewer: str, demo_now: str) -> tuple:
+    """(impact figures, cards) from the engine. A save does not change them, so a save never clears this cache."""
+    return (engine_call("impact_figures", cards_source().impact_figures, viewer),
+            engine_call("cards", cards_source().cards, viewer))
+
+
+@st.cache_data(ttl=CACHE_SECONDS, show_spinner=False)
+def real_actions(viewer: str, demo_now: str) -> list:
+    """The ranked actions. Assign and Done change them (status, who moves up), so those two clear this cache."""
+    return engine_call("top_actions", actions_source().top_actions, viewer)
+
+
+@st.cache_data(ttl=CACHE_SECONDS, show_spinner=False)
+def real_people(viewer: str, action_id: str, demo_now: str) -> list:
+    """Who the viewer may assign the action to. Not cleared by a write: who sits below the viewer does not change."""
+    return engine_call("assignable_people", actions_source().assignable_people, viewer, action_id)
+
+
+def refresh_actions() -> None:
+    """After Assign or Done: forget only the ranked actions (the tasks list is read fresh on every draw)."""
+    real_actions.clear()
+
+
+def refresh() -> None:
+    """Forget every cached read (the tests use it to start clean)."""
+    real_figures_cards.clear()
+    real_actions.clear()
+    real_people.clear()
 
 
 def screen_data(viewer: str) -> tuple:
-    """(impact figures, cards, at most TOP actions) with what this screen has done to the actions."""
+    """(impact figures, cards, at most TOP actions); the engine already drops Done actions, so the next one moves up."""
     if USE_STAND_IN:                                  # the stand-in reads the session itself
         return mock.impact_figures(viewer), mock.cards(viewer), mock.top_actions(viewer)[:TOP]
-    figures, cards, ranked = real_data(viewer, str(clock.now_dt()))
-    if REAL_WRITES:
-        return figures, cards, ranked[:TOP]
-    return figures, cards, [{**a, "status": st.session_state.get(saved_key(viewer, a, "status"), a["status"])} for a in ranked[:TOP]]
+    now = str(clock.now_dt())
+    figures, cards = real_figures_cards(viewer, now)
+    return figures, cards, real_actions(viewer, now)[:TOP]
 
 
-# ---------------------------------------------------------------- writes (on this screen only until REAL_WRITES)
-def saved_key(viewer: str, action: dict, what: str) -> str:
-    return f"exec_{what}_{viewer}_{action['action_id']}"
+def people_for(viewer: str, action_id: str) -> list:
+    """assignable_people: suggested owner first."""
+    if USE_STAND_IN:
+        return mock.assignable_people(viewer, action_id)
+    return real_people(viewer, action_id, str(clock.now_dt()))
 
 
-def assign(viewer: str, action: dict) -> dict:
-    if USE_STAND_IN or REAL_WRITES:
-        return actions_source().assign_action(viewer, action["action_id"])
-    if action["status"] != "Open":
-        raise InvalidState(f"The action is already {action['status']}")
-    st.session_state[saved_key(viewer, action, "status")] = "Assigned"
-    return {"assigned_to_name": action["owner_name"], "due_at": f"{action['due_date']} 17:00:00", "task_id": None}
+def comments_of(viewer: str, action_id: str, reload: bool = False) -> list:
+    """The comments of one action, oldest first. Kept in this session, one entry per action: read once when the action is
+    first drawn, and read again only for the action that just got a comment."""
+    kept = st.session_state.setdefault(f"exec_comments_{viewer}", {})
+    if reload or action_id not in kept:
+        kept[action_id] = engine_call("action_comments", actions_source().action_comments, viewer, action_id)
+    return kept[action_id]
 
 
-def finish(viewer: str, action: dict) -> None:
-    if USE_STAND_IN or REAL_WRITES:
-        actions_source().mark_action_done(viewer, action["action_id"])
+# ---------------------------------------------------------------- timing log (terminal only)
+def engine_call(name: str, function, *args):
+    """Call an engine function; while a click is being timed, note how many seconds it took."""
+    started = time.perf_counter()
+    try:
+        return function(*args)
+    finally:
+        record = st.session_state.get(CLICK_KEY) if TIMING_LOG else None
+        if record is not None:
+            record["calls"].append((name, time.perf_counter() - started))
+
+
+def start_click(label: str) -> None:
+    """A click begins: from now on the engine calls are noted."""
+    if TIMING_LOG:
+        st.session_state[CLICK_KEY] = {"label": label, "started": time.perf_counter(), "calls": []}
+
+
+def finish_click() -> None:
+    """The block has been drawn after the click: print one line to the terminal."""
+    record = st.session_state.pop(CLICK_KEY, None) if TIMING_LOG else None
+    if record is not None:
+        parts = " | ".join(f"{name} {seconds:.2f}s" for name, seconds in record["calls"]) or "no engine call"
+        print(f"[exec timing] {record['label']}: {parts} | click to redrawn {time.perf_counter() - record['started']:.2f}s",
+              flush=True)
+
+
+# ---------------------------------------------------------------- writes (button callbacks)
+def memo(viewer: str, ref_id: str, what: str) -> str:
+    """Session key of a short-lived message about one action or task (an error, the assigned result, a reminder sent)."""
+    return f"exec_{what}_{viewer}_{ref_id}"
+
+
+def attempt(viewer: str, ref_id: str, label: str, call, clear=None) -> None:
+    """Run one write from a button callback. A refusal (InvalidState, NotAllowed, BadInput, NotFound) is kept as a message for
+    st.error; a success runs `clear` (the caches this write makes stale). The click reruns the block by itself."""
+    error_key = memo(viewer, ref_id, "error")
+    st.session_state.pop(error_key, None)
+    start_click(f"{label} {ref_id}")
+    try:
+        call()
+    except ContractError as error:
+        st.session_state[error_key] = str(error)
         return
-    st.session_state[saved_key(viewer, action, "status")] = "Done"
+    if clear:
+        clear()
 
 
-def comment(viewer: str, action: dict, body: str) -> None:
-    if USE_STAND_IN or REAL_WRITES:
-        event = actions_source().comment_action(viewer, action["action_id"], body)
-    elif not body.strip():
-        raise BadInput("Type a comment first")
-    else:
-        event = {"by": viewer, "at": str(clock.now_dt()), "body": body.strip()}
-    if not REAL_WRITES:
-        st.session_state.setdefault(saved_key(viewer, action, "comments"), []).append(event)
+def do_assign(viewer: str, action: dict, assigned_to=None, due_at=None, note=None) -> None:
+    """Assign; assigned_to=None means the suggested owner."""
+    def call():
+        result = engine_call("assign_action", actions_source().assign_action, viewer, action["action_id"],
+                             assigned_to, due_at, note)
+        st.session_state[memo(viewer, action["action_id"], "assigned")] = result
+    attempt(viewer, action["action_id"], "Assign", call, refresh_actions)
 
 
-def comments_of(viewer: str, action: dict) -> list:
-    if REAL_WRITES:
-        return actions_source().action_comments(viewer, action["action_id"])
-    return st.session_state.get(saved_key(viewer, action, "comments"), [])
+def do_assign_picked(viewer: str, action: dict) -> None:
+    """Assign to the person picked in the form, with the optional due date (17:00, the default time) and note."""
+    key = action["action_id"]
+    picked = st.session_state.get(f"exec_codes_{key}", {}).get(st.session_state.get(f"exec_pick_{key}"))
+    due = st.session_state.get(f"exec_due_{key}")
+    due_at = f"{due.isoformat()} 17:00:00" if due else None
+    do_assign(viewer, action, picked, due_at, st.session_state.get(f"exec_note_{key}"))
+
+
+def do_done(viewer: str, action: dict) -> None:
+    """Mark the action done; it leaves the Top 5 on the next draw."""
+    def call():
+        engine_call("mark_action_done", actions_source().mark_action_done, viewer, action["action_id"])
+        st.session_state[memo(viewer, "flash", "done")] = f"Marked done: {action['title']}"
+    attempt(viewer, action["action_id"], "Done", call, refresh_actions)
+
+
+def do_comment(viewer: str, action: dict) -> None:
+    """Comment; only this action's comments are read again. The ranked actions do not change, so nothing is cleared."""
+    key = action["action_id"]
+
+    def call():
+        engine_call("comment_action", actions_source().comment_action, viewer, key,
+                    st.session_state.get(f"exec_text_{key}", ""))
+        comments_of(viewer, key, reload=True)
+    attempt(viewer, key, "Comment", call)
+
+
+def do_remind(viewer: str, task: dict) -> None:
+    """Remind the assignee of a task (a nudge)."""
+    def call():
+        engine_call("remind_task", actions_source().remind_task, task["task_id"], viewer)
+        st.session_state[memo(viewer, task["task_id"], "reminded")] = f"Reminder sent to {task['assigned_to_name']}."
+    attempt(viewer, task["task_id"], "Remind", call)
+
+
+def do_task_comment(viewer: str, task: dict) -> None:
+    attempt(viewer, task["task_id"], "Task comment", lambda: engine_call(
+        "comment_task", actions_source().comment_task, task["task_id"], viewer,
+        st.session_state.get(f"exec_ttext_{task['task_id']}", "")))
 
 
 # ---------------------------------------------------------------- formatting
@@ -183,6 +298,75 @@ def impact_html(figures: list) -> str:
     return f'<div class="x"><div class="x-imps">{cards}</div>{note}</div>'
 
 
+# ---------------------------------------------------------------- executive summary
+def sum_key(viewer: str, what: str) -> str:
+    """Session key of the summary block: 'run' = a click waiting to be carried out, 'error' = why the last write failed."""
+    return f"exec_sum_{what}_{viewer}"
+
+
+def ask_summary(viewer: str, refresh: bool) -> None:
+    """Button callback: only notes the click. The model is called in the draw (with a spinner), never here and never on a
+    plain redraw, so the dashboard's 30-second refresh cannot start it."""
+    st.session_state[sum_key(viewer, "run")] = {"refresh": refresh}
+    st.session_state.pop(sum_key(viewer, "error"), None)
+
+
+def write_summary(viewer: str) -> dict | None:
+    """Carry out the click noted by ask_summary (if any); return the fresh summary, or None when nothing was written.
+
+    The click is forgotten right after the call returns, with no st call in between. A refresh tick that stops this run before
+    the call (at the spinner) leaves the click pending, so the next run writes it; a tick that stops the run after the call
+    finds the summary already saved (ai.summary saves it itself). A refusal is kept as a message for st.error."""
+    run = st.session_state.get(sum_key(viewer, "run"))
+    if run is None:
+        return None
+    fresh = None
+    with st.spinner("Writing the summary..."):
+        try:
+            fresh = summary.ai_summary(viewer, refresh=run["refresh"])
+        except ContractError as error:
+            st.session_state[sum_key(viewer, "error")] = str(error)
+        except Exception:                          # a bug or a database problem: say so, keep the detail in the log, do not retry
+            log.exception("Executive summary for %s could not be written", viewer)
+            st.session_state[sum_key(viewer, "error")] = SUMMARY_FAILED
+        st.session_state.pop(sum_key(viewer, "run"), None)
+    return fresh
+
+
+def show_summary(slot, res: dict | None) -> None:
+    """Put the summary (or the empty-state text) into the slot, replacing what it held."""
+    with slot.container():
+        if res:
+            assistant_panel.draw_summary(res)
+        else:
+            st.info(NO_SUMMARY)
+
+
+def draw_summary_block(viewer: str) -> None:
+    """The saved summary exactly as the old AI tab drew it, with one button (Generate summary / Refresh summary).
+
+    Drawing only reads the saved copy; the model runs only after a click."""
+    st.subheader("Executive summary")
+    try:
+        saved = summary.ai_summary_cached(viewer)
+    except (NotFound, NotAllowed) as error:
+        log.info("No executive summary for %s: %s", viewer, error)
+        st.caption(SUMMARY_UNAVAILABLE)
+        return
+    button_box, slot = st.container(), st.empty()
+    show_summary(slot, saved)                       # the saved one stays on screen while the model runs
+    fresh = write_summary(viewer)
+    if fresh:
+        show_summary(slot, fresh)
+        saved = fresh
+    failed = st.session_state.get(sum_key(viewer, "error"))
+    if failed:
+        st.error(failed)
+    with button_box:
+        st.button("Refresh summary" if saved else "Generate summary", key="exec_sum_generate", on_click=ask_summary,
+                  args=(viewer, bool(saved)))
+
+
 # ---------------------------------------------------------------- tasks you assigned
 def task_html(task: dict) -> str:
     """Title, owner, due date and status; the latest comment only when there is one."""
@@ -194,15 +378,49 @@ def task_html(task: dict) -> str:
             f'({escape(task["assigned_to"])}) · due {escape(due)} · {escape(task["status"])}{late}</div>{comment_line}</div>')
 
 
+def comment_form(form_key: str, text_key: str, save_key: str, on_save, args: tuple) -> None:
+    """A popover with a one-line comment form (the same for an action and for a task)."""
+    with st.popover("Comment"):
+        with st.form(form_key, clear_on_submit=True, border=False):
+            st.text_input("Comment", key=text_key, placeholder="Add a comment", label_visibility="collapsed")
+            st.form_submit_button("Save", key=save_key, on_click=on_save, args=args)
+
+
+def show_memo(viewer: str, ref_id: str, what=None) -> None:
+    """The refusal (st.error) kept for this action or task, then its short success line (`what`) if any."""
+    error = st.session_state.get(memo(viewer, ref_id, "error"))
+    if error:
+        st.error(error)
+    done = st.session_state.get(memo(viewer, ref_id, what)) if what else None
+    if done:
+        st.success(done)
+
+
+def task_row(viewer: str, task: dict) -> None:
+    """One task: its line, then Remind (not for a Done task) and Comment."""
+    task_id = task["task_id"]
+    st.html(CSS + '<div class="x">' + task_html(task) + "</div>")
+    remind, comment, _ = st.columns([1, 1, 8], vertical_alignment="center")
+    with remind:
+        if task["status"] != "Done":
+            st.button("Remind", key=f"exec_remind_{task_id}", on_click=do_remind, args=(viewer, task))
+    with comment:
+        comment_form(f"exec_tform_{task_id}", f"exec_ttext_{task_id}", f"exec_tsave_{task_id}", do_task_comment, (viewer, task))
+    show_memo(viewer, task_id, "reminded")
+
+
 def draw_tasks(viewer: str) -> None:
     """Read on every draw (not cached), so a task made a moment ago shows."""
     st.subheader("Tasks you assigned")
-    rows = actions_source().assigned_tasks(viewer)
+    rows = engine_call("assigned_tasks", actions_source().assigned_tasks, viewer)
     if not rows:
         st.caption(NO_TASKS)
         return
     with st.container(border=True, key="execcard_tasks"):
-        st.html(CSS + '<div class="x">' + "".join(task_html(t) for t in rows) + "</div>")
+        for number, task in enumerate(rows):
+            if number:
+                st.divider()
+            task_row(viewer, task)
 
 
 # ---------------------------------------------------------------- method and assumptions
@@ -285,61 +503,75 @@ def action_html(action: dict) -> str:
             f'{badge(impact["kind"])}</div><div class="x-note">{escape(impact["caption"])}.{escape(note)}</div></div>')
 
 
-def run(viewer: str, action: dict, call) -> None:
-    """Button callback: run a write; keep a clean message when it is refused."""
-    error_key = saved_key(viewer, action, "error")
-    st.session_state.pop(error_key, None)
+def assigned_line(action: dict, result: dict | None) -> str:
+    """'Assigned to <name>, due <date> (task <id>)' from what assign_action returned (else from the saved action row)."""
+    source = result or action
+    who = source.get("assigned_to_name") or action["owner_name"]
+    due = source.get("due_at") or f"{action['due_date']} 17:00:00"
+    task = f" (task {source['task_id']})" if source.get("task_id") else ""
+    return f"Assigned to {who}, due {day(due)} {due[11:16]}{task}."
+
+
+def person_label(person: dict) -> str:
+    return f"{person['name']} ({person['code']}) · {person['role']}" + (" · suggested" if person["suggested"] else "")
+
+
+def picker_form(viewer: str, action: dict) -> None:
+    """Choose someone below you (suggested owner first), an optional due date and an optional note."""
+    key = action["action_id"]
     try:
-        call()
+        people = people_for(viewer, key)
     except ContractError as error:
-        st.session_state[error_key] = str(error)
-    if REAL_WRITES:
-        real_data.clear()
+        st.error(str(error))
+        return
+    codes = {person_label(p): p["code"] for p in people}                 # the box shows the labels; the callback needs the code
+    st.session_state[f"exec_codes_{key}"] = codes
+    with st.form(f"exec_pform_{key}", border=False):
+        st.selectbox("Assign to", list(codes), key=f"exec_pick_{key}")
+        st.date_input("Due date (optional, 17:00)", value=None, min_value=date.fromisoformat(clock.today()), key=f"exec_due_{key}")
+        st.text_input("Note (optional)", key=f"exec_note_{key}")
+        st.form_submit_button("Assign", key=f"exec_assignto_{key}", on_click=do_assign_picked, args=(viewer, action))
 
 
-def do_assign(viewer: str, action: dict) -> None:
-    def call():
-        st.session_state[saved_key(viewer, action, "assigned")] = assign(viewer, action)
-    run(viewer, action, call)
-
-
-def do_done(viewer: str, action: dict) -> None:
-    run(viewer, action, lambda: finish(viewer, action))
-
-
-def do_comment(viewer: str, action: dict) -> None:
-    run(viewer, action, lambda: comment(viewer, action, st.session_state.get(f"exec_text_{action['action_id']}", "")))
+def assign_controls(viewer: str, action: dict) -> None:
+    """Open action: one click for the suggested owner, or open the picker for someone else."""
+    key = action["action_id"]
+    st.button(f"Assign to {action['owner_name']}", key=f"exec_assign_{key}", on_click=do_assign, args=(viewer, action))
+    shown = f"exec_other_{viewer}_{key}"
+    is_open = st.session_state.get(shown, False)
+    st.button("Hide" if is_open else "Someone else", key=f"exec_other_{key}", on_click=toggle, args=(shown,))
+    if is_open:
+        picker_form(viewer, action)
 
 
 def action_buttons(action: dict, viewer: str) -> None:
-    """One row: Assign (or 'for <owner>'), Done, and Comment, which opens a small input."""
-    action_id, status = action["action_id"], action["status"]
-    first, second, third, _ = st.columns([1.3, 1, 1.3, 6.4], vertical_alignment="center")
+    """Assign (or 'for <owner>'), Done, Comment; then the messages and the comments."""
+    key, status = action["action_id"], action["status"]
+    first, second, third, _ = st.columns([2.6, 1, 1.3, 5.1], vertical_alignment="top")
     with first:
         if not action["assignable"]:
             st.caption(f"for {action['owner_name']}")
-        else:
-            st.button("Assign", key=f"exec_assign_{action_id}", on_click=do_assign, args=(viewer, action),
-                      disabled=status != "Open")
+        elif status == "Open":
+            assign_controls(viewer, action)
     with second:
-        st.button("Done", key=f"exec_done_{action_id}", on_click=do_done, args=(viewer, action),
-                  disabled=status in ("Done", "Dismissed"))
+        st.button("Done", key=f"exec_done_{key}", on_click=do_done, args=(viewer, action), disabled=status in ("Done", "Dismissed"))
     with third:
-        with st.popover("Comment"):
-            with st.form(f"exec_form_{action_id}", clear_on_submit=True, border=False):
-                st.text_input("Comment", key=f"exec_text_{action_id}", placeholder="Add a comment",
-                              label_visibility="collapsed")
-                st.form_submit_button("Save", key=f"exec_save_{action_id}", on_click=do_comment, args=(viewer, action))
-    assigned = st.session_state.get(saved_key(viewer, action, "assigned"))
-    if assigned:
-        task = f" (task {assigned['task_id']})" if assigned.get("task_id") else ""
-        st.success(f"Assigned to {assigned['assigned_to_name']}, due {day(assigned['due_at'])}{task}.")
-    if status == "Done":
-        st.success("Marked done.")
-    if st.session_state.get(saved_key(viewer, action, "error")):
-        st.error(st.session_state[saved_key(viewer, action, "error")])
-    for event in comments_of(viewer, action):
-        st.text(f"{event['by']} · {event['at']} · {event['body']}")
+        comment_form(f"exec_form_{key}", f"exec_text_{key}", f"exec_save_{key}", do_comment, (viewer, action))
+    if status == "Assigned":
+        st.success(assigned_line(action, st.session_state.get(memo(viewer, key, "assigned"))))
+    show_memo(viewer, key)
+    comment_lines(viewer, key)
+
+
+def comment_lines(viewer: str, action_id: str) -> None:
+    """The comments on the action, compact, oldest first."""
+    try:
+        events = comments_of(viewer, action_id)
+    except ContractError as error:
+        st.error(str(error))
+        return
+    for event in events:
+        st.text(f"{event.get('by_name') or event['by']} · {event['at']} · {event['body']}")
 
 
 def draw_action(action: dict, viewer: str) -> None:
@@ -361,13 +593,17 @@ def draw(viewer: str) -> None:
         blocks(viewer)
     except ContractError as error:
         st.error(str(error))
+    finally:
+        finish_click()
 
 
 def blocks(viewer: str) -> None:
-    """Impact figures, the five cards, the ranked actions, then the tasks you assigned."""
+    """Impact figures, the executive summary, the five cards, the ranked actions, then the tasks you assigned."""
     figures, cards, ranked = screen_data(viewer)
     if figures:
         st.html(CSS + impact_html(figures))
+    if not USE_STAND_IN:                              # the stand-in draws no database data; the summary is read from the database
+        draw_summary_block(viewer)
     st.subheader("Root causes")
     if cards and cards[0]["period_end"]:
         period = f"Completed working days, {day(cards[0]['period_start'])} to {day(cards[0]['period_end'])}."
@@ -377,10 +613,11 @@ def blocks(viewer: str) -> None:
     for card in cards:
         draw_card(card, viewer)
     st.subheader("Top 5 next best actions")
+    flash = st.session_state.pop(memo(viewer, "flash", "done"), None)
+    if flash:
+        st.success(flash)
     if not ranked:
         st.caption("No actions for your cluster.")
-    elif not REAL_WRITES:
-        st.caption(SCREEN_ONLY_NOTE)
     for action in ranked:
         draw_action(action, viewer)
     draw_tasks(viewer)
