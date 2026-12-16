@@ -79,6 +79,8 @@ def _resolve(thread_id: str) -> dict:
             raise NotFound(f"No team for {thread_id[5:]}")
         return {"id": thread_id, "ids": [thread_id], "kind": "team",
                 "members": [thread_id[5:]] + [r["persona_code"] for r in rows]}
+    if thread_id.startswith("GRP:ROLE:") and thread_id.count(":") == 3:           # cluster group of a leader (new id form)
+        return _resolve_cluster_group(thread_id)
     if thread_id.startswith("GRP:"):
         group = next((g for g in _all_groups() if g["thread_id"] == thread_id), None)
         if group is None:
@@ -409,3 +411,124 @@ def _email_members(sender: str, members: list, message_id: str, body: str) -> di
     first = sent[0]["email_id"] if sent else None
     db.execute("UPDATE APP.MESSAGES SET sent_as_email = TRUE, email_id = ? WHERE message_id = ?", [first, message_id])
     return {"sent_as_email": True, "email_id": first, "email_status": status}
+
+
+# ---------------------------------------------------------------- named groups: assignments and the Messages lists (additive)
+LEADER_ROLES = ("GT", "CH")                       # who gets named groups (the Top 5 is for them)
+ALL_NAMES = {"CH": "Cluster Heads", "RSM": "All RSMs", "ASM": "All ASMs", "TSE": "All TSEs", "DSR": "All DSRs"}
+PLURAL = dict(ROLE_GROUPS)                         # CH -> "Cluster Heads", TSE -> "TSEs", ...
+GROUP_ID = re.compile(r"^GRP:ROLE:(CH|RSM|ASM|TSE|DSR)(?::([A-Z]{2}\d{3}))?$")
+
+
+def _member(p: dict) -> dict:
+    """{persona_code, persona_name, role} of a person row."""
+    return {k: p[k] for k in ("persona_code", "persona_name", "role")}
+
+
+def _ch_by_cluster() -> dict:
+    """{cluster_code: Cluster Head persona_code}."""
+    return {r["cluster_code"]: r["persona_code"] for r in
+            fetch("SELECT persona_code, cluster_code FROM CORE.HIERARCHY_MASTER WHERE role = 'CH'")}
+
+
+def _cluster_people(role: str, ch_code: str) -> list:
+    """People of `role` in the cluster of the Cluster Head `ch_code`, by persona_code (NotFound for a code that is not a CH)."""
+    ch = fetch_one("SELECT cluster_code FROM CORE.HIERARCHY_MASTER WHERE persona_code = ? AND role = 'CH'", [ch_code])
+    if ch is None:
+        raise NotFound(f"Unknown cluster {ch_code}")
+    return fetch("SELECT persona_code, persona_name, role FROM CORE.HIERARCHY_MASTER WHERE role = ? AND cluster_code = ? "
+                 "ORDER BY persona_code", [role, ch["cluster_code"]])
+
+
+def _resolve_cluster_group(thread_id: str) -> dict:
+    """GRP:ROLE:<ROLE>:<CH code> as a thread: that role in the cluster, plus the Cluster Head and the Head of GT."""
+    match = GROUP_ID.match(thread_id)
+    if match is None or match.group(1) == "CH" or match.group(2) is None:
+        raise NotFound(f"Unknown group {thread_id}")
+    role, ch = match.group(1), match.group(2)
+    people = _cluster_people(role, ch)
+    leaders = [r["persona_code"] for r in fetch("SELECT persona_code FROM CORE.HIERARCHY_MASTER WHERE role = 'GT' "
+                                                "ORDER BY persona_code")] + [ch]
+    return {"id": thread_id, "ids": [thread_id], "members": leaders + [p["persona_code"] for p in people],
+            "kind": "role_cluster", "name": f"{PLURAL[role]} · Cluster {ch}"}
+
+
+def groups(viewer_code: str) -> list:
+    """Named role groups strictly below the viewer (same set as assignable_people), for assignments; GT or CH only.
+
+    GT: 'All X' plus one group per cluster; CH: the cluster form only. Item: {group_id, name, role, scope, size, members}.
+    The viewer is never a member; a group with nobody below the viewer is not listed.
+    """
+    me = fetch_one("SELECT role FROM CORE.HIERARCHY_MASTER WHERE persona_code = ?", [viewer_code])
+    if me is None:
+        raise NotFound(f"Unknown person {viewer_code}")
+    if me["role"] not in LEADER_ROLES:
+        raise NotAllowed("Named groups are for the Head of GT and Cluster Heads")
+    below = fetch("SELECT s.persona_code, s.persona_name, s.role, h.cluster_code FROM APP.V_SCOPE s "
+                  "JOIN CORE.HIERARCHY_MASTER h ON h.persona_code = s.persona_code "
+                  "WHERE s.viewer_code = ? AND s.persona_code <> s.viewer_code ORDER BY s.persona_code", [viewer_code])
+    chs, out = _ch_by_cluster(), []
+    for role, label in ROLE_GROUPS:
+        if me["role"] == "GT" and any(p["role"] == role for p in below):
+            members = [_member(p) for p in below if p["role"] == role]
+            out.append({"group_id": f"GRP:ROLE:{role}", "name": ALL_NAMES[role], "role": role, "scope": "Whole company",
+                        "size": len(members), "members": members})
+        for cluster, ch in ([] if role == "CH" else sorted(chs.items())):           # one Cluster Head per cluster: no group
+            members = [_member(p) for p in below if p["role"] == role and p["cluster_code"] == cluster]
+            if members:
+                out.append({"group_id": f"GRP:ROLE:{role}:{ch}", "name": f"{label} · Cluster {ch}", "role": role,
+                            "scope": f"Cluster {ch}", "size": len(members), "members": members})
+    return out
+
+
+def group_by_id(viewer_code: str, group_id: str) -> dict:
+    """One item of groups(viewer). NotFound: unknown or malformed id; NotAllowed: a real group outside the viewer's scope."""
+    for g in groups(viewer_code):
+        if g["group_id"] == group_id:
+            return g
+    match = GROUP_ID.match(group_id) if isinstance(group_id, str) else None
+    if match is None or (match.group(1) == "CH") != (match.group(2) is None):
+        raise NotFound(f"Unknown group {group_id}")
+    if match.group(2) is not None and fetch_one("SELECT 1 AS ok FROM CORE.HIERARCHY_MASTER WHERE persona_code = ? AND role = 'CH'",
+                                                [match.group(2)]) is None:
+        raise NotFound(f"Unknown group {group_id}")
+    raise NotAllowed("This group is outside your team")
+
+
+def message_groups(viewer_code: str) -> list:
+    """Every group the viewer is in today (chat_groups, new human names for role groups, legacy team threads), plus the
+    cluster groups of a leader. Item: {thread_id, name, kind, members:[{persona_code, persona_name, role}]}."""
+    out = []
+    for g in chat_groups(viewer_code):
+        name = ALL_NAMES[g["thread_id"].split(":")[2]] if g["kind"] == "role" else g["name"]
+        out.append({**g, "name": name})
+    for t in chat_threads(viewer_code):
+        if t["kind"] == "team":
+            out.append({"thread_id": t["thread_id"], "name": t["title"], "kind": "team",
+                        "members": thread_members(t["thread_id"], viewer_code)})
+    me = fetch_one("SELECT role FROM CORE.HIERARCHY_MASTER WHERE persona_code = ?", [viewer_code])
+    if me["role"] in LEADER_ROLES:
+        for g in groups(viewer_code):
+            if g["scope"] != "Whole company":                    # 'All X' threads exist without the leader: not offered
+                out.append({"thread_id": g["group_id"], "name": g["name"], "kind": "role_cluster",
+                            "members": thread_members(g["group_id"], viewer_code)})
+    return out
+
+
+def message_people(viewer_code: str) -> list:
+    """One-to-one chats: the viewer's DM threads plus a direct chat for every contact, threads with messages first.
+    Item: {thread_id, title, kind 'dm', persona_code, persona_name, role, last_message, last_at, unread_mentions}."""
+    threads = {t["thread_id"]: t for t in chat_threads(viewer_code) if t["kind"] == "dm"}
+    people = {p["persona_code"]: p for p in _people()}
+    out = []
+    for contact in accounts.chat_contacts(viewer_code):
+        threads.setdefault(dm_thread(viewer_code, contact["persona_code"]), None)
+    for thread_id, t in threads.items():
+        other = next(c for c in thread_id[3:].split("|") if c != viewer_code)
+        p = people.get(other)
+        name = p["persona_name"] if p else _name(other)
+        out.append({"thread_id": thread_id, "title": t["title"] if t else f"Chat with {name}", "kind": "dm",
+                    "persona_code": other, "persona_name": name, "role": p["role"] if p else None,
+                    "last_message": t["last_message"] if t else None, "last_at": t["last_at"] if t else None,
+                    "unread_mentions": t["unread_mentions"] if t else 0})
+    return sorted(out, key=lambda r: r["last_at"] or "", reverse=True)

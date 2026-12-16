@@ -1,0 +1,88 @@
+[
+ {
+  "group_id": "GRP:ROLE:RSM:CH002",
+  "name": "RSMs · Cluster CH002",
+  "role": "RSM",
+  "scope": "Cluster CH002",
+  "size": 2,
+  "members": [
+   {
+    "persona_code": "RS003",
+    "persona_name": "Kavitha Reddy",
+    "role": "RSM"
+   },
+   {
+    "persona_code": "RS004",
+    "persona_name": "Mohan Das",
+    "role": "RSM"
+   }
+  ]
+ },
+ {
+  "group_id": "GRP:ROLE:ASM:CH002",
+  "name": "ASMs · Cluster CH002",
+  "role": "ASM",
+  "scope": "Cluster CH002",
+  "size": 2,
+  "members": [
+   {
+    "persona_code": "AS003",
+    "persona_name": "Arjun Singh",
+    "role": "ASM"
+   },
+   {
+    "persona_code": "AS004",
+    "persona_name": "Meena Krishnan",
+    "role": "ASM"
+   }
+  ]
+ },
+ {
+  "group_id": "GRP:ROLE:TSE:CH002",
+  "name": "TSEs · Cluster CH002",
+  "role": "TSE",
+  "scope": "Cluster CH002",
+  "size": 2,
+  "members": [
+   {
+    "persona_code": "TS003",
+    "persona_name": "Kiran Naik",
+    "role": "TSE"
+   },
+   {
+    "persona_code": "TS004",
+    "persona_name": "Lakshmi Bhat",
+    "role": "TSE"
+   }
+  ]
+ },
+ {
+  "group_id": "GRP:ROLE:DSR:CH002",
+  "name": "DSRs · Cluster CH002",
+  "role": "DSR",
+  "scope": "Cluster CH002",
+  "size": 4,
+  "members": [
+   {
+    "persona_code": "DS005",
+    "persona_name": "Mahesh Rao",
+    "role": "DSR"
+   },
+   {
+    "persona_code": "DS006",
+    "persona_name": "Ganesh Nayak",
+    "role": "DSR"
+   },
+   {
+    "persona_code": "DS007",
+    "persona_name": "Venkat Swamy",
+    "role": "DSR"
+   },
+   {
+    "persona_code": "DS008",
+    "persona_name": "Basava Raj",
+    "role": "DSR"
+   }
+  ]
+ }
+]

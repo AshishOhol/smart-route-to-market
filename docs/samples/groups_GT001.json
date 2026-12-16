@@ -1,0 +1,329 @@
+[
+ {
+  "group_id": "GRP:ROLE:CH",
+  "name": "Cluster Heads",
+  "role": "CH",
+  "scope": "Whole company",
+  "size": 2,
+  "members": [
+   {
+    "persona_code": "CH001",
+    "persona_name": "Suresh Iyer",
+    "role": "CH"
+   },
+   {
+    "persona_code": "CH002",
+    "persona_name": "Priya Nair",
+    "role": "CH"
+   }
+  ]
+ },
+ {
+  "group_id": "GRP:ROLE:RSM",
+  "name": "All RSMs",
+  "role": "RSM",
+  "scope": "Whole company",
+  "size": 4,
+  "members": [
+   {
+    "persona_code": "RS001",
+    "persona_name": "Amit Sharma",
+    "role": "RSM"
+   },
+   {
+    "persona_code": "RS002",
+    "persona_name": "Deepak Verma",
+    "role": "RSM"
+   },
+   {
+    "persona_code": "RS003",
+    "persona_name": "Kavitha Reddy",
+    "role": "RSM"
+   },
+   {
+    "persona_code": "RS004",
+    "persona_name": "Mohan Das",
+    "role": "RSM"
+   }
+  ]
+ },
+ {
+  "group_id": "GRP:ROLE:RSM:CH001",
+  "name": "RSMs · Cluster CH001",
+  "role": "RSM",
+  "scope": "Cluster CH001",
+  "size": 2,
+  "members": [
+   {
+    "persona_code": "RS001",
+    "persona_name": "Amit Sharma",
+    "role": "RSM"
+   },
+   {
+    "persona_code": "RS002",
+    "persona_name": "Deepak Verma",
+    "role": "RSM"
+   }
+  ]
+ },
+ {
+  "group_id": "GRP:ROLE:RSM:CH002",
+  "name": "RSMs · Cluster CH002",
+  "role": "RSM",
+  "scope": "Cluster CH002",
+  "size": 2,
+  "members": [
+   {
+    "persona_code": "RS003",
+    "persona_name": "Kavitha Reddy",
+    "role": "RSM"
+   },
+   {
+    "persona_code": "RS004",
+    "persona_name": "Mohan Das",
+    "role": "RSM"
+   }
+  ]
+ },
+ {
+  "group_id": "GRP:ROLE:ASM",
+  "name": "All ASMs",
+  "role": "ASM",
+  "scope": "Whole company",
+  "size": 4,
+  "members": [
+   {
+    "persona_code": "AS001",
+    "persona_name": "Ravi Kumar",
+    "role": "ASM"
+   },
+   {
+    "persona_code": "AS002",
+    "persona_name": "Sneha Patil",
+    "role": "ASM"
+   },
+   {
+    "persona_code": "AS003",
+    "persona_name": "Arjun Singh",
+    "role": "ASM"
+   },
+   {
+    "persona_code": "AS004",
+    "persona_name": "Meena Krishnan",
+    "role": "ASM"
+   }
+  ]
+ },
+ {
+  "group_id": "GRP:ROLE:ASM:CH001",
+  "name": "ASMs · Cluster CH001",
+  "role": "ASM",
+  "scope": "Cluster CH001",
+  "size": 2,
+  "members": [
+   {
+    "persona_code": "AS001",
+    "persona_name": "Ravi Kumar",
+    "role": "ASM"
+   },
+   {
+    "persona_code": "AS002",
+    "persona_name": "Sneha Patil",
+    "role": "ASM"
+   }
+  ]
+ },
+ {
+  "group_id": "GRP:ROLE:ASM:CH002",
+  "name": "ASMs · Cluster CH002",
+  "role": "ASM",
+  "scope": "Cluster CH002",
+  "size": 2,
+  "members": [
+   {
+    "persona_code": "AS003",
+    "persona_name": "Arjun Singh",
+    "role": "ASM"
+   },
+   {
+    "persona_code": "AS004",
+    "persona_name": "Meena Krishnan",
+    "role": "ASM"
+   }
+  ]
+ },
+ {
+  "group_id": "GRP:ROLE:TSE",
+  "name": "All TSEs",
+  "role": "TSE",
+  "scope": "Whole company",
+  "size": 4,
+  "members": [
+   {
+    "persona_code": "TS001",
+    "persona_name": "Vijay Rao",
+    "role": "TSE"
+   },
+   {
+    "persona_code": "TS002",
+    "persona_name": "Pooja Desai",
+    "role": "TSE"
+   },
+   {
+    "persona_code": "TS003",
+    "persona_name": "Kiran Naik",
+    "role": "TSE"
+   },
+   {
+    "persona_code": "TS004",
+    "persona_name": "Lakshmi Bhat",
+    "role": "TSE"
+   }
+  ]
+ },
+ {
+  "group_id": "GRP:ROLE:TSE:CH001",
+  "name": "TSEs · Cluster CH001",
+  "role": "TSE",
+  "scope": "Cluster CH001",
+  "size": 2,
+  "members": [
+   {
+    "persona_code": "TS001",
+    "persona_name": "Vijay Rao",
+    "role": "TSE"
+   },
+   {
+    "persona_code": "TS002",
+    "persona_name": "Pooja Desai",
+    "role": "TSE"
+   }
+  ]
+ },
+ {
+  "group_id": "GRP:ROLE:TSE:CH002",
+  "name": "TSEs · Cluster CH002",
+  "role": "TSE",
+  "scope": "Cluster CH002",
+  "size": 2,
+  "members": [
+   {
+    "persona_code": "TS003",
+    "persona_name": "Kiran Naik",
+    "role": "TSE"
+   },
+   {
+    "persona_code": "TS004",
+    "persona_name": "Lakshmi Bhat",
+    "role": "TSE"
+   }
+  ]
+ },
+ {
+  "group_id": "GRP:ROLE:DSR",
+  "name": "All DSRs",
+  "role": "DSR",
+  "scope": "Whole company",
+  "size": 8,
+  "members": [
+   {
+    "persona_code": "DS001",
+    "persona_name": "Sunil Gowda",
+    "role": "DSR"
+   },
+   {
+    "persona_code": "DS002",
+    "persona_name": "Ramesh Hegde",
+    "role": "DSR"
+   },
+   {
+    "persona_code": "DS003",
+    "persona_name": "Anand Kulkarni",
+    "role": "DSR"
+   },
+   {
+    "persona_code": "DS004",
+    "persona_name": "Prakash Joshi",
+    "role": "DSR"
+   },
+   {
+    "persona_code": "DS005",
+    "persona_name": "Mahesh Rao",
+    "role": "DSR"
+   },
+   {
+    "persona_code": "DS006",
+    "persona_name": "Ganesh Nayak",
+    "role": "DSR"
+   },
+   {
+    "persona_code": "DS007",
+    "persona_name": "Venkat Swamy",
+    "role": "DSR"
+   },
+   {
+    "persona_code": "DS008",
+    "persona_name": "Basava Raj",
+    "role": "DSR"
+   }
+  ]
+ },
+ {
+  "group_id": "GRP:ROLE:DSR:CH001",
+  "name": "DSRs · Cluster CH001",
+  "role": "DSR",
+  "scope": "Cluster CH001",
+  "size": 4,
+  "members": [
+   {
+    "persona_code": "DS001",
+    "persona_name": "Sunil Gowda",
+    "role": "DSR"
+   },
+   {
+    "persona_code": "DS002",
+    "persona_name": "Ramesh Hegde",
+    "role": "DSR"
+   },
+   {
+    "persona_code": "DS003",
+    "persona_name": "Anand Kulkarni",
+    "role": "DSR"
+   },
+   {
+    "persona_code": "DS004",
+    "persona_name": "Prakash Joshi",
+    "role": "DSR"
+   }
+  ]
+ },
+ {
+  "group_id": "GRP:ROLE:DSR:CH002",
+  "name": "DSRs · Cluster CH002",
+  "role": "DSR",
+  "scope": "Cluster CH002",
+  "size": 4,
+  "members": [
+   {
+    "persona_code": "DS005",
+    "persona_name": "Mahesh Rao",
+    "role": "DSR"
+   },
+   {
+    "persona_code": "DS006",
+    "persona_name": "Ganesh Nayak",
+    "role": "DSR"
+   },
+   {
+    "persona_code": "DS007",
+    "persona_name": "Venkat Swamy",
+    "role": "DSR"
+   },
+   {
+    "persona_code": "DS008",
+    "persona_name": "Basava Raj",
+    "role": "DSR"
+   }
+  ]
+ }
+]
