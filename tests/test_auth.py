@@ -10,14 +10,14 @@ from ai import llm
 
 ROOT = Path(__file__).resolve().parent.parent
 PASSWORD = "Demo@123"
-LEADER_PAGES = ["my_day", "dashboard", "plans", "tasks", "team", "messages"]
+LEADER_PAGES = ["my_day", "dashboard", "beat_map", "plans", "tasks", "team", "messages"]
 MENUS = {
     "gt001": LEADER_PAGES + ["admin"],
     "ch002": LEADER_PAGES,
     "rs003": LEADER_PAGES,
     "as003": LEADER_PAGES,
     "ts003": LEADER_PAGES,
-    "ds005": ["my_day", "dashboard", "tasks", "messages"],
+    "ds005": ["my_day", "dashboard", "beat_map", "tasks", "messages"],
 }
 LANDING_TITLE = {"gt001": "Dashboard", "ch002": "Dashboard", "rs003": "Dashboard",
                  "as003": "Dashboard", "ts003": "My Day", "ds005": "My Day"}
