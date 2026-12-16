@@ -283,6 +283,49 @@ def assignable_people(viewer_code: str, action_id: str) -> list:
         {"code": c, "name": n, "role": r, "suggested": False} for c, n, r in others]
 
 
+def assignable_groups(viewer_code: str) -> list:
+    """Stand-in groups for the assign form (the shape of engine.messages.groups): one ASM group."""
+    cluster = _cluster(viewer_code)
+    members = [{"persona_code": c, "persona_name": n, "role": "ASM"}
+               for c, n in (("AS003", "Arjun Singh"), ("AS004", "Meena Krishnan"))]
+    return [{"group_id": "GRP:ROLE:ASM:CH002", "name": "ASMs · Cluster CH002", "role": "ASM", "scope": "Cluster CH002",
+             "size": len(members), "members": members}] if cluster in (None, "CL002") else []
+
+
+def assign_action_to(viewer_code: str, action_id: str, assignees=None, group_id=None, due_at=None, note=None) -> dict:
+    """Stand-in for assign_action_multi: one Open task per person, kept in this session only."""
+    action = _action(viewer_code, action_id)
+    if bool(assignees) == bool(group_id):
+        raise BadInput("choose at least one person or one group" if not assignees else "choose up to 3 people or one group")
+    if action["status"] != "Open":
+        raise InvalidState(f"The action is already {action['status']}")
+    names = {p["code"]: p["name"] for p in assignable_people(viewer_code, action_id)}
+    if group_id:
+        group = next((g for g in assignable_groups(viewer_code) if g["group_id"] == group_id), None)
+        if group is None:
+            raise NotFound(f"Unknown group {group_id}")
+        names = {m["persona_code"]: m["persona_name"] for m in group["members"]}
+    codes = list(names) if group_id else list(assignees)
+    state, due = _state(), due_at or f"{action['due_date']} 17:00:00"
+    rows = []
+    for code in codes:
+        state["tasks"] += 1
+        rows.append({"task_id": f"TK9{state['tasks']:05d}", "persona_code": code, "persona_name": names.get(code, code),
+                     "status": "Open", "accepted": False, "due_at": due, "last_comment": None})
+    state["actions"].setdefault(action_id, {}).update(status="Assigned", task_id=rows[0]["task_id"], assignees=rows)
+    return {"action_id": action_id, "status": "Assigned", "group_id": group_id,
+            "tasks": [{"task_id": r["task_id"], "assigned_to": r["persona_code"], "assigned_to_name": r["persona_name"],
+                       "due_at": due} for r in rows]}
+
+
+def action_assignments(viewer_code: str, action_id: str) -> dict:
+    """Stand-in for action_assignees: the rows this session assigned."""
+    rows = _action(viewer_code, action_id).get("assignees", [])
+    done = sum(1 for r in rows if r["status"] == "Done")
+    return {"action_id": action_id, "total": len(rows), "done": done,
+            "summary": f"{done} of {len(rows)} done" if rows else "not assigned", "assignees": rows}
+
+
 def mark_action_done(viewer_code: str, action_id: str) -> dict:
     """Stand-in done: marks the action Done in this session."""
     action = _action(viewer_code, action_id)

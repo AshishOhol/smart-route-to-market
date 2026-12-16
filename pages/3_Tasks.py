@@ -1,10 +1,10 @@
-"""Tasks page: assign below, done, snooze, escalate."""
+"""Tasks page: assign below, accept, comment, done, snooze, escalate."""
 from datetime import datetime
 
 import streamlit as st
 
-from core import auth
-from engine import accounts, clock, tasks
+from core import auth, role_blocks
+from engine import accounts, action_store, actions, clock, tasks
 from engine.errors import ContractError
 
 VIEWS = {"Assigned to me": "assigned_to_me", "Assigned by me": "assigned_by_me",
@@ -76,11 +76,24 @@ def person_label(user: dict, code: str) -> str:
     return next((p["persona_name"] for p in known if p["persona_code"] == code), code)
 
 
-def task_card(user: dict, task: dict, view: str) -> None:
-    """One task with its details."""
+def task_talk(user: dict, task: dict, view: str, accepted: bool) -> None:
+    """Accept (the assignee only) and Comment, with the same controls and messages as the dashboard's My tasks."""
+    me, task_id = user["persona_code"], task["task_id"]
+    accept, comment, _ = st.columns([1, 1, 3], vertical_alignment="center")
+    with accept:
+        if task["assigned_to"] == me:
+            role_blocks.accept_control(me, task, accepted, prefix=f"tp_{view}")
+    with comment:
+        role_blocks.comment_control(me, task_id, prefix=f"tp_{view}")
+    if st.session_state.get(role_blocks.error_key(task_id)):
+        st.error(st.session_state[role_blocks.error_key(task_id)])
+
+
+def task_card(user: dict, task: dict, view: str, accepted: set, said: dict) -> None:
+    """One task with its details, its latest comment and its controls."""
     with st.container(border=True):
         overdue = " :red-badge[Overdue]" if task["is_overdue"] else ""
-        st.markdown(f"**{task['title']}** :blue-badge[{task['status']}]{overdue}")
+        st.markdown(f"**{task['title']}** :blue-badge[{actions.display_status(task, accepted)}]{overdue}")
         extra = f" · snoozed until {task['snoozed_until']}" if task["status"] == "Snoozed" else ""
         if task["escalated_to"]:
             extra += f" · escalated to {person_label(user, task['escalated_to'])}"
@@ -88,7 +101,11 @@ def task_card(user: dict, task: dict, view: str) -> None:
                    f"{task['assigned_to_name']} · due {task['due_at']}{extra}")
         if task["description"]:
             st.text(task["description"])
+        comment = said.get(task["task_id"])
+        if comment:
+            st.text(f"{comment['author_name']}: {comment['text']}")
         if task["status"] != "Done":
+            task_talk(user, task, view, task["task_id"] in accepted)
             task_actions(user, task, view)
 
 
@@ -102,13 +119,18 @@ def main() -> None:
         st.success(message)
     assign_form(user)
     labels = list(VIEWS) if auth.people_below(user["persona_code"]) else ["Assigned to me"]
+    lists = {label: tasks.list_tasks(user["persona_code"], VIEWS[label]) for label in labels}
+    ids = list({task["task_id"] for found in lists.values() for task in found})
+    accepted, said = action_store.accepted_task_ids(ids), action_store.latest_comments(ids)
     for tab, label in zip(st.tabs(labels), labels):
         with tab:
-            found = tasks.list_tasks(user["persona_code"], VIEWS[label])
-            if not found:
+            if not lists[label]:
                 st.caption("No tasks.")
-            for task in found:
-                task_card(user, task, VIEWS[label])
+            for task in lists[label]:
+                task_card(user, task, VIEWS[label], accepted, said)
+    role_blocks.draw_lost_errors(ids)
+    for task_id in ids:                                     # each refusal is shown once, under its task
+        st.session_state.pop(role_blocks.error_key(task_id), None)
 
 
 main()

@@ -32,7 +32,8 @@ def messages_page(login_name: str, thread: str | None = None) -> AppTest:
 
 
 def open_thread(app: AppTest, thread: str) -> AppTest:
-    return app.selectbox(key="thread").set_value(thread).run()
+    key = "thread_dm" if thread.startswith("DM:") else "thread_group"
+    return app.selectbox(key=key).set_value(thread).run()
 
 
 def click(app: AppTest, label: str) -> AppTest:

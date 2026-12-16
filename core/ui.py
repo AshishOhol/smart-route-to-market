@@ -6,7 +6,7 @@ from html import escape
 import streamlit as st
 
 from core import a11, auth
-from engine import clock, notifications
+from engine import clock, messages, notifications
 
 BELL_REFRESH_SECONDS = 20
 EMAIL_NOTES = {
@@ -681,6 +681,20 @@ def show_email_note(status: str | None) -> None:
 def dm_thread(first: str, second: str) -> str:
     """Thread id of a direct chat (CONTRACT 1.5 format)."""
     return "DM:" + "|".join(sorted((first, second)))
+
+
+# ---------------------------------------------------------------- group chats (Messages page)
+def group_name(group: dict) -> str:
+    """The name as messages.message_groups gives it; only a TSE team or ASM area loses its person code:
+    'TSE team - TS003 (Kiran Naik)' becomes 'TSE team - Kiran Naik'."""
+    if group["kind"] in ("tse_team", "asm_area"):
+        return re.sub(r" - \S+ \((.+)\)$", r" - \1", group["name"])
+    return group["name"]
+
+
+def group_choices(viewer: str) -> dict:
+    """{thread_id: name} of the group chats the viewer can open. THE ONE PLACE for the group list."""
+    return {group["thread_id"]: group_name(group) for group in messages.message_groups(viewer)}
 
 
 def show_notification(persona_code: str, item: dict) -> None:

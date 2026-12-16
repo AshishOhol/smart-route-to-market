@@ -15,7 +15,7 @@ import streamlit as st
 
 from ai import assistant_panel, summary
 from core import mock
-from engine import clock
+from engine import clock, messages
 from engine.errors import ContractError, NotAllowed, NotFound
 
 log = logging.getLogger("exec_blocks")
@@ -29,6 +29,8 @@ CLICK_KEY = "exec_click"       # the click being timed (session_state)
 
 ROLES = ("GT", "CH")
 TOP = 5
+MAX_PEOPLE = 3                 # an action goes to at most 3 people OR one group (engine.actions.assign_action_multi)
+PEOPLE, GROUP = "People", "One group"
 CACHE_SECONDS = 300            # the cards cover completed days only; the key also holds the demo time
 NO_TASKS = "No tasks assigned yet."
 STATUSES = ("green", "amber", "red")       # card["status"] from engine.executive.cards(); None = no colour
@@ -70,7 +72,7 @@ background:#F1F5F9;padding:6px 8px}
 padding:12px 14px}
 .x-num{font:700 24px/1.2 "Space Grotesk",Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;margin:6px 0 4px}
 .x-unit{font:500 12px Inter,system-ui,sans-serif;color:#5B6577;margin-left:5px}
-.x-task{border-top:1px solid #DDE3EC;padding:8px 2px;font-size:14px}.x-task:first-child{border-top:0}
+.x-task,.x-who{border-top:1px solid #DDE3EC;padding:8px 2px;font-size:14px}.x-task:first-child{border-top:0}
 .x-meta{color:#43506A;font-size:13px}.x-late{color:#C0392B;font-weight:600}
 </style>"""
 
@@ -110,6 +112,12 @@ def real_people(viewer: str, action_id: str, demo_now: str) -> list:
     return engine_call("assignable_people", actions_source().assignable_people, viewer, action_id)
 
 
+@st.cache_data(ttl=CACHE_SECONDS, show_spinner=False)
+def real_groups(viewer: str, demo_now: str) -> list:
+    """The named groups the viewer may assign to. Not cleared by a write: who sits below the viewer does not change."""
+    return engine_call("groups", messages.groups, viewer)
+
+
 def refresh_actions() -> None:
     """After Assign or Done: forget only the ranked actions (the tasks list is read fresh on every draw)."""
     real_actions.clear()
@@ -120,6 +128,7 @@ def refresh() -> None:
     real_figures_cards.clear()
     real_actions.clear()
     real_people.clear()
+    real_groups.clear()
 
 
 def screen_data(viewer: str) -> tuple:
@@ -136,6 +145,25 @@ def people_for(viewer: str, action_id: str) -> list:
     if USE_STAND_IN:
         return mock.assignable_people(viewer, action_id)
     return real_people(viewer, action_id, str(clock.now_dt()))
+
+
+def groups_for(viewer: str) -> list:
+    """[{group_id, name, size, ...}] of the groups the viewer may assign to."""
+    if USE_STAND_IN:
+        return mock.assignable_groups(viewer)
+    return real_groups(viewer, str(clock.now_dt()))
+
+
+def assign_many(viewer: str, action_id: str, people, group_id, due_at, note) -> dict:
+    """One task per person: up to MAX_PEOPLE people, or one group."""
+    function = mock.assign_action_to if USE_STAND_IN else actions_source().assign_action_multi
+    return engine_call("assign_action_multi", function, viewer, action_id, people, group_id, due_at, note)
+
+
+def assignees_of(viewer: str, action_id: str) -> dict:
+    """Who has the action and how far each of them is. Never cached: read on every draw, so each 30 second refresh is current."""
+    function = mock.action_assignments if USE_STAND_IN else actions_source().action_assignees
+    return engine_call("action_assignees", function, viewer, action_id)
 
 
 def comments_of(viewer: str, action_id: str, reload: bool = False) -> list:
@@ -195,22 +223,16 @@ def attempt(viewer: str, ref_id: str, label: str, call, clear=None) -> None:
         clear()
 
 
-def do_assign(viewer: str, action: dict, assigned_to=None, due_at=None, note=None) -> None:
-    """Assign; assigned_to=None means the suggested owner."""
-    def call():
-        result = engine_call("assign_action", actions_source().assign_action, viewer, action["action_id"],
-                             assigned_to, due_at, note)
-        st.session_state[memo(viewer, action["action_id"], "assigned")] = result
-    attempt(viewer, action["action_id"], "Assign", call, refresh_actions)
-
-
-def do_assign_picked(viewer: str, action: dict) -> None:
-    """Assign to the person picked in the form, with the optional due date (17:00, the default time) and note."""
+def do_assign(viewer: str, action: dict) -> None:
+    """The Assign button: send the people OR the group, whichever the switch shows, with the optional due date and note."""
     key = action["action_id"]
-    picked = st.session_state.get(f"exec_codes_{key}", {}).get(st.session_state.get(f"exec_pick_{key}"))
+    by_group = st.session_state.get(f"exec_mode_{key}") == GROUP
+    people = None if by_group else list(st.session_state.get(f"exec_people_{key}") or []) or None
+    group_id = st.session_state.get(f"exec_group_{key}") if by_group else None
     due = st.session_state.get(f"exec_due_{key}")
-    due_at = f"{due.isoformat()} 17:00:00" if due else None
-    do_assign(viewer, action, picked, due_at, st.session_state.get(f"exec_note_{key}"))
+    due_at = f"{due.isoformat()} 17:00:00" if due else None             # 17:00 is the default time of an action task
+    note = st.session_state.get(f"exec_note_{key}")
+    attempt(viewer, key, "Assign", lambda: assign_many(viewer, key, people, group_id, due_at, note), refresh_actions)
 
 
 def do_done(viewer: str, action: dict) -> None:
@@ -409,10 +431,9 @@ def task_row(viewer: str, task: dict) -> None:
     show_memo(viewer, task_id, "reminded")
 
 
-def draw_tasks(viewer: str) -> None:
-    """Read on every draw (not cached), so a task made a moment ago shows."""
+def draw_tasks(viewer: str, rows: list) -> None:
+    """The tasks you assigned (`rows` is read on every draw, not cached, so a task made a moment ago shows)."""
     st.subheader("Tasks you assigned")
-    rows = engine_call("assigned_tasks", actions_source().assigned_tasks, viewer)
     if not rows:
         st.caption(NO_TASKS)
         return
@@ -503,62 +524,95 @@ def action_html(action: dict) -> str:
             f'{badge(impact["kind"])}</div><div class="x-note">{escape(impact["caption"])}.{escape(note)}</div></div>')
 
 
-def assigned_line(action: dict, result: dict | None) -> str:
-    """'Assigned to <name>, due <date> (task <id>)' from what assign_action returned (else from the saved action row)."""
-    source = result or action
-    who = source.get("assigned_to_name") or action["owner_name"]
-    due = source.get("due_at") or f"{action['due_date']} 17:00:00"
-    task = f" (task {source['task_id']})" if source.get("task_id") else ""
+def assigned_line(action: dict) -> str:
+    """For a saved Assigned action that has no assignee rows: 'Assigned to <name>, due <date> (task <id>)'."""
+    who = action.get("assigned_to_name") or action["owner_name"]
+    due = action.get("due_at") or f"{action['due_date']} 17:00:00"
+    task = f" (task {action['task_id']})" if action.get("task_id") else ""
     return f"Assigned to {who}, due {day(due)} {due[11:16]}{task}."
+
+
+def is_late(row: dict, overdue: dict) -> bool:
+    """The tasks list's own flag when the viewer assigned the task; else past due and neither Done nor Snoozed."""
+    if row["task_id"] in overdue:
+        return overdue[row["task_id"]]
+    return row["status"] not in ("Done", "Snoozed") and row["due_at"] < clock.now()
+
+
+def assignees_html(data: dict, roles: dict, overdue: dict) -> str:
+    """'2 of 3 done', then per person: name, role, status, due date, overdue and the latest comment."""
+    lines = []
+    for row in data["assignees"]:
+        status = row["status"]
+        if row["accepted"] and status not in ("Accepted", "Done"):          # Snoozed or Escalated after being accepted
+            status += " (accepted)"
+        parts = [roles.get(row["persona_code"]), status, f"due {day(row['due_at'])} {row['due_at'][11:16]}"]
+        meta = " · ".join(escape(part) for part in parts if part)
+        late = ' · <span class="x-late">overdue</span>' if is_late(row, overdue) else ""
+        said = row.get("last_comment")
+        comment = f'<div class="x-note">{escape(said["author_name"])}: {escape(said["text"])}</div>' if said else ""
+        lines.append(f'<div class="x-who"><b>{escape(row["persona_name"])}</b><div class="x-meta">{meta}{late}</div>'
+                     f'{comment}</div>')
+    return f'<div class="x"><div class="x-name">{escape(data["summary"])}</div>{"".join(lines)}</div>'
 
 
 def person_label(person: dict) -> str:
     return f"{person['name']} ({person['code']}) · {person['role']}" + (" · suggested" if person["suggested"] else "")
 
 
-def picker_form(viewer: str, action: dict) -> None:
-    """Choose someone below you (suggested owner first), an optional due date and an optional note."""
+def assign_form(viewer: str, action: dict, people: list) -> None:
+    """People (up to 3, the suggested owner already picked) OR one group, an optional due date and note, one Assign button.
+    The switch sits outside the form, so choosing it redraws the form at once."""
+    key = action["action_id"]
+    mode = st.radio("Assign to", [PEOPLE, GROUP], horizontal=True, key=f"exec_mode_{key}")
+    with st.form(f"exec_aform_{key}", border=False):
+        who, due, note, button = st.columns([3.6, 1.6, 2.6, 1], vertical_alignment="bottom")
+        if mode == GROUP:
+            try:
+                names = {g["group_id"]: g["name"] for g in groups_for(viewer)}
+            except ContractError as error:
+                names = {}
+                st.error(str(error))
+            who.selectbox("Group (one task for each member)", list(names), index=None, format_func=names.get,
+                          placeholder="Choose a group", key=f"exec_group_{key}")
+        else:
+            labels = {p["code"]: person_label(p) for p in people}
+            who.multiselect(f"People (up to {MAX_PEOPLE})", list(labels), default=[p["code"] for p in people if p["suggested"]],
+                            max_selections=MAX_PEOPLE, format_func=labels.get, key=f"exec_people_{key}")
+        due.date_input("Due date (optional, 17:00)", value=None, min_value=date.fromisoformat(clock.today()),
+                       key=f"exec_due_{key}")
+        note.text_input("Note (optional)", key=f"exec_note_{key}")
+        button.form_submit_button("Assign", key=f"exec_assign_{key}", on_click=do_assign, args=(viewer, action))
+
+
+def assignment(viewer: str, action: dict, overdue: dict) -> None:
+    """Who has the action and how far each is; while nobody has it, the assign form."""
     key = action["action_id"]
     try:
+        data = assignees_of(viewer, key)
+        if not data["total"] and action["status"] != "Open":
+            if action["status"] == "Assigned":
+                st.success(assigned_line(action))
+            return
         people = people_for(viewer, key)
     except ContractError as error:
         st.error(str(error))
         return
-    codes = {person_label(p): p["code"] for p in people}                 # the box shows the labels; the callback needs the code
-    st.session_state[f"exec_codes_{key}"] = codes
-    with st.form(f"exec_pform_{key}", border=False):
-        st.selectbox("Assign to", list(codes), key=f"exec_pick_{key}")
-        st.date_input("Due date (optional, 17:00)", value=None, min_value=date.fromisoformat(clock.today()), key=f"exec_due_{key}")
-        st.text_input("Note (optional)", key=f"exec_note_{key}")
-        st.form_submit_button("Assign", key=f"exec_assignto_{key}", on_click=do_assign_picked, args=(viewer, action))
+    if data["total"]:
+        st.html(CSS + assignees_html(data, {p["code"]: p["role"] for p in people}, overdue))
+    else:
+        assign_form(viewer, action, people)
 
 
-def assign_controls(viewer: str, action: dict) -> None:
-    """Open action: one click for the suggested owner, or open the picker for someone else."""
-    key = action["action_id"]
-    st.button(f"Assign to {action['owner_name']}", key=f"exec_assign_{key}", on_click=do_assign, args=(viewer, action))
-    shown = f"exec_other_{viewer}_{key}"
-    is_open = st.session_state.get(shown, False)
-    st.button("Hide" if is_open else "Someone else", key=f"exec_other_{key}", on_click=toggle, args=(shown,))
-    if is_open:
-        picker_form(viewer, action)
-
-
-def action_buttons(action: dict, viewer: str) -> None:
-    """Assign (or 'for <owner>'), Done, Comment; then the messages and the comments."""
+def action_buttons(action: dict, viewer: str, overdue: dict) -> None:
+    """The assignment (form or status lines), then Done and Comment, then the messages and the comments."""
     key, status = action["action_id"], action["status"]
-    first, second, third, _ = st.columns([2.6, 1, 1.3, 5.1], vertical_alignment="top")
+    assignment(viewer, action, overdue)
+    first, second, _ = st.columns([1, 1.3, 7.7], vertical_alignment="top")
     with first:
-        if not action["assignable"]:
-            st.caption(f"for {action['owner_name']}")
-        elif status == "Open":
-            assign_controls(viewer, action)
-    with second:
         st.button("Done", key=f"exec_done_{key}", on_click=do_done, args=(viewer, action), disabled=status in ("Done", "Dismissed"))
-    with third:
+    with second:
         comment_form(f"exec_form_{key}", f"exec_text_{key}", f"exec_save_{key}", do_comment, (viewer, action))
-    if status == "Assigned":
-        st.success(assigned_line(action, st.session_state.get(memo(viewer, key, "assigned"))))
     show_memo(viewer, key)
     comment_lines(viewer, key)
 
@@ -574,7 +628,7 @@ def comment_lines(viewer: str, action_id: str) -> None:
         st.text(f"{event.get('by_name') or event['by']} · {event['at']} · {event['body']}")
 
 
-def draw_action(action: dict, viewer: str) -> None:
+def draw_action(action: dict, viewer: str, overdue: dict) -> None:
     with st.container(border=True, key=f"execact_{action['action_id']}"):
         st.html(CSS + action_html(action))
         with st.expander("Show more details"):
@@ -583,7 +637,7 @@ def draw_action(action: dict, viewer: str) -> None:
                 st.text(action[key])
             if action["expected_impact"].get("method"):
                 st.caption("Impact method: " + action["expected_impact"]["method"])
-        action_buttons(action, viewer)
+        action_buttons(action, viewer, overdue)
 
 
 @st.fragment
@@ -618,6 +672,8 @@ def blocks(viewer: str) -> None:
         st.success(flash)
     if not ranked:
         st.caption("No actions for your cluster.")
+    assigned = engine_call("assigned_tasks", actions_source().assigned_tasks, viewer)     # once, for both blocks below
+    overdue = {task["task_id"]: bool(task["is_overdue"]) for task in assigned}
     for action in ranked:
-        draw_action(action, viewer)
-    draw_tasks(viewer)
+        draw_action(action, viewer, overdue)
+    draw_tasks(viewer, assigned)

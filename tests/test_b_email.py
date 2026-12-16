@@ -101,7 +101,7 @@ def messages_page(login_name: str) -> AppTest:
 
 
 def send_with_email(app: AppTest, text: str) -> AppTest:
-    app.selectbox(key="thread").set_value("GRP:TSE:TS003").run()
+    app.selectbox(key="thread_group").set_value("GRP:TSE:TS003").run()
     app.text_area[0].input(text)
     app.checkbox[0].check()
     next(b for b in app.button if b.label == "Send").click().run()
